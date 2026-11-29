@@ -1,15 +1,79 @@
+
 @startuml
-'https://plantuml.com/sequence-diagram
 
-autonumber
+skinparam classAttributeIconSize 0
+hide empty members
+left to right direction
 
-== Initialization ==
+package "entity.account" {
 
-Alice -> Bob: Authentication Request
-Bob --> Alice: Authentication Response
+    class User {
+        - username: String
+        - password: String
+        - accountInfo: TriggerProfile
+        + User(username: String, password: String)
+        + getUsername(): String
+        + getPassword(): String
+        + getAccountInfo(): TriggerProfile
+    }
 
-== Repetition ==
+    class UserFactory {
+        + create(name: String, password: String): User
+    }
+}
 
-Alice -> Bob: Another authentication Request
-Alice <-- Bob: another authentication Response
+package entity {
+
+    class TriggerProfile {
+        - accountCreated: LocalDateTime
+        - numLikes: int
+        - numMovieRatings: int
+        - preferences: Map<TriggerCategory, TriggerPreference>
+        + getPreference(category: TriggerCategory): TriggerPreference
+        + addPreference(category: TriggerCategory, preference: TriggerPreference): void
+        + removePreference(category: TriggerCategory): void
+        + getPreferences(): Map<TriggerCategory, TriggerPreference>
+        + hasPreference(category: TriggerCategory): boolean
+    }
+
+    class TriggerPreference {
+        - category: TriggerCategory
+        - severityThreshold: SeverityThreshold
+        - warningResponse: WarningResponse
+        - isSelected: boolean
+        + getCategory(): TriggerCategory
+        + getSeverityThreshold(): SeverityThreshold
+        + getWarningResponse(): WarningResponse
+        + isSelected(): boolean
+        + select(): void
+        + deselect(): void
+    }
+
+    class TriggerCategory {
+        - name: String
+        - displayName: String
+        + getName(): String
+        + getDisplayName(): String
+    }
+
+    enum SeverityThreshold {
+        LOW
+        MEDIUM
+        HIGH
+    }
+
+    enum WarningResponse {
+        SHOW_WARNING_DESCRIPTION
+        BLUR_CONTENT
+        SKIP_CONTENT
+    }
+}
+
+UserFactory --> User : creates
+User --> TriggerProfile : owns
+TriggerProfile --> TriggerPreference : contains
+TriggerPreference --> TriggerCategory : uses
+TriggerPreference --> SeverityThreshold : uses
+TriggerPreference --> WarningResponse : uses
+
 @enduml
