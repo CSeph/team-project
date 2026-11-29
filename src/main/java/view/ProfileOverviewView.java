@@ -16,6 +16,7 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 
+import interface_adapter.account.logout.LogoutController;
 import interface_adapter.profile_overview.ProfileOverviewController;
 import interface_adapter.profile_overview.ProfileOverviewState;
 import interface_adapter.profile_overview.ProfileOverviewViewModel;
@@ -46,7 +47,8 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
     private ProfileOverviewController profileOverviewController;
     private Consumer<String> movieSelectedAction = movieId -> { };
     private Runnable managePreferencesAction = () -> { };
-    private Runnable signOutAction = () -> { };
+
+    private LogoutController logoutController;
 
     public ProfileOverviewView(ProfileOverviewViewModel viewModel) {
         this.viewModel = viewModel;
@@ -76,7 +78,11 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
             }
         });
         managePreferencesButton.addActionListener(event -> managePreferencesAction.run());
-        signOutButton.addActionListener(event -> signOutAction.run());
+        signOutButton.addActionListener(event -> {
+            if (logoutController != null) {
+                logoutController.execute();
+            }
+        });
     }
 
     private JPanel buildHeader() {
@@ -154,7 +160,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
         this.managePreferencesAction = action;
     }
 
-    public void setSignOutAction(Runnable action) {
-        this.signOutAction = action;
+    public void setLogoutController(LogoutController logoutController) {
+        this.logoutController = logoutController;
     }
 }
