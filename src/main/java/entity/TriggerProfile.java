@@ -17,6 +17,20 @@ public final class TriggerProfile {
         this.preferences = new HashMap<>();
     }
 
+    public TriggerProfile(TriggerProfile original) {
+        this.accountCreated = original.getAccountCreated();
+        this.numLikes = original.getNumLikes();
+        this.numMovieRatings = original.getNumMovieRatings();
+        this.preferences = new HashMap<>();
+
+        for (Map.Entry<TriggerCategory, TriggerPreference> entry : original.getPreferences().entrySet()) {
+
+            TriggerPreference copiedPreference = new TriggerPreference(entry.getValue());
+
+            this.preferences.put(entry.getKey(), copiedPreference);
+        }
+    }
+
     public LocalDateTime getAccountCreated() {
         return accountCreated;
     }
@@ -34,26 +48,33 @@ public final class TriggerProfile {
     }
 
     public void increaseMovieRatings(int numMovieRatings) {
-        this.numMovieRatings += 1;
+        this.numMovieRatings += numMovieRatings;
     }
 
     public TriggerPreference getPreference(TriggerCategory category) {
         return preferences.get(category);
     }
 
-    public void removePreference(TriggerCategory category){
+    public void removePreference(TriggerCategory category) {
         preferences.remove(category);
     }
 
-    public void addPreference(TriggerCategory category, TriggerPreference preference){
+    public void addPreference(TriggerCategory category, TriggerPreference preference) {
         preferences.put(category, preference);
     }
 
-    public Map<TriggerCategory, TriggerPreference> getPreferences(){
+    public Map<TriggerCategory, TriggerPreference> getPreferences() {
         return new HashMap<>(preferences);
     }
 
-    public boolean hasPreference(TriggerCategory category){
+    public boolean hasPreference(TriggerCategory category) {
         return preferences.containsKey(category);
+    }
+
+    public void setPreferences(Map<TriggerCategory, TriggerPreference> newPreferences) {
+        preferences.clear();
+        for (Map.Entry<TriggerCategory, TriggerPreference> entry : newPreferences.entrySet()) {
+            preferences.put(entry.getKey(), new TriggerPreference(entry.getValue()));
+        }
     }
 }
