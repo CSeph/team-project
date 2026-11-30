@@ -162,7 +162,7 @@ class AppBuilderApiIntegrationTest {
         "true".equalsIgnoreCase(System.getenv("DDD_LIVE_TEST")),
         "Set DDD_LIVE_TEST=true to use the locally configured API key for this regression.");
     assertNotNull(
-        MovieApiFactory.configuredKey(System.getenv(), System.getProperties()),
+        MovieApiFactory.resolveKey(System.getenv(), System.getProperties()),
         "Configure the live API key before explicitly enabling the live regression.");
     final JPanel application = application(null);
     loginAndSearch(application, "Minions");

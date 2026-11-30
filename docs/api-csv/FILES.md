@@ -6,7 +6,8 @@ Paths below are relative to the repository. Added files include replacements for
 
 | Path | Contribution |
 | --- | --- |
-| `src/main/java/app/MovieApiFactory.java` | Composition root for configured live providers, explicit demo/test samples, existing search, new details, and **OUTPUT 1**; resolves environment/JVM/per-user file credentials without source constants. |
+| `src/main/resources/movie-api.properties` | Tracked shared project API credential, committed at the owner's request; last fallback loaded from the classpath and packaged in the JAR. |
+| `src/main/java/app/MovieApiFactory.java` | Composition root for configured live providers, explicit demo/test samples, existing search, new details, and **OUTPUT 1**; resolves environment/JVM/per-user overrides before a bundled classpath credential; `fromEnvironment()` remains environment-only. |
 | `src/main/java/app/MovieApiDemo.java` | Standalone Run-in-IntelliJ demo with existing search panel, **OUTPUT 2**, native JSON inspector, and real CSV verification; configured live mode by default, explicit `--offline`, and optional `--backend`. |
 | `src/main/java/data_access/movie/DoesTheDogDieMovieDataAccessObject.java` | Implements search/details provider ports using the official API; transport validation, limits, partial-report handling, and rejection of malformed credentials before HTTP header construction. |
 | `src/main/java/data_access/movie/MovieJsonMapper.java` | Maps native provider fields into immutable entities and available report times without introducing JSON dependencies into inner layers. |
@@ -52,7 +53,7 @@ Paths below are relative to the repository. Added files include replacements for
 | `.idea/checkstyle-idea.xml` | Aligns the IntelliJ Checkstyle plugin configuration with engine 10.26.1 and production/test scope. |
 | `.gitignore` | Ignores runtime preference CSV and environment files. The existing tracked `users.csv` remains tracked; this configuration fix preserves its current contents, including data created by application runs. |
 
-The configuration follow-up also preserves the API/CSV output interfaces and DTOs. Credentials are stored only in the local per-user runtime file or process configuration, not in source or these documents.
+The credential fallback preserves the API/CSV output interfaces and DTOs. The shared project credential is stored in the tracked resource and is readable to repository users; runtime overrides are optional. The value is not duplicated in Java source or these documents.
 
 All other tracked Java changes are project-wide style/Javadoc changes for the requested Checkstyle enforcement, plus updates to existing tests required by the intentional integration/error behavior. They do not implement teammates' unfinished logout, upload, review, or settings screens.
 
@@ -71,7 +72,7 @@ All other tracked Java changes are project-wide style/Javadoc changes for the re
 - `src/test/java/interface_adapter/search_movie/SearchMovieAdaptersTest.java`
 - `src/test/java/view/MovieMetadataPanelIntegrationTest.java`
 - `src/test/java/view/MovieReportDescriptionTest.java` — headless description callbacks, long/wrapped text, click edge cases, sorting/reordering, and font-aware table sizing.
-- `src/test/java/app/MovieApiConfigurationTest.java` — runtime credential precedence, user-home file lookup, missing/blank/malformed settings, and environment-name regression.
+- `src/test/java/app/MovieApiConfigurationTest.java` — runtime credential precedence, user-home file lookup, missing/blank/malformed settings, environment-name regression, and bundled fallback resolution.
 - `src/test/java/app/AppBuilderApiIntegrationTest.java` — actual application login/search/details/back chain, local HTTP failures/empty response, and opt-in live `Minions` regression.
 - `src/test/java/app/MovieApiDemoEndToEndTest.java`
 - `src/test/java/architecture/ApiCsvArchitectureTest.java`

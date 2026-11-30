@@ -7,6 +7,8 @@ import entity.movie.Movie;
 import interface_adapter.movie_api.MovieJsonOutput;
 import interface_adapter.movie_api.MovieJsonService;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
@@ -49,11 +51,31 @@ public final class MovieApiFactory {
   }
 
   /**
-   * Configures the live API from runtime settings, independently of IntelliJ's working directory.
-   * The existing application never silently switches to sample movies when a key is absent.
+   * Configures the live API from runtime settings or the bundled project configuration. The
+   * existing application never silently switches to sample movies when a key is absent.
    */
   public static MovieApiFactory fromConfiguration() {
-    return usingKey(configuredKey(System.getenv(), System.getProperties()));
+    return usingKey(resolveKey(System.getenv(), System.getProperties()));
+  }
+
+  static String resolveKey(Map<String, String> environment, Properties system) {
+    final String runtimeKey = configuredKey(environment, system);
+    if (runtimeKey != null) {
+      return runtimeKey;
+    }
+    try (InputStream input = MovieApiFactory.class.getResourceAsStream("/movie-api.properties")) {
+      if (input == null) {
+        return null;
+      }
+      final Properties shared = new Properties();
+      try (Reader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+        shared.load(reader);
+      }
+      return nonblank(shared.getProperty("DDD_API_KEY"));
+    } catch (IOException | IllegalArgumentException exception) {
+      throw new IllegalStateException(
+          "Cannot read the bundled movie API configuration.", exception);
+    }
   }
 
   static String configuredKey(Map<String, String> environment, Properties system) {

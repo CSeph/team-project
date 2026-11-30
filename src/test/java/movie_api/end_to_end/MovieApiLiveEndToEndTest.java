@@ -54,11 +54,10 @@ class MovieApiLiveEndToEndTest {
 
   @Test
   void realApiSelectionAndLoginPreferencePasswordPersistenceWorkTogether() throws Exception {
-    final String key = System.getenv("DDD_API_KEY");
     assumeTrue(
-        "true".equalsIgnoreCase(System.getenv("DDD_LIVE_TEST")) && key != null && !key.isBlank(),
-        "Set DDD_LIVE_TEST=true and DDD_API_KEY for live E2E.");
-    final MovieApiFactory factory = MovieApiFactory.fromEnvironment();
+        "true".equalsIgnoreCase(System.getenv("DDD_LIVE_TEST")),
+        "Set DDD_LIVE_TEST=true for live E2E with the configured movie API.");
+    final MovieApiFactory factory = MovieApiFactory.fromConfiguration();
     final MovieJsonOutput output = factory.jsonOutput();
     final JSONArray found = output.search("Old Yeller").getJSONArray("items");
     assertFalse(found.isEmpty());

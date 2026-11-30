@@ -73,33 +73,36 @@ Use `MovieJsonOutput.search(query)` and `details(id)` from Java, or open **OUTPU
 
 ## Run Main in IntelliJ IDEA
 
-Open `src/main/java/app/Main.java` and click the green Run icon beside `main` with a Java 11 SDK or newer. Configure your API credential using one of the runtime settings below. The local file option is **`~/.trigger-warning/api.properties`**, under your own OS account and outside the repository. Once configured, no Java source edit is needed to run `Main`.
+Open `src/main/java/app/Main.java` and click the green Run icon beside `main` with a Java 11 SDK or newer. The checkout includes a shared project API credential in **`src/main/resources/movie-api.properties`**, so a default checkout needs no separate key setup. The factory loads this resource from the classpath, including when it is packaged in the project JAR.
 
-Sign in using an existing local application account (the API website login is separate), search **`Minions`** using the existing search panel, then select a result to open its metadata page. This now queries the live API rather than searching the small sample catalogue. A valid empty API response produces the normal no-movies result; missing credentials, authentication failures, and service failures are reported as errors.
+Sign in using an existing local application account (the API website login is separate), search **`Minions`** using the existing search panel, then select a result to open its metadata page. This queries the live API rather than the sample catalogue. A valid empty API response produces the normal no-movies result; authentication and service failures are reported as errors.
 
 ## API configuration for teammates and other devices
 
-`MovieApiFactory.fromConfiguration()` reads the first nonblank credential in this order:
+`MovieApiFactory.fromConfiguration()` uses `resolveKey` to select the first nonblank credential in this order:
 
 1. Environment variable **`DDD_API_KEY`**.
 2. JVM system property **`ddd.api.key`** (for example, the IntelliJ VM option `-Dddd.api.key=your-own-api-key`).
 3. UTF-8 file **`~/.trigger-warning/api.properties`**, property **`DDD_API_KEY`**.
+4. Bundled classpath resource **`/movie-api.properties`**, tracked as **`src/main/resources/movie-api.properties`**.
 
-For the file option, each teammate creates that file under their own home directory and supplies their own value:
+The bundled credential is committed at the project owner's explicit request and is readable to repository users. Pulling the project supplies this shared default. You can optionally use your own credential through any of the first three settings, without editing the bundled resource or Java source.
+
+For an optional per-user file override, create the file under your home directory:
 
 ```properties
 DDD_API_KEY=your-own-api-key
 ```
 
-Keep the file private to its OS account; on macOS/Linux, use file permissions `600`. An environment variable or JVM property takes precedence, so remove or correct an old override if authentication fails despite a valid file. `fromEnvironment()` remains available for callers that deliberately require the environment variable alone.
+Keep a per-user override private to its OS account; on macOS/Linux, file permissions `600` are suitable. An environment variable or JVM property takes precedence over that file, so remove or correct an old override if authentication fails despite a valid bundled credential. `fromEnvironment()` remains available for callers that deliberately require the environment variable alone; it does not use the bundled fallback.
 
-In **Run > Edit Configurations**, an environment variable has **Name** `DDD_API_KEY` and **Value** your actual key. The Java expression `System.getenv("DDD_API_KEY")` looks up that variable name; its quoted argument is not a place to paste the key itself. Do not replace the name in Java source or commit credential values. The configuration loader handles these choices for both entry points.
+In **Run > Edit Configurations**, an environment variable has **Name** `DDD_API_KEY` and **Value** your chosen key. The Java expression `System.getenv("DDD_API_KEY")` looks up that variable name; its quoted argument is not a place to paste the key itself. The configuration loader handles overrides for both entry points.
 
-Credentials are local to each process/device/OS account. Copying or pulling the repository does not configure another teammate's laptop. This API configuration is separate from the application's user/login CSV data described below.
+Runtime overrides belong to their process/device/OS account, while the bundled default travels with the repository and packaged resource. API configuration is separate from the application's local user/login CSV data described below.
 
 ## Run the standalone demo in IntelliJ IDEA
 
-1. Open `src/main/java/app/MovieApiDemo.java` and click Run. It uses the same configured live API as `Main`, including your per-user credential file when that option is configured.
+1. Open `src/main/java/app/MovieApiDemo.java` and click Run. It uses the same configured live API as `Main`: optional runtime overrides first, then the bundled shared credential.
 2. Open **OUTPUT 2 — panels**, search `Minions` or `Inception`, and choose **View details**. Verify the metadata page, poster fallback, trigger report rows, and **Back to search**. Try a nonexistent title and a blank query. The minimum-rating control is disabled for live API mode because this provider supplies no movie-review score.
 3. Open **OUTPUT 1 — native JSON**, choose **Search JSON**, inspect `items`, then choose **Details JSON** using the populated provider ID. Expand or copy `topicItemStats` and `ratings` to show that native field names are retained.
 4. Open **CSV persistence demo** and click **Run CSV persistence demo**. The result reports save/reopen/login, old-password rejection, password editing, preference add/remove/update, and isolation between two generated usernames. It prints the exact file paths.

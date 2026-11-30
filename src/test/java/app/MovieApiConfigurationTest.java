@@ -117,6 +117,38 @@ class MovieApiConfigurationTest {
     assertNull(MovieApiFactory.configuredKey(Map.of(), new Properties()));
   }
 
+  @Test
+  void bundledConfigurationWorksWithoutRuntimeCredentialsOrUserHome() {
+    final String key = MovieApiFactory.resolveKey(Map.of(), new Properties());
+    assertTrue(key != null && !key.isBlank(), "The project resource must configure the API.");
+    assertTrue(
+        key.equals(MovieApiFactory.resolveKey(Map.of(), settings())),
+        "The bundled setting must also work with a fresh user-home directory.");
+    assertFalse(Files.exists(home.resolve(".trigger-warning")));
+  }
+
+  @Test
+  void runtimeCredentialsTakePrecedenceOverTheBundledConfiguration() throws Exception {
+    final Properties system = settings();
+    assertEquals(
+        "environment-key",
+        MovieApiFactory.resolveKey(Map.of("DDD_API_KEY", "environment-key"), system));
+    system.setProperty("ddd.api.key", "property-key");
+    assertEquals("property-key", MovieApiFactory.resolveKey(Map.of(), system));
+    system.remove("ddd.api.key");
+    localFile("DDD_API_KEY=local-key\n");
+    assertEquals("local-key", MovieApiFactory.resolveKey(Map.of(), system));
+  }
+
+  @Test
+  void emptyLocalConfigurationFallsBackToTheBundledResource() throws Exception {
+    final String bundled = MovieApiFactory.resolveKey(Map.of(), new Properties());
+    localFile("DDD_API_KEY=   \n");
+    assertTrue(
+        bundled != null && bundled.equals(MovieApiFactory.resolveKey(Map.of(), settings())),
+        "Blank local settings must retain the bundled project configuration.");
+  }
+
   private Properties settings() {
     final Properties system = new Properties();
     system.setProperty("user.home", home.toString());
