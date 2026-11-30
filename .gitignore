@@ -39,5 +39,6 @@ build/
 
 # Local preferences and IDE secrets; users.csv is already tracked by the team.
 /trigger_preferences.csv
+/saved_movies.csv
 .env
 .env.*
