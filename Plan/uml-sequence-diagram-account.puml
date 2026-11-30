@@ -1,0 +1,49 @@
+
+@startuml
+
+autonumber
+
+actor "User" as Actor
+participant "UserFactory" as Factory
+participant "User" as UserEntity
+participant "TriggerProfile" as Profile
+participant "TriggerPreference" as Preference
+
+== Account Creation ==
+
+Actor -> Factory: create(username, password)
+
+create UserEntity
+Factory -> UserEntity: User(username, password)
+
+UserEntity -> UserEntity: Validate username and password
+
+create Profile
+UserEntity -> Profile: TriggerProfile()
+Profile --> UserEntity: Profile created
+
+UserEntity --> Factory: Return User
+Factory --> Actor: Account created successfully
+
+== Configure Trigger Preferences ==
+
+Actor -> UserEntity: getAccountInfo()
+UserEntity --> Actor: Return TriggerProfile
+
+Actor -> Profile: Add trigger preference
+
+create Preference
+Profile -> Preference: TriggerPreference(category, severityThreshold, warningResponse)
+Preference --> Profile: Preference created
+
+Profile --> Actor: Preferences saved
+
+== Update Trigger Selection ==
+
+Actor -> Profile: getPreference(category)
+Profile --> Actor: Return TriggerPreference
+
+Actor -> Preference: select()
+Preference --> Actor: isSelected = true
+
+@enduml
