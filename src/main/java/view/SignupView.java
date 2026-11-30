@@ -4,6 +4,7 @@ import interface_adapter.account.signup.SignupController;
 import interface_adapter.account.signup.SignupState;
 import interface_adapter.account.signup.SignupViewModel;
 import interface_adapter.account.signup.SignupViewModelListener;
+import interface_adapter.account.login.LoginController;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
@@ -24,6 +25,7 @@ public class SignupView extends JPanel implements SignupViewModelListener {
     private final JPasswordField repeatPasswordInputField = new JPasswordField(25);
 
     private SignupController signupController = null;
+    private LoginController loginController = null;
 
     private final JButton signUp;
     private final JButton toLogin;
@@ -33,9 +35,9 @@ public class SignupView extends JPanel implements SignupViewModelListener {
     private final JLabel passwordErrorLabel = new JLabel(" ");
     private final JLabel repeatPasswordErrorLabel = new JLabel(" ");
 
-    private final Color NAVY = new  Color(11, 23, 84);
-    private final Color BLUE = new Color (78, 123, 198);
-    private final Color BACKGROUND = new Color (245, 245, 250);
+    private final Color NAVY = new Color(11, 23, 84);
+    private final Color BLUE = new Color(78, 123, 198);
+    private final Color BACKGROUND = new Color(245, 245, 250);
 
     public SignupView(SignupViewModel signupViewModel) {
         this.signupViewModel = signupViewModel;
@@ -54,12 +56,25 @@ public class SignupView extends JPanel implements SignupViewModelListener {
         appLogo.setForeground(Color.WHITE);
         appLogo.setFont(new Font("Arial", Font.BOLD, 24));
 
-        JLabel navbarTabs = new JLabel("Explore");
+        // Explore button
+        JButton navbarTabs = new JButton("Explore");
         navbarTabs.setForeground(Color.WHITE);
         navbarTabs.setFont(new Font("Arial", Font.BOLD, 18));
+        navbarTabs.setFocusPainted(false);
+        navbarTabs.setBorderPainted(false);
+        navbarTabs.setContentAreaFilled(false);
+        navbarTabs.setCursor(new Cursor(Cursor.HAND_CURSOR));
 
         navbar.add(appLogo, BorderLayout.WEST);
         navbar.add(navbarTabs, BorderLayout.EAST);
+
+        // Explore button action
+        navbarTabs.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                loginController.switchToSearchMovieView();
+            }
+        });
 
         add(navbar, BorderLayout.NORTH);
 
@@ -69,9 +84,7 @@ public class SignupView extends JPanel implements SignupViewModelListener {
         formPanel.setBackground(Color.WHITE);
 
         formPanel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(
-                        new Color(225, 230, 238)
-                ),
+                BorderFactory.createLineBorder(new Color(225, 230, 238)),
                 BorderFactory.createEmptyBorder(35, 45, 35, 45)
         ));
 
@@ -86,12 +99,14 @@ public class SignupView extends JPanel implements SignupViewModelListener {
         formPanel.add(Box.createVerticalStrut(10));
         formPanel.add(Box.createVerticalStrut(30));
 
+        // Username, password, and repeat password fields
         final LabelTextPanel usernameInfo = new LabelTextPanel(
                 new JLabel(SignupViewModel.USERNAME_LABEL), usernameInputField);
+
         final LabelTextPanel passwordInfo = new LabelTextPanel(
                 new JLabel(SignupViewModel.PASSWORD_LABEL), passwordInputField);
-        final LabelTextPanel repeatPasswordInfo = new LabelTextPanel(
-                new JLabel(SignupViewModel.REPEAT_PASSWORD_LABEL), repeatPasswordInputField);
+
+        final LabelTextPanel repeatPasswordInfo = new LabelTextPanel(new JLabel(SignupViewModel.REPEAT_PASSWORD_LABEL), repeatPasswordInputField);
 
         // Style error labels
         styleErrorLabel(usernameErrorLabel);
@@ -125,9 +140,11 @@ public class SignupView extends JPanel implements SignupViewModelListener {
         signUp.setFocusPainted(false);
         signUp.setAlignmentX(Component.CENTER_ALIGNMENT);
         signUp.setMaximumSize(new Dimension(420, 42));
+
         buttons.add(signUp);
         buttons.add(Box.createVerticalStrut(15));
 
+        // Sign in row
         JPanel signInRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
         signInRow.setBackground(Color.WHITE);
 
@@ -139,42 +156,41 @@ public class SignupView extends JPanel implements SignupViewModelListener {
         toLogin.setContentAreaFilled(false);
         toLogin.setForeground(BLUE);
         toLogin.setFont(new Font("Arial", Font.BOLD, 13));
+
         signInRow.add(signInText);
         signInRow.add(toLogin);
-        buttons.add(signInRow);
 
+        buttons.add(signInRow);
         formPanel.add(buttons);
 
-        signUp.addActionListener(
-                new ActionListener() {
-                    @Override
-                    public void actionPerformed(ActionEvent evt) {
-                        final SignupState currentState = signupViewModel.getState();
+        // Sign Up action
+        signUp.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                final SignupState currentState = signupViewModel.getState();
 
-                        signupController.execute(
-                                currentState.getUsername(),
-                                currentState.getPassword(),
-                                currentState.getRepeatPassword()
-                        );
-                    }
-                }
-        );
+                signupController.execute(
+                        currentState.getUsername(),
+                        currentState.getPassword(),
+                        currentState.getRepeatPassword()
+                );
+            }
+        });
 
-        toLogin.addActionListener(
-                new ActionListener() {
-                    @Override
-                    public void actionPerformed(ActionEvent evt) {
-                        resetFields();
-                        signupController.switchToLoginView();
-                    }
-                }
-        );
+        // Back to Login action
+        toLogin.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                resetFields();
+                signupController.switchToLoginView();
+            }
+        });
 
         addUsernameListener();
         addPasswordListener();
         addRepeatPasswordListener();
 
-        //Center the form
+        // Center the form
         JPanel centerPanel = new JPanel(new GridBagLayout());
         centerPanel.setBackground(BACKGROUND);
         centerPanel.add(formPanel);
@@ -219,7 +235,8 @@ public class SignupView extends JPanel implements SignupViewModelListener {
 
             private void documentListenerHelper() {
                 final SignupState currentState = signupViewModel.getState();
-                currentState.setPassword(new String(passwordInputField.getPassword()));
+                currentState.setPassword(
+                        new String(passwordInputField.getPassword()));
                 signupViewModel.setState(currentState);
             }
 
@@ -245,7 +262,8 @@ public class SignupView extends JPanel implements SignupViewModelListener {
 
             private void documentListenerHelper() {
                 final SignupState currentState = signupViewModel.getState();
-                currentState.setRepeatPassword(new String(repeatPasswordInputField.getPassword()));
+                currentState.setRepeatPassword(
+                        new String(repeatPasswordInputField.getPassword()));
                 signupViewModel.setState(currentState);
             }
 
@@ -268,6 +286,12 @@ public class SignupView extends JPanel implements SignupViewModelListener {
 
     @Override
     public void stateChanged() {
+        if (signupViewModel.isResetRequested()) {
+            signupViewModel.clearResetRequest();
+            SwingUtilities.invokeLater(this::resetFields);
+            return;
+        }
+
         final SignupState state = signupViewModel.getState();
 
         if (state.getUsernameError() != null) {
@@ -291,6 +315,10 @@ public class SignupView extends JPanel implements SignupViewModelListener {
 
     public void setSignupController(SignupController controller) {
         this.signupController = controller;
+    }
+
+    public void setLoginController(LoginController controller) {
+        this.loginController = controller;
     }
 
     public void resetFields() {
