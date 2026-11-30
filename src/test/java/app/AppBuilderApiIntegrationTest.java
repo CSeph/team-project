@@ -20,6 +20,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -123,6 +124,31 @@ class AppBuilderApiIntegrationTest {
     assertEquals("q=Minions", requests.get(0).getRawQuery());
     assertEquals("/api/v3/items/13605", requests.get(1).getPath());
     assertEquals("/api/v3/items/13605/ratings", requests.get(2).getPath());
+  }
+
+  @Test
+  void startupRetainsMissingAccountsSavedMoviesWithoutShowingThemInAnotherProfile()
+      throws Exception {
+    final Path savedFile = directory.resolve("saved_movies.csv");
+    final String original =
+        "username,movie_id,title,release_year,poster_url,genres,vote_average,overview\r\n"
+            + "missing-account,13605,Minions,2015,,[],,Description\r\n";
+    Files.writeString(savedFile, original);
+
+    final JPanel application = application(loopbackFactory());
+    SwingUtilities.invokeAndWait(
+        () -> assertTrue(first(application, SignupView.class).isVisible()));
+    assertTrue(requests.isEmpty(), "Opening saved storage must not require an API request.");
+    assertEquals(original, Files.readString(savedFile));
+
+    loginAndSearch(application, "Minions");
+    await(() -> named(application, "movieSearchResults", JPanel.class).getComponentCount() == 1);
+    SwingUtilities.invokeAndWait(
+        () -> button(first(application, SearchMovieView.class), "My Profile").doClick());
+    assertEmptySavedProfile(application);
+    assertTrue(savedMovies().getSavedMovies("main-test-user").isEmpty());
+    assertTrue(savedMovies().getSavedMovies("other-test-user").isEmpty());
+    assertEquals(original, Files.readString(savedFile));
   }
 
   @Test

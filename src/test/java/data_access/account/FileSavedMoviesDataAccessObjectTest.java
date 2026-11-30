@@ -72,6 +72,47 @@ class FileSavedMoviesDataAccessObjectTest {
   }
 
   @Test
+  void missingAccountsDoNotPreventLoadingOrPermitAccessToTheirSavedMovies() throws Exception {
+    final Path file = directory.resolve("saved_movies.csv");
+    final String original = HEADER + "Missing,42,Minions,2015,,[],8,Description\r\n";
+    Files.writeString(file, original);
+
+    final FileSavedMoviesDataAccessObject data = store();
+    assertTrue(data.getSavedMovies("Toby").isEmpty());
+    assertTrue(data.getSavedMovies("Sarina").isEmpty());
+    assertThrows(IllegalArgumentException.class, () -> data.getSavedMovies("Missing"));
+    assertThrows(
+        IllegalArgumentException.class, () -> data.saveMovie("Missing", movie("43", "Other")));
+    assertThrows(IllegalArgumentException.class, () -> data.removeMovie("Missing", "42"));
+    assertNull(accounts.get("Missing"));
+    assertEquals(original, Files.readString(file));
+  }
+
+  @Test
+  void existingAccountEditsRetainMissingAccountsMoviesAcrossReloads() throws Exception {
+    final Path file = directory.resolve("saved_movies.csv");
+    Files.writeString(file, HEADER + "Missing,42,Minions,2015,,[],8,Description\r\n");
+
+    final FileSavedMoviesDataAccessObject data = store();
+    data.saveMovie("Toby", movie("43", "Other"));
+    final FileSavedMoviesDataAccessObject reopened = store();
+    assertEquals("43", reopened.getSavedMovies("Toby").get(0).getId());
+    reopened.removeMovie("Toby", "43");
+    final FileSavedMoviesDataAccessObject afterRemoval = store();
+    assertTrue(afterRemoval.getSavedMovies("Toby").isEmpty());
+    assertThrows(IllegalArgumentException.class, () -> afterRemoval.getSavedMovies("Missing"));
+
+    accounts.save(new User("Missing", "restored password"));
+    final Movie restored = afterRemoval.getSavedMovies("Missing").get(0);
+    assertEquals("42", restored.getId());
+    assertEquals("Minions", restored.getTitle());
+    assertEquals(8, restored.getVoteAverage());
+    assertEquals("Description", restored.getOverview());
+    assertEquals("42", store().getSavedMovies("Missing").get(0).getId());
+    assertTrue(store().getSavedMovies("Toby").isEmpty());
+  }
+
+  @Test
   void quotesCommasUnicodeAndNewlinesInMovieFieldsAndUsernamesRoundTrip() {
     final String username = "To,by\n名字 \"A\"";
     accounts.save(new User(username, "password"));
@@ -180,7 +221,8 @@ class FileSavedMoviesDataAccessObjectTest {
       strings = {
         "",
         "wrong,header\n",
-        "Missing,42,Minions,2015,,[],8,Description\n",
+        ",42,Minions,2015,,[],8,Description\n",
+        "  ,42,Minions,2015,,[],8,Description\n",
         "Toby,,Minions,2015,,[],8,Description\n",
         "Toby,42, ,2015,,[],8,Description\n",
         "Toby,42,Minions,invalid,,[],8,Description\n",

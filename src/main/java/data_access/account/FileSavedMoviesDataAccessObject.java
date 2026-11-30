@@ -15,6 +15,7 @@ import use_case.saved_movies.SavedMoviesDataAccessInterface;
 /**
  * Per-account saved movie snapshots in a local CSV table. Mutations atomically replace the table
  * before publishing memory changes; share one instance for each storage location within the JVM.
+ * Rows for accounts absent from the account table are retained without granting access to them.
  */
 public class FileSavedMoviesDataAccessObject implements SavedMoviesDataAccessInterface {
   private static final List<String> HEADER =
@@ -39,7 +40,9 @@ public class FileSavedMoviesDataAccessObject implements SavedMoviesDataAccessInt
     try {
       for (List<String> record : CsvFile.read(savedMoviesPath, HEADER)) {
         final String username = record.get(0);
-        requireAccount(username);
+        if (username.isBlank()) {
+          throw new IllegalArgumentException("A saved movie account name is required.");
+        }
         final Movie movie = readMovie(record);
         final Map<String, Movie> collection =
             savedMovies.computeIfAbsent(username, name -> new LinkedHashMap<>());
