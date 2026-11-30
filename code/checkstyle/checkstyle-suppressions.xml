@@ -5,21 +5,22 @@
 
 <!-- Existing warnings in unchanged main b86da8a sources/tests only.
      Every Java source is scanned; new movie warnings are never added to this baseline.
-     AppBuilder retains main's four-space composition style; its other checks still run. -->
+     AppBuilder and ProfileOverviewView retain main's four-space style; other checks still run. -->
 <suppressions>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="IndentationCheck"/>
+  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]ProfileOverviewView\.java$" checks="IndentationCheck"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AnalyzeSubtitlesDemo\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.CustomImportOrderCheck$" lines="10" columns="1"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AnalyzeSubtitlesDemo\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.indentation\.IndentationCheck$" lines="14,25" columns="5"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AnalyzeSubtitlesDemo\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.indentation\.IndentationCheck$" lines="15,17,21,23,24" columns="9"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AnalyzeSubtitlesDemo\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.javadoc\.MissingJavadocMethodCheck$" lines="14" columns="5"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AnalyzeSubtitlesDemo\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.javadoc\.MissingJavadocTypeCheck$" lines="12" columns="1"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.AvoidStarImportCheck$" lines="36" columns="12"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.AvoidStarImportCheck$" lines="54" columns="16"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.AvoidStarImportCheck$" lines="53" columns="19"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.CustomImportOrderCheck$" lines="36,38,39,40,41,42,43,44,45,46,47,48,49,50,51,53,54" columns="1"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.javadoc\.MissingJavadocMethodCheck$" lines="83,105,112,119,126,135,144,167,176,225,240,250,259" columns="5"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.javadoc\.MissingJavadocTypeCheck$" lines="56" columns="1"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.sizes\.LineLengthCheck$" lines="64,127,128,136,137,145,146,148,159,160,179,180,226,228,237,260,261,264"/>
+  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.AvoidStarImportCheck$" lines="37" columns="12"/>
+  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.AvoidStarImportCheck$" lines="57" columns="16"/>
+  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.AvoidStarImportCheck$" lines="56" columns="19"/>
+  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.CustomImportOrderCheck$" lines="37,39,40,41,42,44,45,46,47,48,49,50,51,52,54,56,57" columns="1"/>
+  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.javadoc\.MissingJavadocMethodCheck$" lines="87,109,116,123,130,139,148,171,180,242,302,312,321" columns="5"/>
+  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.javadoc\.MissingJavadocTypeCheck$" lines="59" columns="1"/>
+  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.sizes\.LineLengthCheck$" lines="67,131,132,140,141,149,150,152,163,164,183,184,243,299,322,323,326"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]Main\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.AvoidStarImportCheck$" lines="3" columns="19"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]Main\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.indentation\.IndentationCheck$" lines="6,27" columns="5"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]Main\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.indentation\.IndentationCheck$" lines="7,8,24,25,26" columns="9"/>
@@ -459,15 +460,11 @@
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]LoginView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.javadoc\.MissingJavadocMethodCheck$" lines="34,253" columns="5"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]LoginView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.naming\.AbbreviationAsWordInNameCheck$" lines="30,31,32" columns="25"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]LoginView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.naming\.MemberNameCheck$" lines="30,31,32" columns="25"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]ProfileOverviewView\.java$" id="RightCurlySame" lines="117" columns="9"/>
+  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]ProfileOverviewView\.java$" id="RightCurlySame" lines="118" columns="9"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]ProfileOverviewView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.CustomImportOrderCheck$" lines="11,19,20,21,22,23" columns="1"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]ProfileOverviewView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.indentation\.IndentationCheck$" lines="76,78,82,84,115,116,119,127,130,140,143" columns="13"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]ProfileOverviewView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.indentation\.IndentationCheck$" lines="77,83" columns="17"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]ProfileOverviewView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.indentation\.IndentationCheck$" lines="28,30,31,33,34,36,38,39,40,41,42,43,44,45,47,48,49,51,53,86,88,99,101,107,109,134,136,145,147,149,151,153,155,157,159,161,163,165" columns="5"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]ProfileOverviewView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.indentation\.IndentationCheck$" lines="54,55,57,58,60,62,63,64,66,67,68,70,71,72,73,75,80,81,89,90,91,92,93,94,95,96,97,98,102,103,104,105,106,111,112,114,117,118,120,122,123,125,126,128,129,131,132,133,138,139,141,142,144,148,152,156,160,164" columns="9"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]ProfileOverviewView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.javadoc\.MissingJavadocMethodCheck$" lines="53" columns="5"/>
+  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]ProfileOverviewView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.javadoc\.MissingJavadocMethodCheck$" lines="54" columns="5"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]ProfileOverviewView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.javadoc\.MissingJavadocTypeCheck$" lines="26" columns="1"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]ProfileOverviewView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.regexp\.RegexpSinglelineJavaCheck$" lines="48,49"/>
+  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]ProfileOverviewView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.regexp\.RegexpSinglelineJavaCheck$" lines="48,50"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]SignupView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.AvoidStarImportCheck$" lines="12" columns="16"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]SignupView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.AvoidStarImportCheck$" lines="9" columns="19"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]view[/\\]SignupView\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.CustomImportOrderCheck$" lines="7,9,12,13,14" columns="1"/>

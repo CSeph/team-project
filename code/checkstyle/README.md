@@ -5,8 +5,8 @@ The Maven build checks **every Java file under `src/main/java` and
 The protected code imported from `main` at `b86da8a` keeps its existing formatting.
 `checkstyle-suppressions.xml` records its existing violations by file, check (or module ID),
 line and, where reported, column. New movie code has no legacy suppressions. The composition
-file `AppBuilder.java` retains main's four-space indentation through an indentation-only
-exception; its other checks still run. There are no whole-file Checkstyle exclusions.
+files `AppBuilder.java` and `ProfileOverviewView.java` retain main's four-space indentation
+through indentation-only exceptions; their other checks still run. There are no whole-file Checkstyle exclusions.
 
 ```sh
 mvn validate

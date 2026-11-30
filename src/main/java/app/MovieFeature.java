@@ -3,6 +3,9 @@ package app;
 import interface_adapter.movie_details.MovieMetadataController;
 import interface_adapter.movie_details.MovieMetadataViewModel;
 import interface_adapter.navigation.ViewSwitcher;
+import interface_adapter.profile_overview.ProfileOverviewViewModel;
+import interface_adapter.saved_movies.SavedMoviesController;
+import interface_adapter.saved_movies.SavedMoviesViewModel;
 import interface_adapter.search_movie.SearchMovieController;
 import interface_adapter.search_movie.SearchMovieViewModel;
 import java.util.Objects;
@@ -10,6 +13,8 @@ import java.util.concurrent.ForkJoinPool;
 import java.util.function.Consumer;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
+import use_case.saved_movies.SavedMoviesDataAccessInterface;
+import use_case.saved_movies.SavedMoviesInteractor;
 import view.MovieMetadataPanel;
 import view.ProfileOverviewView;
 import view.SearchMovieView;
@@ -70,6 +75,37 @@ public final class MovieFeature {
       SearchMovieViewModel searchModel,
       ProfileOverviewView profile,
       ViewSwitcher navigation) {
+    install(cards, search, searchModel, profile, navigation, null, null);
+  }
+
+  /**
+   * Adds account-specific saving through the existing movie and profile presentation models.
+   *
+   * <ul>
+   *   <li>Input: existing views, navigation, and an optional shared saved-movie persistence port.
+   *   <li>Action: installs search/details and connects one saved-movie use case to both screens.
+   *   <li>Output: selections open details; successful writes refresh the saved button and cards.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps persistence behind an application port. Pattern: Facade composes the movie
+   * feature without changing teammates' account use cases.
+   *
+   * @param cards existing application container
+   * @param search existing search screen
+   * @param searchModel existing search presentation state
+   * @param profile existing profile screen, or null for a standalone search
+   * @param navigation existing navigation boundary
+   * @param savedMovies shared collection port, or null to omit account saving
+   * @param profileModel existing profile presentation state, or null without a profile
+   */
+  public void install(
+      JPanel cards,
+      SearchMovieView search,
+      SearchMovieViewModel searchModel,
+      ProfileOverviewView profile,
+      ViewSwitcher navigation,
+      SavedMoviesDataAccessInterface savedMovies,
+      ProfileOverviewViewModel profileModel) {
     final SearchMovieController searches =
         new SearchMovieController(
             movies::search, searchModel, ForkJoinPool.commonPool(), SwingUtilities::invokeLater);
@@ -80,6 +116,21 @@ public final class MovieFeature {
         new MovieMetadataController(
             movies::details, metadataModel, ForkJoinPool.commonPool(), SwingUtilities::invokeLater);
     final MovieMetadataPanel panel = new MovieMetadataPanel(metadataModel, details);
+    if (savedMovies != null) {
+      final SavedMoviesViewModel savedModel = new SavedMoviesViewModel();
+      final SavedMoviesController saved =
+          new SavedMoviesController(
+              output -> new SavedMoviesInteractor(savedMovies, output),
+              savedModel,
+              profileModel,
+              savedMovies::getCurrentUsername,
+              ForkJoinPool.commonPool(),
+              SwingUtilities::invokeLater);
+      panel.setSavedMoviesController(saved, savedModel);
+      if (profile != null) {
+        profile.setMovieRemovedAction(saved::remove);
+      }
+    }
     panel.setBackAction(() -> navigation.switchTo(SearchMovieViewModel.VIEW_NAME));
     cards.add(panel, MovieMetadataViewModel.VIEW_NAME);
     final Consumer<String> select =

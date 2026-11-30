@@ -29,6 +29,7 @@ public class MovieCardPanel extends JPanel {
 
   private static final int CARD_WIDTH = 180;
   private static final int CARD_HEIGHT = 230;
+  private static final int REMOVE_ACTION_HEIGHT = 40;
   private static final int POSTER_HEIGHT = 110;
   private static final int PADDING = 8;
   private static final int TITLE_FONT_SIZE = 14;
@@ -51,8 +52,31 @@ public class MovieCardPanel extends JPanel {
    * @param onSelect callback receiving a provider ID when View details is clicked
    */
   public MovieCardPanel(MovieResult movie, Consumer<String> onSelect) {
+    this(movie, onSelect, null);
+  }
+
+  /**
+   * Builds a movie card with an optional saved-list removal action beneath its details button.
+   *
+   * <ul>
+   *   <li>Input: a parent view supplies the movie, selection callback, and optional removal
+   *       callback.
+   *   <li>Action: composes the normal result card and adds removal only when requested by the
+   *       parent.
+   *   <li>Output: callbacks receive the provider ID selected by the user.
+   * </ul>
+   *
+   * <p>SOLID — OCP: profile cards add an action while existing search cards retain their API.
+   * Pattern — Composite: the card groups metadata and its action buttons as reusable children.
+   *
+   * @param movie result supplied by the search or profile presenter
+   * @param onSelect callback receiving the selected provider ID
+   * @param onRemove removal callback for a saved card, or null for an ordinary search result
+   */
+  public MovieCardPanel(MovieResult movie, Consumer<String> onSelect, Consumer<String> onRemove) {
     setLayout(new BorderLayout(0, PADDING));
-    setPreferredSize(new Dimension(CARD_WIDTH, CARD_HEIGHT));
+    setPreferredSize(
+        new Dimension(CARD_WIDTH, CARD_HEIGHT + (onRemove == null ? 0 : REMOVE_ACTION_HEIGHT)));
     setBorder(
         BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(BORDER_COLOR),
@@ -86,7 +110,21 @@ public class MovieCardPanel extends JPanel {
     final JButton open = new JButton("View details");
     open.getAccessibleContext().setAccessibleName("View details for " + movie.getTitle());
     open.addActionListener(event -> onSelect.accept(movie.getId()));
-    add(open, BorderLayout.SOUTH);
+    if (onRemove == null) {
+      add(open, BorderLayout.SOUTH);
+    } else {
+      final JPanel actions = new JPanel();
+      actions.setLayout(new BoxLayout(actions, BoxLayout.Y_AXIS));
+      actions.setOpaque(false);
+      open.setAlignmentX(CENTER_ALIGNMENT);
+      actions.add(open);
+      final JButton remove = new JButton("Remove");
+      remove.getAccessibleContext().setAccessibleName("Remove " + movie.getTitle() + " from saved");
+      remove.setAlignmentX(CENTER_ALIGNMENT);
+      remove.addActionListener(event -> onRemove.accept(movie.getId()));
+      actions.add(remove);
+      add(actions, BorderLayout.SOUTH);
+    }
   }
 
   /**

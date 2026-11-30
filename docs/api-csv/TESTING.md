@@ -1,6 +1,23 @@
 # Tests and verification
 
-## Verified merge on 2026-11-30
+## Saved-movie extension verified on 2026-11-30
+
+- `mvn clean verify spotless:check`: 249 passed; two opt-in live tests skipped.
+- `DDD_LIVE_TEST=true mvn verify spotless:check`: 251 passed, zero failures/errors/skips.
+- Checkstyle scans the entire project; all 74 movie-owned source/test files pass scoped formatting.
+- Java 11 Javadoc validation passed for 53 movie-owned production files, including private methods.
+- End-to-end child JVMs verify both removal routes, button order, restart persistence, account
+  isolation, username editing through the actual settings UI, and zero extra API calls for saving.
+- The live application scenario saves and removes an actual API result in temporary storage.
+- 112 protected main source/test files remain byte-for-byte unchanged. The profile view has only
+  the requested callback/card additions, keeping its existing four-space style and other controls.
+- Local `users.csv`, `trigger_preferences.csv`, and `saved_movies.csv` contents are unchanged;
+  the first two files' existing user edits are excluded from feature commits. Eight existing stashes
+  remain. The local source backup is `codex/twang-before-saved-movies-517887d`.
+
+## Previous merge verification on 2026-11-30
+
+The figures in this section describe `e60f978` before saved-movie controls were added. They are historical baseline results, not a test count for the current extension; use the current Maven reports for that count.
 
 - Merge source: local `main` at `b86da8a`, merged into `twang` in `e60f978`.
 - `mvn clean verify spotless:check`: 186 passed, two explicitly opt-in live tests skipped.
@@ -51,6 +68,9 @@ For IntelliJ JUnit run configurations, add environment variable `DDD_LIVE_TEST=t
 | Account use-case disk round trip | `AccountCsvEndToEndTest` | Existing login/password operations and preference adapter calls across temporary file reloads. |
 | Facade panel installation | `MovieFeatureIntegrationTest` | Search, selected details, and Back navigation using the production facade and injected providers. |
 | Main composition and real API | `AppBuilderApiIntegrationTest`, `MovieApiLiveEndToEndTest` | Login/search/details navigation; official API checks when opted in. |
+| Saved collection business rules | `SavedMoviesInteractorTest` | Login, valid selections, membership, duplicate-safe save/removal, and immutable output. |
+| Saved UI/presentation | `SavedMoviesControllerTest`, `SavedMoviesViewIntegrationTest` | Ordered writes, stale/session checks, save/remove labels, failure/retry state, optional callbacks, and profile refresh. |
+| Saved-movie CSV | `FileSavedMoviesDataAccessObjectTest`, saved-profile integration tests | Persistent metadata, per-user isolation, removal, reload, rename tracking, malformed input, and failed-write rollback. |
 | Source dependency direction | `ApiCsvArchitectureTest` | Application/entities do not depend on concrete HTTP, JSON, or Swing details. |
 
 Existing main tests for captions, subtitle analysis, detection, filters, and profile overview remain part of normal verification. They cover the inherited behavior they exercise; passing them is not a claim that every inherited feature or error path is complete.
@@ -59,13 +79,15 @@ Existing main tests for captions, subtitle analysis, detection, filters, and pro
 
 Movie tests cover null/blank/overlong searches, no matches, mismatched item identities, movie-type filtering, optional or malformed provider fields, independent nested output, missing timing/severity, partial report retrieval, HTTP failures, rate limits/timeouts, response bounds, and stale asynchronous results. Swing tests verify full descriptions without horizontal scrolling and selection after column reordering or row sorting.
 
+Saved-movie tests cover duplicate IDs without duplicate rows, repeated removal, account isolation, disk reload, optional metadata, quoted commas/newlines/Unicode, malformed headers/records, missing accounts, immutable collection snapshots, failed writes, pending duplicate clicks, and stale selections. The collection follows in-process username changes made by the existing account-settings provider. Full application child-process scenarios exercise details save/removal, profile-card removal, reopening stored collections, and the preserved settings/logout flow.
+
 Account compatibility tests target the existing shared format: legacy two-column account input; current profile-picture field; every severity/response option; replacement, add/update, removal, and clearing; missing accounts; supported/unsupported categories; duplicate or null selections; defensive adapter snapshots; and independent application usernames. Deselected preferences can remain in memory but are omitted from the main provider's CSV, so tests must not require their persistence after reload.
 
-All automated account writes use temporary test directories or an isolated subprocess working directory. They must not overwrite project account files. Tests no longer claim the removed CSV implementation's quoted multiline parsing, timestamp/statistics storage, arbitrary API categories, or general atomic-write guarantees.
+All automated account writes use temporary test directories or an isolated subprocess working directory. They must not overwrite project account files. Tests do not claim quoted multiline parsing, timestamp/statistics storage, arbitrary API categories, or general atomic-write guarantees for the unchanged account/settings writer. The separate saved-movie table has its own quoting and atomic-replacement tests.
 
 ## Demonstrate through Main and tests
 
-Run `app.Main`, log in through the existing account screen, search `Minions`, open **View details**, and inspect the summary and report table. Double-click a report description to read its complete wrapped text, then use **Back to search**. Existing profile/settings/logout navigation remains available in the same application.
+Run `app.Main`, log in through the existing account screen, search `Minions`, open **View details**, and inspect the summary and report table. Double-click a report description to read its complete wrapped text, then use **Back to search**. Click **Save this movie**, return to **My Profile**, and check the card's **Remove** button beneath **View details**. Reopen the details page to check **Remove from saved**; both actions edit the same persisted collection. Existing settings/logout navigation remains available in the same application.
 
 For backend inspection, debug `MovieJsonUnitTest` and inspect its returned JSON objects. Enable `MovieApiLiveEndToEndTest` to inspect actual provider responses and verify the shared account/preferences CSV round trip in temporary storage. `MovieFeatureIntegrationTest` verifies the reusable panels through the production installation facade without introducing another runnable application.
 
@@ -75,7 +97,7 @@ Use an existing test account or a disposable working directory for manual accoun
 
 Checkstyle **10.26.1** with the CSC207-aligned Google rules scans all production and test Java during Maven `validate`. The established underscore package names remain supported.
 
-Protected files copied from `main` retain their original bytes. Their existing violations have explicit baseline entries identifying file, check, line, and column; entire files are not excluded. New violations outside those exact baseline locations still fail validation. `AppBuilder` retains the existing four-space style using an indentation-specific exception. Any baseline update should be reviewed with the corresponding source change rather than expanded to hide unrelated warnings.
+Protected files copied from `main` retain their original bytes. Their existing violations have explicit baseline entries identifying file, check or module ID, line, and column where reported; entire files are not excluded. New violations outside those exact baseline locations still fail validation. `AppBuilder` and the narrowly extended `ProfileOverviewView` retain the existing four-space style using indentation-specific exceptions. Other checks continue to apply to their new code, and only preserved legacy locations are baselined. Any baseline update should be reviewed with the corresponding source change rather than expanded to hide unrelated warnings.
 
 Spotless uses Google Java Format for movie-owned files only. Do not broaden its scope or run an unrelated global reformat when merging teammate code.
 

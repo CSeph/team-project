@@ -9,9 +9,11 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.sun.net.httpserver.HttpServer;
+import data_access.account.FileSavedMoviesDataAccessObject;
 import data_access.account.FileUserDataAccessObject;
 import data_access.movie.DoesTheDogDieMovieDataAccessObject;
 import entity.account.UserFactory;
+import entity.movie.Movie;
 import java.awt.Component;
 import java.awt.Container;
 import java.io.File;
@@ -44,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import view.EditTriggerProfileView;
 import view.LoginView;
+import view.MovieCardPanel;
 import view.MovieMetadataPanel;
 import view.ProfileOverviewView;
 import view.SearchMovieView;
@@ -142,6 +145,51 @@ class AppBuilderApiIntegrationTest {
   }
 
   @Test
+  void savedMovieControlsRemoveFromDetailsAndFromTheExistingProfile() throws Exception {
+    runScenario("saved-controls");
+    assertEquals(7, requests.size(), "Only search and the three details visits call the API.");
+    assertTrue(savedMovies("main-test-user").isEmpty());
+  }
+
+  @Test
+  void savedMembershipSurvivesAnApplicationRestartWithoutAdditionalSaveRequests() throws Exception {
+    runScenario("saved-create");
+    assertEquals(3, requests.size(), "Saving already-loaded metadata must not call the API.");
+    assertEquals("13605", savedMovies("main-test-user").get(0).getId());
+    runScenario("saved-restart");
+    assertEquals(6, requests.size(), "Each application session performs one search/details load.");
+    assertTrue(savedMovies("main-test-user").isEmpty());
+  }
+
+  @Test
+  void savedCollectionsRemainSeparateWhenAnotherAccountLogsIn() throws Exception {
+    runScenario("saved-isolation");
+    assertEquals(6, requests.size());
+    assertEquals(1, savedMovies("main-test-user").size());
+    assertTrue(savedMovies("other-test-user").isEmpty());
+  }
+
+  @Test
+  void editingTheUsernameThroughSettingsKeepsSavedMoviesAfterRestart() throws Exception {
+    runScenario("saved-rename");
+    assertEquals(3, requests.size());
+    assertEquals("13605", savedMovies("renamed-user").get(0).getId());
+    final FileUserDataAccessObject accounts =
+        new FileUserDataAccessObject(directory.resolve("users.csv").toString(), new UserFactory());
+    assertNull(accounts.get("main-test-user"));
+    runScenario("saved-renamed-restart");
+    assertEquals(6, requests.size());
+    assertEquals("13605", savedMovies("renamed-user").get(0).getId());
+  }
+
+  private List<Movie> savedMovies(String username) {
+    final FileUserDataAccessObject accounts =
+        new FileUserDataAccessObject(directory.resolve("users.csv").toString(), new UserFactory());
+    return new FileSavedMoviesDataAccessObject(directory.resolve("saved_movies.csv"), accounts)
+        .getSavedMovies(username);
+  }
+
+  @Test
   void liveConfiguredApiFindsMinionsThroughTheSameMainComposition() throws Exception {
     assumeTrue(
         "true".equalsIgnoreCase(System.getenv("DDD_LIVE_TEST")),
@@ -218,7 +266,12 @@ class AppBuilderApiIntegrationTest {
         assertEquals(Path.of(args[2]).toRealPath(), Path.of("").toRealPath());
         final UserFactory users = new UserFactory();
         final FileUserDataAccessObject seed = new FileUserDataAccessObject("users.csv", users);
-        seed.save(users.create("main-test-user", "test-password"));
+        if (!"saved-renamed-restart".equals(args[0]) && !seed.existsByName("main-test-user")) {
+          seed.save(users.create("main-test-user", "test-password"));
+        }
+        if (!seed.existsByName("other-test-user")) {
+          seed.save(users.create("other-test-user", "test-password"));
+        }
         final AtomicReference<AppBuilder> composition = new AtomicReference<>();
         final AtomicReference<JPanel> content = new AtomicReference<>();
         SwingUtilities.invokeAndWait(
@@ -250,7 +303,10 @@ class AppBuilderApiIntegrationTest {
         if ("signup".equals(args[0])) {
           signup(application, builder);
         } else {
-          enterSearch(application, "guest".equals(args[0]));
+          enterSearch(
+              application,
+              "guest".equals(args[0]),
+              "saved-renamed-restart".equals(args[0]) ? "renamed-user" : "main-test-user");
           if ("rejected".equals(args[0]) || "empty".equals(args[0])) {
             final String expected =
                 "rejected".equals(args[0]) ? "rejected DDD_API_KEY" : "No movies";
@@ -260,6 +316,8 @@ class AppBuilderApiIntegrationTest {
                         .anyMatch(text -> text.contains(expected)));
             SwingUtilities.invokeAndWait(
                 () -> assertEquals(0, results(application).getComponentCount()));
+          } else if (args[0].startsWith("saved-")) {
+            savedScenario(application, builder, args[0]);
           } else {
             showDetailsAndReturn(application, "live".equals(args[0]));
             if ("guest".equals(args[0])) {
@@ -290,13 +348,18 @@ class AppBuilderApiIntegrationTest {
     }
 
     private static void enterSearch(JPanel application, boolean guest) throws Exception {
+      enterSearch(application, guest, "main-test-user");
+    }
+
+    private static void enterSearch(JPanel application, boolean guest, String username)
+        throws Exception {
       SwingUtilities.invokeAndWait(
           () -> {
             final LoginView login = first(application, LoginView.class);
             if (guest) {
               button(login, "Explore").doClick();
             } else {
-              first(login, JTextField.class).setText("main-test-user");
+              first(login, JTextField.class).setText(username);
               first(login, JPasswordField.class).setText("test-password");
               button(login, "Log In").doClick();
             }
@@ -308,6 +371,26 @@ class AppBuilderApiIntegrationTest {
     }
 
     private static void showDetailsAndReturn(JPanel application, boolean live) throws Exception {
+      showDetails(application, live);
+      if (live) {
+        awaitSavedButton(application, "Save this movie");
+        changeSavedMovie(application);
+        awaitSavedButton(application, "Remove from saved");
+        assertEquals(1, savedOnDisk("main-test-user").size());
+        changeSavedMovie(application);
+        awaitSavedButton(application, "Save this movie");
+        assertTrue(savedOnDisk("main-test-user").isEmpty());
+      }
+      SwingUtilities.invokeAndWait(
+          () -> {
+            final MovieMetadataPanel metadata = first(application, MovieMetadataPanel.class);
+            button(metadata, "Back to search").doClick();
+            assertTrue(first(application, SearchMovieView.class).isVisible());
+            assertFalse(metadata.isVisible());
+          });
+    }
+
+    private static void showDetails(JPanel application, boolean live) throws Exception {
       await(() -> results(application).getComponentCount() > 0);
       SwingUtilities.invokeAndWait(
           () -> button(first(application, SearchMovieView.class), "View details").doClick());
@@ -325,10 +408,148 @@ class AppBuilderApiIntegrationTest {
             final String fields = named(metadata, "metadata", JTextArea.class).getText();
             assertTrue(fields.contains("Release Year: 2015"));
             assertTrue(fields.contains("Category: Movie"));
-            button(metadata, "Back to search").doClick();
-            assertTrue(first(application, SearchMovieView.class).isVisible());
-            assertFalse(metadata.isVisible());
           });
+    }
+
+    private static void savedScenario(JPanel application, AppBuilder builder, String scenario)
+        throws Exception {
+      showDetails(application, false);
+      if ("saved-restart".equals(scenario) || "saved-renamed-restart".equals(scenario)) {
+        awaitSavedButton(application, "Remove from saved");
+        if ("saved-restart".equals(scenario)) {
+          changeSavedMovie(application);
+          awaitSavedButton(application, "Save this movie");
+          showSavedProfile(application);
+          awaitEmptySavedProfile(application);
+          assertTrue(savedOnDisk("main-test-user").isEmpty());
+        } else {
+          assertEquals(1, savedOnDisk("renamed-user").size());
+        }
+        return;
+      }
+
+      awaitSavedButton(application, "Save this movie");
+      changeSavedMovie(application);
+      awaitSavedButton(application, "Remove from saved");
+      assertEquals(1, savedOnDisk("main-test-user").size());
+      if ("saved-create".equals(scenario)) {
+        return;
+      }
+      showSavedProfile(application);
+      await(
+          () ->
+              all(first(application, ProfileOverviewView.class), MovieCardPanel.class).size() == 1);
+
+      if ("saved-isolation".equals(scenario)) {
+        SwingUtilities.invokeAndWait(
+            () -> button(first(application, ProfileOverviewView.class), "Sign Out").doClick());
+        enterSearch(application, false, "other-test-user");
+        showDetails(application, false);
+        awaitSavedButton(application, "Save this movie");
+        assertTrue(savedOnDisk("other-test-user").isEmpty());
+        showSavedProfile(application);
+        awaitEmptySavedProfile(application);
+        assertEquals(1, savedOnDisk("main-test-user").size());
+        return;
+      }
+
+      if ("saved-rename".equals(scenario)) {
+        SwingUtilities.invokeAndWait(
+            () -> {
+              button(first(application, ProfileOverviewView.class), "Manage Preferences").doClick();
+              final EditTriggerProfileView settings =
+                  first(application, EditTriggerProfileView.class);
+              assertTrue(settings.isVisible());
+              first(settings, JTextField.class).setText("renamed-user");
+              button(settings, "Save Changes").doClick();
+            });
+        await(
+            () -> {
+              final ProfileOverviewView profile = first(application, ProfileOverviewView.class);
+              return profile.isVisible()
+                  && labels(profile).contains("My Profile — renamed-user")
+                  && all(profile, MovieCardPanel.class).size() == 1;
+            });
+        assertEquals("renamed-user", builder.userDataAccessObject.getCurrentUsername());
+        assertEquals(1, savedOnDisk("renamed-user").size());
+        return;
+      }
+
+      assertEquals("saved-controls", scenario);
+      SwingUtilities.invokeAndWait(
+          () -> {
+            final MovieCardPanel card =
+                first(first(application, ProfileOverviewView.class), MovieCardPanel.class);
+            final List<JButton> actions = all(card, JButton.class);
+            assertEquals(
+                List.of("View details", "Remove"),
+                actions.stream().map(JButton::getText).collect(Collectors.toList()));
+            assertTrue(actions.get(1).getY() >= actions.get(0).getY());
+            actions.get(0).doClick();
+          });
+      awaitSavedButton(application, "Remove from saved");
+      changeSavedMovie(application);
+      awaitSavedButton(application, "Save this movie");
+      assertTrue(savedOnDisk("main-test-user").isEmpty());
+      showSavedProfile(application);
+      awaitEmptySavedProfile(application);
+
+      SwingUtilities.invokeAndWait(
+          () ->
+              button(first(application, ProfileOverviewView.class), "← Back to search").doClick());
+      showDetails(application, false);
+      awaitSavedButton(application, "Save this movie");
+      changeSavedMovie(application);
+      awaitSavedButton(application, "Remove from saved");
+      showSavedProfile(application);
+      await(
+          () ->
+              all(first(application, ProfileOverviewView.class), MovieCardPanel.class).size() == 1);
+      SwingUtilities.invokeAndWait(
+          () -> button(first(application, ProfileOverviewView.class), "Remove").doClick());
+      awaitEmptySavedProfile(application);
+      assertTrue(savedOnDisk("main-test-user").isEmpty());
+    }
+
+    private static List<Movie> savedOnDisk(String username) {
+      final FileUserDataAccessObject accounts =
+          new FileUserDataAccessObject("users.csv", new UserFactory());
+      return new FileSavedMoviesDataAccessObject(Path.of("saved_movies.csv"), accounts)
+          .getSavedMovies(username);
+    }
+
+    private static void awaitSavedButton(JPanel application, String text) throws Exception {
+      await(
+          () -> {
+            final JButton action = named(application, "saveMovieButton", JButton.class);
+            return action.isEnabled() && text.equals(action.getText());
+          });
+    }
+
+    private static void changeSavedMovie(JPanel application) throws Exception {
+      SwingUtilities.invokeAndWait(
+          () -> named(application, "saveMovieButton", JButton.class).doClick());
+    }
+
+    private static void showSavedProfile(JPanel application) throws Exception {
+      SwingUtilities.invokeAndWait(
+          () -> {
+            button(first(application, MovieMetadataPanel.class), "Back to search").doClick();
+            button(first(application, SearchMovieView.class), "My Profile").doClick();
+          });
+    }
+
+    private static void awaitEmptySavedProfile(JPanel application) throws Exception {
+      await(
+          () -> {
+            final ProfileOverviewView profile = first(application, ProfileOverviewView.class);
+            return profile.isVisible() && all(profile, MovieCardPanel.class).isEmpty();
+          });
+      SwingUtilities.invokeAndWait(
+          () ->
+              assertTrue(
+                  labels(first(application, ProfileOverviewView.class))
+                      .contains("You have not saved any movies yet.")));
     }
 
     private static void preferencesAndLogout(JPanel application, AppBuilder builder)

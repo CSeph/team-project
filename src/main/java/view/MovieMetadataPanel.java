@@ -2,6 +2,8 @@ package view;
 
 import entity.movie.Movie;
 import interface_adapter.movie_details.MovieMetadataViewModel;
+import interface_adapter.saved_movies.SavedMoviesController;
+import interface_adapter.saved_movies.SavedMoviesViewModel;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -44,10 +46,14 @@ public final class MovieMetadataPanel extends JPanel {
   private final JLabel title = new JLabel("Select a movie");
   private final JLabel poster = new JLabel("No poster available", SwingConstants.CENTER);
   private final JLabel status = new JLabel(" ");
+  private final JLabel savedMovieStatus = new JLabel(" ");
+  private final JButton saveMovieButton = new JButton("Save this movie");
   private final JTextArea description = textArea("description");
   private final JTextArea metadata = textArea("metadata");
   private final MovieReportsPanel reports;
   private Runnable backAction = () -> {};
+  private SavedMoviesController savedMoviesController;
+  private SavedMoviesViewModel savedMoviesViewModel;
 
   /**
    * Constructs the embeddable selected-movie output panel.
@@ -121,7 +127,17 @@ public final class MovieMetadataPanel extends JPanel {
     body.setResizeWeight(0.6);
     add(body, BorderLayout.CENTER);
     final JPanel footer = new JPanel(new BorderLayout());
-    footer.add(status, BorderLayout.CENTER);
+    final JPanel messages = new JPanel();
+    messages.setLayout(new BoxLayout(messages, BoxLayout.Y_AXIS));
+    messages.add(status);
+    savedMovieStatus.setName("savedMovieStatus");
+    messages.add(savedMovieStatus);
+    footer.add(messages, BorderLayout.CENTER);
+    saveMovieButton.setName("saveMovieButton");
+    saveMovieButton.setVisible(false);
+    saveMovieButton.setEnabled(false);
+    saveMovieButton.addActionListener(event -> changeSavedMovie());
+    footer.add(saveMovieButton, BorderLayout.EAST);
     add(footer, BorderLayout.SOUTH);
     viewModel.addListener(this::refresh);
     refresh();
@@ -132,8 +148,8 @@ public final class MovieMetadataPanel extends JPanel {
    *
    * <ul>
    *   <li>Input: the search or profile card selection supplies a provider movie ID.
-   *   <li>Action: invokes the injected details boundary on Swing's event-dispatch thread.
-   *   <li>Output: the use case sends its result through the presenter to the observed view model.
+   *   <li>Action: starts optional membership loading and invokes the details boundary on Swing.
+   *   <li>Output: results reach the metadata and optional saved-movie presentation models.
    * </ul>
    *
    * <p>SOLID — DIP: the view invokes a boundary without knowing the API or persistence adapter.
@@ -142,10 +158,17 @@ public final class MovieMetadataPanel extends JPanel {
    * @param id provider ID supplied by the selected movie card
    */
   public void showMovie(String id) {
+    final Runnable load =
+        () -> {
+          if (savedMoviesController != null) {
+            savedMoviesController.load(id);
+          }
+          input.execute(id);
+        };
     if (SwingUtilities.isEventDispatchThread()) {
-      input.execute(id);
+      load.run();
     } else {
-      SwingUtilities.invokeLater(() -> input.execute(id));
+      SwingUtilities.invokeLater(load);
     }
   }
 
@@ -165,6 +188,86 @@ public final class MovieMetadataPanel extends JPanel {
    */
   public void setBackAction(Runnable action) {
     backAction = Objects.requireNonNull(action);
+  }
+
+  /**
+   * Connects optional account-specific saving without changing standalone metadata use.
+   *
+   * <ul>
+   *   <li>Input: the movie composition root supplies a saved-movie controller and observable state.
+   *   <li>Action: registers the membership observer and enables the account action when ready.
+   *   <li>Output: the bottom-right button delegates edits and displays committed membership.
+   * </ul>
+   *
+   * <p>SOLID — OCP: embedding applications can add saving without changing retrieval. Pattern —
+   * Observer: saved-state notifications update only the account controls.
+   *
+   * @param controller saved-movie input adapter supplied by composition
+   * @param model observable saved-movie status supplied by composition
+   */
+  public void setSavedMoviesController(
+      SavedMoviesController controller, SavedMoviesViewModel model) {
+    savedMoviesController = Objects.requireNonNull(controller);
+    savedMoviesViewModel = Objects.requireNonNull(model);
+    model.addListener(this::refreshSavedMovie);
+    refreshSavedMovie();
+  }
+
+  /**
+   * Delegates a saved-membership edit for the currently displayed movie.
+   *
+   * <ul>
+   *   <li>Input: a click on the enabled save/remove button and the current metadata snapshot.
+   *   <li>Action: requests saving or removal through the controller using confirmed membership.
+   *   <li>Output: the saved-movie use case publishes the persistence outcome to its view model.
+   * </ul>
+   *
+   * <p>SOLID — SRP: the view selects an action while the use case owns persistence. Pattern —
+   * Observer role: the resulting status is rendered when the model notifies this panel.
+   */
+  private void changeSavedMovie() {
+    if (!saveMovieButton.isEnabled() || savedMoviesController == null) {
+      return;
+    }
+    final Movie movie = viewModel.getMovie();
+    if (movie != null) {
+      if (savedMoviesViewModel.isSaved()) {
+        savedMoviesController.remove(movie.getId());
+      } else {
+        savedMoviesController.save(movie);
+      }
+    }
+  }
+
+  /**
+   * Renders the account action independently of the larger metadata and report components.
+   *
+   * <ul>
+   *   <li>Input: a saved-state or metadata notification from either observed view model.
+   *   <li>Action: matches movie identities and disables actions while status is unknown or busy.
+   *   <li>Output: the button label, enabled state, and persistence-error message update on Swing.
+   * </ul>
+   *
+   * <p>SOLID — SRP: account-control rendering does not reload posters or reports. Pattern —
+   * Observer: this listener consumes presentation-state changes.
+   */
+  private void refreshSavedMovie() {
+    if (!SwingUtilities.isEventDispatchThread()) {
+      SwingUtilities.invokeLater(this::refreshSavedMovie);
+      return;
+    }
+    final SavedMoviesViewModel model = savedMoviesViewModel;
+    saveMovieButton.setVisible(model != null);
+    final Movie movie = viewModel.getMovie();
+    final boolean current =
+        model != null && movie != null && movie.getId().equals(model.getMovieId());
+    saveMovieButton.setText(current && model.isSaved() ? "Remove from saved" : "Save this movie");
+    saveMovieButton.setEnabled(
+        current && !viewModel.isLoading() && !model.isBusy() && model.isLoaded());
+    savedMovieStatus.setText(
+        model == null || model.getErrorMessage() == null
+            ? " "
+            : plainLabel(model.getErrorMessage()));
   }
 
   /**
@@ -208,6 +311,7 @@ public final class MovieMetadataPanel extends JPanel {
       status.setText(
           movie == null ? " " : movie.getWarnings().size() + " positive trigger reports.");
     }
+    refreshSavedMovie();
   }
 
   /**
