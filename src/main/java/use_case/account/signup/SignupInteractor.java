@@ -34,10 +34,11 @@ public class SignupInteractor implements SignupInputBoundary {
             userPresenter.prepareFailView("New password cannot be empty");
         }
         else {
-            final User user = userFactory.create(signupInputData.getUsername(),
-                                                 signupInputData.getPassword());
+            final User user = userFactory.create(signupInputData.getUsername(), signupInputData.getPassword());
+            // Save the newly created account.
             userDataAccessObject.save(user);
-
+            // Automatically log in the newly registered user.
+            userDataAccessObject.setCurrentUsername(user.getName());
             final SignupOutputData signupOutputData = new SignupOutputData(user.getName());
             userPresenter.prepareSuccessView(signupOutputData);
         }
