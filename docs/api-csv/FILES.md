@@ -21,6 +21,7 @@ Paths below are relative to the repository root. `main`'s account/settings/logou
 | `data_access/movie/MovieJsonMapper.java` | Converts native provider fields and community reports into typed immutable values. |
 | `entity/movie/Movie.java`, `MovieWarning.java` | Movie metadata/native values and available report timing/severity; existing movie constructor/getters remain available. |
 | `use_case/search_movie/` | Existing title-search ports, DTOs, interactor, and filter strategies with provider/error handling and native metadata output. |
+| `use_case/search_movie/MovieServiceException.java` | Identifies controlled, public-safe provider errors while retaining main's generic message for arbitrary data-access failures. |
 | `use_case/movie_details/` | Narrow input/output/data-access ports, typed output, and selected-ID validation interactor. |
 | `interface_adapter/search_movie/` | Existing search presentation/controller path with asynchronous input-port decoration. |
 | `interface_adapter/movie_details/` | Details input decorator, presenter, and observable metadata state. |

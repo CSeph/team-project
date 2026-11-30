@@ -30,6 +30,10 @@ The HTTP adapter implements application-owned ports, so runtime data can travel 
 
 Two movie interactors remain because title search/filtering and selected-item validation are separate application operations. The JSON output reuses both and adds no JSON-specific interactor or controller. Consolidating them into one unrelated operation would obscure their responsibilities.
 
+`MovieServiceException` marks explanations authored by the HTTP adapter that are safe to show,
+such as authentication rejection or rate limiting. Other `MovieDataAccessException` failures keep
+main's generic search-error message, preserving the existing contract and avoiding raw diagnostics.
+
 ## Patterns
 
 - **Decorator:** `MovieMetadataController` implements the details input boundary and adds asynchronous execution plus superseded-result suppression while delegating the actual operation. `SearchMovieController.AsyncSearch` similarly decorates the search input boundary. This is an implemented pattern beyond Factory, Builder, Strategy, Observer, Adapter, and Facade.
