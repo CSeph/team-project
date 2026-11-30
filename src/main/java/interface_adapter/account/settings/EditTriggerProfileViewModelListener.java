@@ -1,4 +1,5 @@
 package interface_adapter.account.settings;
 
-public class EditTriggerProfileViewModelListener {
+public interface EditTriggerProfileViewModelListener {
+    void stateChanged();
 }
