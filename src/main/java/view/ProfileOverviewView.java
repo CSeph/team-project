@@ -44,6 +44,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
 
   private ProfileOverviewController profileOverviewController;
   private Consumer<String> movieSelectedAction = movieId -> {};
+  private Consumer<String> movieRemovedAction = movieId -> {};
   private Runnable managePreferencesAction = () -> {};
   private Runnable signOutAction = () -> {};
 
@@ -125,7 +126,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
       savedMoviesRow.add(new JLabel(NO_SAVED_MOVIES));
     }
     for (MovieResult movie : state.getSavedMovies()) {
-      savedMoviesRow.add(new MovieCardPanel(movie, movieSelectedAction));
+      savedMoviesRow.add(new MovieCardPanel(movie, movieSelectedAction, movieRemovedAction));
     }
     savedMoviesRow.revalidate();
     savedMoviesRow.repaint();
@@ -152,6 +153,10 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
 
   public void setMovieSelectedAction(Consumer<String> action) {
     this.movieSelectedAction = action;
+  }
+
+  public void setMovieRemovedAction(Consumer<String> action) {
+    this.movieRemovedAction = action;
   }
 
   public void setManagePreferencesAction(Runnable action) {

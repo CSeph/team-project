@@ -8,12 +8,14 @@ import java.util.List;
 import use_case.account.login.LoginUserDataAccessInterface;
 import use_case.mainpage_overview.OverviewDataAccessInterface;
 import use_case.mainpage_overview.ProfileDataAccessException;
+import use_case.saved_movies.SavedMoviesDataAccessInterface;
 
 /** Combines the active account session with an interchangeable profile provider. */
 public class LoggedInUserProfileDataAccessObject implements OverviewDataAccessInterface {
 
   private final LoginUserDataAccessInterface accounts;
   private final OverviewDataAccessInterface profileData;
+  private final SavedMoviesDataAccessInterface savedMovies;
 
   /**
    * Creates this component with the supplied dependencies and initial values.
@@ -23,8 +25,17 @@ public class LoggedInUserProfileDataAccessObject implements OverviewDataAccessIn
    */
   public LoggedInUserProfileDataAccessObject(
       LoginUserDataAccessInterface accounts, OverviewDataAccessInterface profileData) {
+    this(accounts, profileData, null);
+  }
+
+  /** Connects persistent saved movies while retaining the existing reviews provider. */
+  public LoggedInUserProfileDataAccessObject(
+      LoginUserDataAccessInterface accounts,
+      OverviewDataAccessInterface profileData,
+      SavedMoviesDataAccessInterface savedMovies) {
     this.accounts = accounts;
     this.profileData = profileData;
+    this.savedMovies = savedMovies;
   }
 
   @Override
@@ -60,6 +71,13 @@ public class LoggedInUserProfileDataAccessObject implements OverviewDataAccessIn
 
   @Override
   public List<Movie> getSavedMovies(String username) {
-    return profileData.getSavedMovies(username);
+    if (savedMovies == null) {
+      return profileData.getSavedMovies(username);
+    }
+    try {
+      return savedMovies.getSavedMovies(username);
+    } catch (IllegalStateException | IllegalArgumentException error) {
+      throw new ProfileDataAccessException("Cannot load saved movies. Please try again.");
+    }
   }
 }

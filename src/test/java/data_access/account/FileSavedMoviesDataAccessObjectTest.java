@@ -37,7 +37,7 @@ class FileSavedMoviesDataAccessObjectTest {
   }
 
   @Test
-  void missingCollectionStartsEmptyAndDoesNotCreateAFileUntilSaved() {
+  void missingCollectionStartsEmptyWithoutCreatingStorage() {
     final FileSavedMoviesDataAccessObject data = store();
     assertEquals(directory.resolve("saved_movies.csv"), data.getSavedMoviesPath());
     assertFalse(Files.exists(data.getSavedMoviesPath()));

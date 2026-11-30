@@ -3,6 +3,8 @@ package view;
 import entity.movie.Movie;
 import entity.movie.MovieWarning;
 import interface_adapter.movie_details.MovieMetadataViewModel;
+import interface_adapter.saved_movies.SavedMoviesController;
+import interface_adapter.saved_movies.SavedMoviesViewModel;
 import java.awt.BorderLayout;
 import java.awt.Dialog;
 import java.awt.Dimension;
@@ -46,6 +48,8 @@ public final class MovieMetadataPanel extends JPanel {
   private final JLabel title = new JLabel("Select a movie");
   private final JLabel poster = new JLabel("No poster available", SwingConstants.CENTER);
   private final JLabel status = new JLabel(" ");
+  private final JLabel savedMovieStatus = new JLabel(" ");
+  private final JButton saveMovieButton = new JButton("Save this movie");
   private final JTextArea description = textArea("description");
   private final JTextArea metadata = textArea("metadata");
   private final DefaultTableModel warnings =
@@ -59,6 +63,8 @@ public final class MovieMetadataPanel extends JPanel {
   private final JTable reports = new JTable(warnings);
   private final BiConsumer<String, String> descriptionViewer;
   private Runnable backAction = () -> {};
+  private SavedMoviesController savedMoviesController;
+  private SavedMoviesViewModel savedMoviesViewModel;
 
   /**
    * Constructs a reusable view; all API and presentation dependencies are supplied from outside.
@@ -124,7 +130,17 @@ public final class MovieMetadataPanel extends JPanel {
     body.setResizeWeight(0.6);
     add(body, BorderLayout.CENTER);
     final JPanel footer = new JPanel(new BorderLayout());
-    footer.add(status, BorderLayout.CENTER);
+    final JPanel messages = new JPanel();
+    messages.setLayout(new BoxLayout(messages, BoxLayout.Y_AXIS));
+    messages.add(status);
+    savedMovieStatus.setName("savedMovieStatus");
+    messages.add(savedMovieStatus);
+    footer.add(messages, BorderLayout.CENTER);
+    saveMovieButton.setName("saveMovieButton");
+    saveMovieButton.setVisible(false);
+    saveMovieButton.setEnabled(false);
+    saveMovieButton.addActionListener(event -> changeSavedMovie());
+    footer.add(saveMovieButton, BorderLayout.EAST);
     footer.add(new MovieApiAttribution(), BorderLayout.SOUTH);
     add(footer, BorderLayout.SOUTH);
     viewModel.addListener(this::refresh);
@@ -133,16 +149,65 @@ public final class MovieMetadataPanel extends JPanel {
 
   /** Loads a provider movie ID; safe to call from a Swing selection listener. */
   public void showMovie(String id) {
+    final Runnable load =
+        () -> {
+          if (savedMoviesController != null) {
+            savedMoviesController.load(id);
+          }
+          input.execute(id);
+        };
     if (SwingUtilities.isEventDispatchThread()) {
-      input.execute(id);
+      load.run();
     } else {
-      SwingUtilities.invokeLater(() -> input.execute(id));
+      SwingUtilities.invokeLater(load);
     }
   }
 
   /** Supplies navigation without coupling this panel to any particular parent frame. */
   public void setBackAction(Runnable action) {
     backAction = Objects.requireNonNull(action);
+  }
+
+  /** Connects optional account-specific saving while preserving this panel's standalone use. */
+  public void setSavedMoviesController(
+      SavedMoviesController controller, SavedMoviesViewModel model) {
+    savedMoviesController = Objects.requireNonNull(controller);
+    savedMoviesViewModel = Objects.requireNonNull(model);
+    model.addListener(this::refreshSavedMovie);
+    refreshSavedMovie();
+  }
+
+  private void changeSavedMovie() {
+    if (!saveMovieButton.isEnabled() || savedMoviesController == null) {
+      return;
+    }
+    final Movie movie = viewModel.getMovie();
+    if (movie != null) {
+      if (savedMoviesViewModel.isSaved()) {
+        savedMoviesController.remove(movie.getId());
+      } else {
+        savedMoviesController.save(movie);
+      }
+    }
+  }
+
+  private void refreshSavedMovie() {
+    if (!SwingUtilities.isEventDispatchThread()) {
+      SwingUtilities.invokeLater(this::refreshSavedMovie);
+      return;
+    }
+    final SavedMoviesViewModel model = savedMoviesViewModel;
+    saveMovieButton.setVisible(model != null);
+    final Movie movie = viewModel.getMovie();
+    final boolean current =
+        model != null && movie != null && movie.getId().equals(model.getMovieId());
+    saveMovieButton.setText(current && model.isSaved() ? "Remove from saved" : "Save this movie");
+    saveMovieButton.setEnabled(
+        current && !viewModel.isLoading() && !model.isBusy() && model.isLoaded());
+    savedMovieStatus.setText(
+        model == null || model.getErrorMessage() == null
+            ? " "
+            : plainLabel(model.getErrorMessage()));
   }
 
   private void refresh() {
@@ -186,6 +251,7 @@ public final class MovieMetadataPanel extends JPanel {
       status.setText(
           movie == null ? " " : movie.getWarnings().size() + " positive trigger reports.");
     }
+    refreshSavedMovie();
   }
 
   private static String metadataText(Movie movie) {

@@ -31,8 +31,19 @@ public class MovieCardPanel extends JPanel {
    * @param onSelect callback receiving the selected movie identifier
    */
   public MovieCardPanel(MovieResult movie, Consumer<String> onSelect) {
+    this(movie, onSelect, null);
+  }
+
+  /**
+   * Creates a saved-movie card with an optional removal action below its details button.
+   *
+   * @param movie movie result to display
+   * @param onSelect callback receiving the selected movie identifier
+   * @param onRemove removal callback, or null for an ordinary search-result card
+   */
+  public MovieCardPanel(MovieResult movie, Consumer<String> onSelect, Consumer<String> onRemove) {
     setLayout(new BorderLayout(0, PADDING));
-    setPreferredSize(new Dimension(CARD_WIDTH, CARD_HEIGHT));
+    setPreferredSize(new Dimension(CARD_WIDTH, CARD_HEIGHT + (onRemove == null ? 0 : 40)));
     setBorder(
         BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(BORDER_COLOR),
@@ -66,7 +77,21 @@ public class MovieCardPanel extends JPanel {
     final JButton open = new JButton("View details");
     open.getAccessibleContext().setAccessibleName("View details for " + movie.getTitle());
     open.addActionListener(event -> onSelect.accept(movie.getId()));
-    add(open, BorderLayout.SOUTH);
+    if (onRemove == null) {
+      add(open, BorderLayout.SOUTH);
+    } else {
+      final JPanel actions = new JPanel();
+      actions.setLayout(new BoxLayout(actions, BoxLayout.Y_AXIS));
+      actions.setOpaque(false);
+      open.setAlignmentX(CENTER_ALIGNMENT);
+      actions.add(open);
+      final JButton remove = new JButton("Remove");
+      remove.getAccessibleContext().setAccessibleName("Remove " + movie.getTitle() + " from saved");
+      remove.setAlignmentX(CENTER_ALIGNMENT);
+      remove.addActionListener(event -> onRemove.accept(movie.getId()));
+      actions.add(remove);
+      add(actions, BorderLayout.SOUTH);
+    }
   }
 
   private static String yearText(int year) {

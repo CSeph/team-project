@@ -1,5 +1,6 @@
 package app;
 
+import data_access.account.FileSavedMoviesDataAccessObject;
 import data_access.account.FileUserDataAccessObject;
 import data_access.profile.InMemoryProfileDataAccessObject;
 import data_access.profile.LoggedInUserProfileDataAccessObject;
@@ -23,6 +24,8 @@ import interface_adapter.navigation.ViewSwitcher;
 import interface_adapter.profile_overview.ProfileOverviewController;
 import interface_adapter.profile_overview.ProfileOverviewPresenter;
 import interface_adapter.profile_overview.ProfileOverviewViewModel;
+import interface_adapter.saved_movies.SavedMoviesController;
+import interface_adapter.saved_movies.SavedMoviesViewModel;
 import interface_adapter.search_movie.SearchMovieController;
 import interface_adapter.search_movie.SearchMovieViewModel;
 import java.awt.CardLayout;
@@ -47,6 +50,8 @@ import use_case.account.signup.SignupInputBoundary;
 import use_case.account.signup.SignupInteractor;
 import use_case.account.signup.SignupOutputBoundary;
 import use_case.mainpage_overview.OverviewInteractor;
+import use_case.saved_movies.SavedMoviesDataAccessInterface;
+import use_case.saved_movies.SavedMoviesInteractor;
 import view.LoggedInView;
 import view.LoginView;
 import view.MovieMetadataPanel;
@@ -68,6 +73,7 @@ public class AppBuilder {
 
   // DAO version using local file storage
   final FileUserDataAccessObject userDataAccessObject;
+  private final SavedMoviesDataAccessInterface savedMoviesDataAccessObject;
 
   private SignupView signupView;
   private SignupViewModel signupViewModel;
@@ -95,6 +101,9 @@ public class AppBuilder {
   AppBuilder(MovieApiFactory movies, FileUserDataAccessObject accounts) {
     movieApi = Objects.requireNonNull(movies);
     userDataAccessObject = Objects.requireNonNull(accounts);
+    savedMoviesDataAccessObject =
+        new FileSavedMoviesDataAccessObject(
+            accounts.getAccountPath().resolveSibling("saved_movies.csv"), accounts);
     cardPanel.setLayout(cardLayout);
   }
 
@@ -256,6 +265,16 @@ public class AppBuilder {
         new MovieMetadataController(
             movieApi::details, model, movieWorker, SwingUtilities::invokeLater);
     final MovieMetadataPanel panel = new MovieMetadataPanel(model, controller);
+    final SavedMoviesViewModel savedMoviesModel = new SavedMoviesViewModel();
+    final SavedMoviesController savedMoviesController =
+        new SavedMoviesController(
+            output -> new SavedMoviesInteractor(savedMoviesDataAccessObject, output),
+            savedMoviesModel,
+            profileOverviewViewModel,
+            userDataAccessObject::getCurrentUsername,
+            movieWorker,
+            SwingUtilities::invokeLater);
+    panel.setSavedMoviesController(savedMoviesController, savedMoviesModel);
     panel.setBackAction(() -> viewSwitcher.switchTo(SearchMovieViewModel.VIEW_NAME));
     cardPanel.add(panel, MovieMetadataViewModel.VIEW_NAME);
     final java.util.function.Consumer<String> selectMovie =
@@ -266,6 +285,7 @@ public class AppBuilder {
     searchMovieView.setMovieSelectedAction(selectMovie);
     if (profileOverviewView != null) {
       profileOverviewView.setMovieSelectedAction(selectMovie);
+      profileOverviewView.setMovieRemovedAction(savedMoviesController::remove);
     }
     return this;
   }
@@ -281,7 +301,9 @@ public class AppBuilder {
     final OverviewInteractor interactor =
         new OverviewInteractor(
             new LoggedInUserProfileDataAccessObject(
-                userDataAccessObject, InMemoryProfileDataAccessObject.withSampleUser()),
+                userDataAccessObject,
+                InMemoryProfileDataAccessObject.withSampleUser(),
+                savedMoviesDataAccessObject),
             presenter);
     final ProfileOverviewController controller = new ProfileOverviewController(interactor);
     profileOverviewView.setProfileOverviewController(controller);
