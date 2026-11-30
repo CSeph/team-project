@@ -52,4 +52,12 @@ public class ProfileOverviewState {
     public void setErrorMessage(String errorMessage) {
         this.errorMessage = errorMessage;
     }
+
+    public void reset() {
+        username = "";
+        triggerPreferences = new ArrayList<>();
+        reviews = new ArrayList<>();
+        savedMovies = new ArrayList<>();
+        errorMessage = null;
+    }
 }
