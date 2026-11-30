@@ -11,12 +11,18 @@ import interface_adapter.account.login.LoginPresenter;
 import interface_adapter.account.login.LoginViewModel;
 import interface_adapter.account.logout.LogoutController;
 import interface_adapter.account.logout.LogoutPresenter;
+import interface_adapter.account.settings.EditTriggerProfileController;
+import interface_adapter.account.settings.EditTriggerProfilePresenter;
+import interface_adapter.account.settings.EditTriggerProfileViewModel;
 import interface_adapter.account.signup.SignupController;
 import interface_adapter.account.signup.SignupPresenter;
 import interface_adapter.account.signup.SignupViewModel;
 import use_case.account.change_password.ChangePasswordInputBoundary;
 import use_case.account.change_password.ChangePasswordInteractor;
 import use_case.account.change_password.ChangePasswordOutputBoundary;
+import use_case.account.edit_trigger_profile.EditTriggerProfileInputBoundary;
+import use_case.account.edit_trigger_profile.EditTriggerProfileInteractor;
+import use_case.account.edit_trigger_profile.EditTriggerProfileOutputBoundary;
 import use_case.account.login.LoginInputBoundary;
 import use_case.account.login.LoginInteractor;
 import use_case.account.login.LoginOutputBoundary;
@@ -26,10 +32,8 @@ import use_case.account.logout.LogoutOutputBoundary;
 import use_case.account.signup.SignupInputBoundary;
 import use_case.account.signup.SignupInteractor;
 import use_case.account.signup.SignupOutputBoundary;
-import view.LoggedInView;
-import view.LoginView;
-import view.SignupView;
-import view.ViewManager;
+
+import view.*;
 
 import data_access.movie.InMemoryMovieDataAccessObject;
 import data_access.movie.SampleMovies;
@@ -45,8 +49,6 @@ import interface_adapter.search_movie.SearchMoviePresenter;
 import interface_adapter.search_movie.SearchMovieViewModel;
 import use_case.mainpage_overview.OverviewInteractor;
 import use_case.search_movie.SearchMovieInteractor;
-import view.ProfileOverviewView;
-import view.SearchMovieView;
 
 import javax.swing.*;
 import java.awt.*;
@@ -58,25 +60,24 @@ public class AppBuilder {
     final ViewManagerModel viewManagerModel = new ViewManagerModel();
     ViewManager viewManager = new ViewManager(cardPanel, cardLayout, viewManagerModel);
 
-    // set which data access implementation to use, can be any
-    // of the classes from the data_access package
-
-    // DAO version using local file storage
+    // DAO using local file storage
     final FileUserDataAccessObject userDataAccessObject = new FileUserDataAccessObject("users.csv", userFactory);
 
     private SignupView signupView;
     private SignupViewModel signupViewModel;
     private LoginViewModel loginViewModel;
+    private LoginView loginView;
+    private LoginController loginController;
     private LoggedInViewModel loggedInViewModel;
     private LoggedInView loggedInView;
-    private LoginView loginView;
     private SearchMovieViewModel searchMovieViewModel;
     private SearchMovieView searchMovieView;
     private ProfileOverviewViewModel profileOverviewViewModel;
     private ProfileOverviewView profileOverviewView;
     private final ViewSwitcher viewSwitcher = new ViewManagerSwitcher(viewManagerModel);
-
-    private LogoutController logoutController;
+    private EditTriggerProfileViewModel editTriggerProfileViewModel;
+    private EditTriggerProfileView editTriggerProfileView;
+    private EditTriggerProfileController editTriggerProfileController;
 
     public AppBuilder() {
         cardPanel.setLayout(cardLayout);
@@ -104,10 +105,8 @@ public class AppBuilder {
     }
 
     public AppBuilder addSignupUseCase() {
-        final SignupOutputBoundary signupOutputBoundary = new SignupPresenter(viewManagerModel,
-                signupViewModel, loginViewModel);
-        final SignupInputBoundary userSignupInteractor = new SignupInteractor(
-                userDataAccessObject, signupOutputBoundary, userFactory);
+        final SignupOutputBoundary signupOutputBoundary = new SignupPresenter(viewManagerModel, signupViewModel, loginViewModel);
+        final SignupInputBoundary userSignupInteractor = new SignupInteractor(userDataAccessObject, signupOutputBoundary, userFactory);
 
         SignupController controller = new SignupController(userSignupInteractor);
         signupView.setSignupController(controller);
@@ -115,21 +114,17 @@ public class AppBuilder {
     }
 
     public AppBuilder addLoginUseCase() {
-        final LoginOutputBoundary loginOutputBoundary = new LoginPresenter(viewManagerModel,
-                loggedInViewModel, loginViewModel);
-        final LoginInputBoundary loginInteractor = new LoginInteractor(
-                userDataAccessObject, loginOutputBoundary);
-
-        LoginController loginController = new LoginController(loginInteractor);
+        final LoginOutputBoundary loginOutputBoundary = new LoginPresenter(viewManagerModel, loggedInViewModel, loginViewModel);
+        final LoginInputBoundary loginInteractor = new LoginInteractor(userDataAccessObject, loginOutputBoundary);
+        loginController = new LoginController(loginInteractor);
         loginView.setLoginController(loginController);
+        signupView.setLoginController(loginController);
         return this;
     }
 
     public AppBuilder addChangePasswordUseCase() {
         final ChangePasswordOutputBoundary changePasswordOutputBoundary = new ChangePasswordPresenter(loggedInViewModel);
-
-        final ChangePasswordInputBoundary changePasswordInteractor =
-                new ChangePasswordInteractor(userDataAccessObject, changePasswordOutputBoundary, userFactory);
+        final ChangePasswordInputBoundary changePasswordInteractor = new ChangePasswordInteractor(userDataAccessObject, changePasswordOutputBoundary, userFactory);
 
         ChangePasswordController changePasswordController = new ChangePasswordController(changePasswordInteractor);
         loggedInView.setChangePasswordController(changePasswordController);
@@ -138,16 +133,14 @@ public class AppBuilder {
 
     /**
      * Adds the Logout Use Case to the application.
+     *
      * @return this builder
      */
     public AppBuilder addLogoutUseCase() {
-        final LogoutOutputBoundary logoutOutputBoundary = new LogoutPresenter(viewManagerModel,
-                loggedInViewModel, loginViewModel, loginView);
+        final LogoutOutputBoundary logoutOutputBoundary = new LogoutPresenter(viewManagerModel, loggedInViewModel, loginViewModel, loginView, profileOverviewViewModel);
+        final LogoutInputBoundary logoutInteractor = new LogoutInteractor(userDataAccessObject, logoutOutputBoundary);
 
-        final LogoutInputBoundary logoutInteractor =
-                new LogoutInteractor(userDataAccessObject, logoutOutputBoundary);
-
-        logoutController = new LogoutController(logoutInteractor);
+        LogoutController logoutController = new LogoutController(logoutInteractor);
         profileOverviewView.setLogoutController(logoutController);
         return this;
     }
@@ -164,10 +157,9 @@ public class AppBuilder {
     public AppBuilder addProfileOverviewView() {
         profileOverviewViewModel = new ProfileOverviewViewModel();
         profileOverviewView = new ProfileOverviewView(profileOverviewViewModel);
-        profileOverviewView.setMovieSelectedAction(
-                movieId -> showComingSoon("Movie Details (Toby)"));
-        profileOverviewView.setManagePreferencesAction(
-                () -> showComingSoon("Edit Profile Settings (Sarina)"));
+        profileOverviewView.setMovieSelectedAction(movieId -> showComingSoon("Movie Details (Toby)"));
+        profileOverviewView.setManagePreferencesAction(() -> editTriggerProfileController.loadPreferences());
+
         cardPanel.add(profileOverviewView, ProfileOverviewViewModel.VIEW_NAME);
         return this;
     }
@@ -183,12 +175,10 @@ public class AppBuilder {
     }
 
     public AppBuilder addProfileOverviewUseCase() {
-        final ProfileOverviewPresenter presenter =
-                new ProfileOverviewPresenter(profileOverviewViewModel, viewSwitcher);
-        final OverviewInteractor interactor = new OverviewInteractor(
-                new LoggedInUserProfileDataAccessObject(userDataAccessObject,
-                        InMemoryProfileDataAccessObject.withSampleUser()),
-                presenter);
+        final ProfileOverviewPresenter presenter = new ProfileOverviewPresenter(profileOverviewViewModel, viewSwitcher);
+
+        final OverviewInteractor interactor = new OverviewInteractor(new LoggedInUserProfileDataAccessObject(userDataAccessObject, InMemoryProfileDataAccessObject.withSampleUser()), presenter);
+
         final ProfileOverviewController controller = new ProfileOverviewController(interactor);
         profileOverviewView.setProfileOverviewController(controller);
         searchMovieView.setProfileOverviewController(controller);
@@ -196,22 +186,34 @@ public class AppBuilder {
     }
 
     private void showComingSoon(String screenName) {
-        JOptionPane.showMessageDialog(cardPanel,
-                "The " + screenName + " screen is not connected yet.",
-                "Coming soon", JOptionPane.INFORMATION_MESSAGE);
+        JOptionPane.showMessageDialog(cardPanel, "The " + screenName + " screen is not connected yet.", "Coming soon", JOptionPane.INFORMATION_MESSAGE);
     }
 
     public JFrame build() {
         final JFrame application = new JFrame("User Login Example");
         application.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
-
         application.add(cardPanel);
 
         viewManagerModel.setState(LoginViewModel.VIEW_NAME);
         viewManagerModel.notifyViewChanged();
-
         return application;
     }
 
+    public AppBuilder addEditTriggerProfileView() {
+        editTriggerProfileViewModel = new EditTriggerProfileViewModel();
+        editTriggerProfileView = new EditTriggerProfileView(editTriggerProfileViewModel);
+        // Connect Explore to the same LoginController.
+        editTriggerProfileView.setLoginController(loginController);
+        cardPanel.add(editTriggerProfileView, EditTriggerProfileViewModel.VIEW_NAME);
+        return this;
+    }
 
+    public AppBuilder addEditTriggerProfileUseCase() {
+        EditTriggerProfileOutputBoundary presenter = new EditTriggerProfilePresenter(editTriggerProfileViewModel, viewSwitcher);
+        EditTriggerProfileInputBoundary interactor = new EditTriggerProfileInteractor(userDataAccessObject, presenter);
+        editTriggerProfileController = new EditTriggerProfileController(interactor);
+        editTriggerProfileView.setController(editTriggerProfileController);
+        editTriggerProfileView.setCancelAction(() -> viewSwitcher.switchTo(ProfileOverviewViewModel.VIEW_NAME));
+        return this;
+    }
 }
