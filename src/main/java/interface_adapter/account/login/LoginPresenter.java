@@ -3,6 +3,7 @@ package interface_adapter.account.login;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.account.logged_in.LoggedInState;
 import interface_adapter.account.logged_in.LoggedInViewModel;
+import interface_adapter.account.signup.SignupViewModel;
 import interface_adapter.search_movie.SearchMovieViewModel;
 import use_case.account.login.LoginOutputBoundary;
 import use_case.account.login.LoginOutputData;
@@ -45,5 +46,11 @@ public class LoginPresenter implements LoginOutputBoundary {
         final LoginState loginState = loginViewModel.getState();
         loginState.setLoginError(error);
         loginViewModel.notifyStateChanged();
+    }
+
+    @Override
+    public void switchToSignupView() {
+        viewManagerModel.setState(SignupViewModel.VIEW_NAME);
+        viewManagerModel.notifyViewChanged();
     }
 }

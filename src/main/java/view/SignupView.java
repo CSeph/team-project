@@ -3,8 +3,8 @@ package view;
 import interface_adapter.account.signup.SignupController;
 import interface_adapter.account.signup.SignupState;
 import interface_adapter.account.signup.SignupViewModel;
-
 import interface_adapter.account.signup.SignupViewModelListener;
+
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -15,24 +15,76 @@ import java.awt.event.ActionListener;
 /**
  * The View for the Signup Use Case.
  */
-public class SignupView extends JPanel implements ActionListener, SignupViewModelListener {
+public class SignupView extends JPanel implements SignupViewModelListener {
 
     private final SignupViewModel signupViewModel;
-    private final JTextField usernameInputField = new JTextField(15);
-    private final JPasswordField passwordInputField = new JPasswordField(15);
-    private final JPasswordField repeatPasswordInputField = new JPasswordField(15);
+
+    private final JTextField usernameInputField = new JTextField(25);
+    private final JPasswordField passwordInputField = new JPasswordField(25);
+    private final JPasswordField repeatPasswordInputField = new JPasswordField(25);
+
     private SignupController signupController = null;
 
     private final JButton signUp;
-    private final JButton cancel;
     private final JButton toLogin;
+
+    // Error labels
+    private final JLabel usernameErrorLabel = new JLabel(" ");
+    private final JLabel passwordErrorLabel = new JLabel(" ");
+    private final JLabel repeatPasswordErrorLabel = new JLabel(" ");
+
+    private final Color NAVY = new  Color(11, 23, 84);
+    private final Color BLUE = new Color (78, 123, 198);
+    private final Color BACKGROUND = new Color (245, 245, 250);
 
     public SignupView(SignupViewModel signupViewModel) {
         this.signupViewModel = signupViewModel;
         signupViewModel.addListener(this);
 
+        setLayout(new BorderLayout());
+        setBackground(BACKGROUND);
+
+        // Top Navigation Menu Bar
+        JPanel navbar = new JPanel(new BorderLayout());
+        navbar.setBackground(NAVY);
+        navbar.setPreferredSize(new Dimension(400, 85));
+        navbar.setBorder(BorderFactory.createEmptyBorder(15, 30, 15, 30));
+
+        JLabel appLogo = new JLabel("Trigger");
+        appLogo.setForeground(Color.WHITE);
+        appLogo.setFont(new Font("Arial", Font.BOLD, 24));
+
+        JLabel navbarTabs = new JLabel("Explore");
+        navbarTabs.setForeground(Color.WHITE);
+        navbarTabs.setFont(new Font("Arial", Font.BOLD, 18));
+
+        navbar.add(appLogo, BorderLayout.WEST);
+        navbar.add(navbarTabs, BorderLayout.EAST);
+
+        add(navbar, BorderLayout.NORTH);
+
+        // Main signup form
+        JPanel formPanel = new JPanel();
+        formPanel.setLayout(new BoxLayout(formPanel, BoxLayout.Y_AXIS));
+        formPanel.setBackground(Color.WHITE);
+
+        formPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(
+                        new Color(225, 230, 238)
+                ),
+                BorderFactory.createEmptyBorder(35, 45, 35, 45)
+        ));
+
+        formPanel.setPreferredSize(new Dimension(600, 550));
+
+        // Title
         final JLabel title = new JLabel(SignupViewModel.TITLE_LABEL);
+        title.setFont(new Font("Arial", Font.BOLD, 24));
         title.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        formPanel.add(title);
+        formPanel.add(Box.createVerticalStrut(10));
+        formPanel.add(Box.createVerticalStrut(30));
 
         final LabelTextPanel usernameInfo = new LabelTextPanel(
                 new JLabel(SignupViewModel.USERNAME_LABEL), usernameInputField);
@@ -41,52 +93,99 @@ public class SignupView extends JPanel implements ActionListener, SignupViewMode
         final LabelTextPanel repeatPasswordInfo = new LabelTextPanel(
                 new JLabel(SignupViewModel.REPEAT_PASSWORD_LABEL), repeatPasswordInputField);
 
+        // Style error labels
+        styleErrorLabel(usernameErrorLabel);
+        styleErrorLabel(passwordErrorLabel);
+        styleErrorLabel(repeatPasswordErrorLabel);
+
+        // Add username and error label
+        formPanel.add(usernameInfo);
+        formPanel.add(usernameErrorLabel);
+        formPanel.add(Box.createVerticalStrut(15));
+
+        // Add password and error label
+        formPanel.add(passwordInfo);
+        formPanel.add(passwordErrorLabel);
+        formPanel.add(Box.createVerticalStrut(15));
+
+        // Add repeat password and error label
+        formPanel.add(repeatPasswordInfo);
+        formPanel.add(repeatPasswordErrorLabel);
+        formPanel.add(Box.createVerticalStrut(20));
+
+        // Buttons panel
         final JPanel buttons = new JPanel();
-        toLogin = new JButton(SignupViewModel.TO_LOGIN_BUTTON_LABEL);
-        buttons.add(toLogin);
+        buttons.setLayout(new BoxLayout(buttons, BoxLayout.Y_AXIS));
+        buttons.setBackground(Color.WHITE);
+
         signUp = new JButton(SignupViewModel.SIGNUP_BUTTON_LABEL);
+        signUp.setBackground(BLUE);
+        signUp.setForeground(BLUE);
+        signUp.setFont(new Font("Arial", Font.BOLD, 15));
+        signUp.setFocusPainted(false);
+        signUp.setAlignmentX(Component.CENTER_ALIGNMENT);
+        signUp.setMaximumSize(new Dimension(420, 42));
         buttons.add(signUp);
-        cancel = new JButton(SignupViewModel.CANCEL_BUTTON_LABEL);
-        buttons.add(cancel);
+        buttons.add(Box.createVerticalStrut(15));
+
+        JPanel signInRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
+        signInRow.setBackground(Color.WHITE);
+
+        JLabel signInText = new JLabel("Have an account?");
+        signInText.setFont(new Font("Arial", Font.PLAIN, 13));
+
+        toLogin = new JButton(SignupViewModel.TO_LOGIN_BUTTON_LABEL);
+        toLogin.setBorderPainted(false);
+        toLogin.setContentAreaFilled(false);
+        toLogin.setForeground(BLUE);
+        toLogin.setFont(new Font("Arial", Font.BOLD, 13));
+        signInRow.add(signInText);
+        signInRow.add(toLogin);
+        buttons.add(signInRow);
+
+        formPanel.add(buttons);
 
         signUp.addActionListener(
-                // This creates an anonymous subclass of ActionListener and instantiates it.
                 new ActionListener() {
+                    @Override
                     public void actionPerformed(ActionEvent evt) {
-                        if (evt.getSource().equals(signUp)) {
-                            final SignupState currentState = signupViewModel.getState();
+                        final SignupState currentState = signupViewModel.getState();
 
-                            signupController.execute(
-                                    currentState.getUsername(),
-                                    currentState.getPassword(),
-                                    currentState.getRepeatPassword()
-                            );
-                        }
+                        signupController.execute(
+                                currentState.getUsername(),
+                                currentState.getPassword(),
+                                currentState.getRepeatPassword()
+                        );
                     }
                 }
         );
 
         toLogin.addActionListener(
                 new ActionListener() {
+                    @Override
                     public void actionPerformed(ActionEvent evt) {
+                        resetFields();
                         signupController.switchToLoginView();
                     }
                 }
         );
 
-        cancel.addActionListener(this);
-
         addUsernameListener();
         addPasswordListener();
         addRepeatPasswordListener();
 
-        this.setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+        //Center the form
+        JPanel centerPanel = new JPanel(new GridBagLayout());
+        centerPanel.setBackground(BACKGROUND);
+        centerPanel.add(formPanel);
 
-        this.add(title);
-        this.add(usernameInfo);
-        this.add(passwordInfo);
-        this.add(repeatPasswordInfo);
-        this.add(buttons);
+        add(centerPanel, BorderLayout.CENTER);
+    }
+
+    private void styleErrorLabel(JLabel label) {
+        label.setForeground(Color.RED);
+        label.setFont(new Font("Arial", Font.PLAIN, 12));
+        label.setAlignmentX(Component.CENTER_ALIGNMENT);
     }
 
     private void addUsernameListener() {
@@ -168,18 +267,49 @@ public class SignupView extends JPanel implements ActionListener, SignupViewMode
     }
 
     @Override
-    public void actionPerformed(ActionEvent evt) {
-        JOptionPane.showMessageDialog(this, "Cancel not implemented yet.");
-    }
-
-    @Override
     public void stateChanged() {
-        if (signupViewModel.getState().getUsernameError() != null) {
-            JOptionPane.showMessageDialog(this, signupViewModel.getState().getUsernameError());
+        final SignupState state = signupViewModel.getState();
+
+        if (state.getUsernameError() != null) {
+            usernameErrorLabel.setText(state.getUsernameError());
+        } else {
+            usernameErrorLabel.setText(" ");
+        }
+
+        if (state.getPasswordError() != null) {
+            passwordErrorLabel.setText(state.getPasswordError());
+        } else {
+            passwordErrorLabel.setText(" ");
+        }
+
+        if (state.getRepeatPasswordError() != null) {
+            repeatPasswordErrorLabel.setText(state.getRepeatPasswordError());
+        } else {
+            repeatPasswordErrorLabel.setText(" ");
         }
     }
 
     public void setSignupController(SignupController controller) {
         this.signupController = controller;
+    }
+
+    public void resetFields() {
+        usernameInputField.setText("");
+        passwordInputField.setText("");
+        repeatPasswordInputField.setText("");
+
+        usernameErrorLabel.setText(" ");
+        passwordErrorLabel.setText(" ");
+        repeatPasswordErrorLabel.setText(" ");
+
+        SignupState state = signupViewModel.getState();
+        state.setUsername("");
+        state.setPassword("");
+        state.setRepeatPassword("");
+        state.setUsernameError(null);
+        state.setPasswordError(null);
+        state.setRepeatPasswordError(null);
+
+        signupViewModel.setState(state);
     }
 }
