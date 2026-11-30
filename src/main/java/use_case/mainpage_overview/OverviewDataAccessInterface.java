@@ -1,16 +1,39 @@
 package use_case.mainpage_overview;
 
+import entity.movie.Movie;
 import java.util.List;
 
-import entity.movie.Movie;
-
+/** Profile data required by the account overview use case. */
 public interface OverviewDataAccessInterface {
 
-    String getCurrentUsername();
+  /**
+   * Returns the active session username, or null when logged out.
+   *
+   * @return the active username, or null when logged out
+   */
+  String getCurrentUsername();
 
-    List<String> getTriggerPreferenceSummaries(String username);
+  /**
+   * Reads the requested user's saved trigger-preference descriptions.
+   *
+   * @param username account whose profile is requested
+   * @return preference descriptions for this user
+   */
+  List<String> getTriggerPreferenceSummaries(String username);
 
-    List<String> getReviews(String username);
+  /**
+   * Reads the requested user's review descriptions.
+   *
+   * @param username account whose profile is requested
+   * @return review descriptions for this user
+   */
+  List<String> getReviews(String username);
 
-    List<Movie> getSavedMovies(String username);
+  /**
+   * Reads the requested user's saved movies.
+   *
+   * @param username account whose profile is requested
+   * @return saved movies for this user
+   */
+  List<Movie> getSavedMovies(String username);
 }

@@ -1,0 +1,47 @@
+@startuml
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 15
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 260
+title 2a Cross-layer calls to OUTPUT 2 MovieMetadataPanel\nRuntime flow; dependency inversion is shown by the provider port
+box "Frameworks and drivers" #DEEAFB
+ participant "SearchMovieView\n(existing results panel)" as Search
+ participant "MovieMetadataPanel\nOUTPUT 2" as Panel
+end box
+box "Interface adapters" #DFF2DC
+ participant "MovieMetadataController\nimplements MovieDetailsInputBoundary" as Controller
+ participant "MovieMetadataViewModel" as Model
+ participant "MovieMetadataPresenter\nimplements MovieDetailsOutputBoundary" as Presenter
+end box
+box "Application business rules" #FBE0E6
+ participant "MovieDetailsInputBoundary\n-> MovieDetailsInteractor" as UseCase
+ participant "MovieDetailsDataAccessInterface\nprovider port" as Port
+end box
+box "Interface adapters" #DFF2DC
+ participant "DoesTheDogDieMovieDataAccessObject\nimplements provider port" as Dao
+end box
+box "Frameworks and drivers" #DEEAFB
+ participant "HttpClient / official API" as Http
+end box
+Search -> Panel : movieSelectedAction(id) -> showMovie(id)
+Panel -> Controller : input.execute(id : String) through input port
+Controller -> Model : beginLoading() via UI executor
+note over Controller,UseCase : Worker executor performs retrieval; Swing EDT remains free.\nController suppresses responses from older selections.
+Controller -> UseCase : factory(output).execute(id) through input port
+UseCase -> Port : getMovie(id : String)
+Port -> Dao : dispatch interface method getMovie(id)
+Dao -> Http : GET /api/v3/items/{id}\nx-api-key header
+Http --> Dao : native item JSON text
+Dao -> Http : GET /api/v3/items/{id}/ratings
+Http --> Dao : native rating array JSON text
+Dao --> Port : Movie with immutable native maps + MovieWarning list
+Port --> UseCase : Movie entity (JSON library independent)
+UseCase --> Controller : output.prepareSuccessView(MovieDetailsOutputData)\nthrough request-specific output boundary
+Controller -> Presenter : prepareSuccessView(data) on UI executor
+Presenter -> Model : showMovie(Movie)
+Model --> Panel : Runnable notification; panel reads getMovie()
+Panel -> Panel : render title, description, metadata, poster\nand timed / untimed community report rows
+note over Panel,Presenter : Failure: prepareFailure(code, message) -> showError(message).\nUnavailable reports retain metadata and show a warning; missing times display as '-'.
+@enduml

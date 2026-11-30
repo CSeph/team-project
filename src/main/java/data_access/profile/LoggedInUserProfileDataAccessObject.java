@@ -1,39 +1,65 @@
 package data_access.profile;
 
-import java.util.List;
-
+import entity.TriggerPreference;
+import entity.account.User;
 import entity.movie.Movie;
+import java.util.ArrayList;
+import java.util.List;
 import use_case.account.login.LoginUserDataAccessInterface;
 import use_case.mainpage_overview.OverviewDataAccessInterface;
+import use_case.mainpage_overview.ProfileDataAccessException;
 
+/** Combines the active account session with an interchangeable profile provider. */
 public class LoggedInUserProfileDataAccessObject implements OverviewDataAccessInterface {
 
-    private final LoginUserDataAccessInterface accounts;
-    private final OverviewDataAccessInterface profileData;
+  private final LoginUserDataAccessInterface accounts;
+  private final OverviewDataAccessInterface profileData;
 
-    public LoggedInUserProfileDataAccessObject(LoginUserDataAccessInterface accounts,
-                                               OverviewDataAccessInterface profileData) {
-        this.accounts = accounts;
-        this.profileData = profileData;
-    }
+  /**
+   * Creates this component with the supplied dependencies and initial values.
+   *
+   * @param accounts account provider that owns the current login session
+   * @param profileData provider of profile contents
+   */
+  public LoggedInUserProfileDataAccessObject(
+      LoginUserDataAccessInterface accounts, OverviewDataAccessInterface profileData) {
+    this.accounts = accounts;
+    this.profileData = profileData;
+  }
 
-    @Override
-    public String getCurrentUsername() {
-        return accounts.getCurrentUsername();
-    }
+  @Override
+  public String getCurrentUsername() {
+    return accounts.getCurrentUsername();
+  }
 
-    @Override
-    public List<String> getTriggerPreferenceSummaries(String username) {
-        return profileData.getTriggerPreferenceSummaries(username);
+  @Override
+  public List<String> getTriggerPreferenceSummaries(String username) {
+    final User user = accounts.get(username);
+    if (user == null) {
+      throw new ProfileDataAccessException("The profile account does not exist.");
     }
+    final List<String> summaries = new ArrayList<>();
+    for (TriggerPreference preference : user.getAccountInfo().getPreferences().values()) {
+      if (preference.isSelected()) {
+        summaries.add(
+            preference.getCategory().getDisplayName()
+                + ": "
+                + preference.getSeverityThreshold()
+                + ", "
+                + preference.getWarningResponse());
+      }
+    }
+    summaries.sort(String.CASE_INSENSITIVE_ORDER);
+    return summaries;
+  }
 
-    @Override
-    public List<String> getReviews(String username) {
-        return profileData.getReviews(username);
-    }
+  @Override
+  public List<String> getReviews(String username) {
+    return profileData.getReviews(username);
+  }
 
-    @Override
-    public List<Movie> getSavedMovies(String username) {
-        return profileData.getSavedMovies(username);
-    }
+  @Override
+  public List<Movie> getSavedMovies(String username) {
+    return profileData.getSavedMovies(username);
+  }
 }

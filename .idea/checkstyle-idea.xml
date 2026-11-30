@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="CheckStyle-IDEA" serialisationVersion="2">
-    <checkstyleVersion>14.1.0</checkstyleVersion>
-    <scanScope>JavaOnly</scanScope>
+    <checkstyleVersion>10.26.1</checkstyleVersion>
+    <scanScope>JavaOnlyWithTests</scanScope>
+    <importSettingsFromMaven>true</importSettingsFromMaven>
     <option name="thirdPartyClasspath" />
-    <option name="activeLocationIds" />
+    <option name="activeLocationIds">
+      <option value="csc207-project-google-checks" />
+    </option>
     <option name="locations">
       <list>
         <ConfigurationLocation id="bundled-sun-checks" type="BUNDLED" scope="All" description="Sun Checks">bundled-sun-checks</ConfigurationLocation>
         <ConfigurationLocation id="bundled-google-checks" type="BUNDLED" scope="All" description="Google Checks">bundled-google-checks</ConfigurationLocation>
+        <ConfigurationLocation id="csc207-project-google-checks" type="PROJECT_RELATIVE" scope="All" description="CSC207 Project Google Checks">$PROJECT_DIR$/code/checkstyle/google_checks.xml</ConfigurationLocation>
       </list>
     </option>
   </component>
