@@ -76,6 +76,8 @@ public class AppBuilder {
     private ProfileOverviewView profileOverviewView;
     private final ViewSwitcher viewSwitcher = new ViewManagerSwitcher(viewManagerModel);
 
+    private LogoutController logoutController;
+
     public AppBuilder() {
         cardPanel.setLayout(cardLayout);
     }
@@ -140,13 +142,13 @@ public class AppBuilder {
      */
     public AppBuilder addLogoutUseCase() {
         final LogoutOutputBoundary logoutOutputBoundary = new LogoutPresenter(viewManagerModel,
-                loggedInViewModel, loginViewModel);
+                loggedInViewModel, loginViewModel, loginView);
 
         final LogoutInputBoundary logoutInteractor =
                 new LogoutInteractor(userDataAccessObject, logoutOutputBoundary);
 
-        final LogoutController logoutController = new LogoutController(logoutInteractor);
-        loggedInView.setLogoutController(logoutController);
+        logoutController = new LogoutController(logoutInteractor);
+        profileOverviewView.setLogoutController(logoutController);
         return this;
     }
 
@@ -166,8 +168,6 @@ public class AppBuilder {
                 movieId -> showComingSoon("Movie Details (Toby)"));
         profileOverviewView.setManagePreferencesAction(
                 () -> showComingSoon("Edit Profile Settings (Sarina)"));
-        profileOverviewView.setSignOutAction(
-                () -> showComingSoon("Sign Out (LogoutPresenter is not finished yet)"));
         cardPanel.add(profileOverviewView, ProfileOverviewViewModel.VIEW_NAME);
         return this;
     }

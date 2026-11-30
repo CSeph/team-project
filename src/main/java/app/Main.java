@@ -16,6 +16,7 @@ public class Main {
                 .addChangePasswordUseCase()
                 .addSearchMovieUseCase()
                 .addProfileOverviewUseCase()
+                .addLogoutUseCase()
                 .build();
 
         application.pack();
