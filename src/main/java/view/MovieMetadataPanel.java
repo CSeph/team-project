@@ -141,7 +141,6 @@ public final class MovieMetadataPanel extends JPanel {
     saveMovieButton.setEnabled(false);
     saveMovieButton.addActionListener(event -> changeSavedMovie());
     footer.add(saveMovieButton, BorderLayout.EAST);
-    footer.add(new MovieApiAttribution(), BorderLayout.SOUTH);
     add(footer, BorderLayout.SOUTH);
     viewModel.addListener(this::refresh);
     refresh();
@@ -350,7 +349,6 @@ public final class MovieMetadataPanel extends JPanel {
     final JButton close = new JButton("Close");
     close.addActionListener(event -> dialog.dispose());
     final JPanel actions = new JPanel();
-    actions.add(new MovieApiAttribution());
     actions.add(close);
     content.add(actions, BorderLayout.SOUTH);
     dialog.setContentPane(content);

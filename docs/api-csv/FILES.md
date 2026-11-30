@@ -24,7 +24,6 @@ Paths below are relative to the repository. Added files include replacements for
 | `src/main/java/interface_adapter/movie_details/MovieMetadataViewModel.java` | Loading, error, and immutable movie state without Swing imports. |
 | `src/main/java/view/MovieMetadataPanel.java` | **OUTPUT 2 public embeddable panel** with friendly details, compact report columns, dashes for missing times/severity, and a full-description dialog on left double-click; native JSON stays unchanged. |
 | `src/main/java/view/PosterImages.java` | Bounded asynchronous poster retrieval and fallback with stale-result protection. |
-| `src/main/java/view/MovieApiAttribution.java` | Reusable visible provider attribution and website link. |
 | `src/main/java/data_access/account/CsvFile.java` | UTF-8 quoted CSV parsing/encoding and atomic table replacement. |
 | `src/main/java/use_case/account/TriggerPreferencesDataAccessInterface.java` | Preference read/replace/add/remove port for teammate settings use cases. |
 | `src/main/java/use_case/search_movie/MovieNotFoundException.java` | Distinguishes no matching movie with the agreed `movienotfound` message. |

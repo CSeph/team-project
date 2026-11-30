@@ -50,7 +50,7 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
   private final JComboBox<String> ratingBox = new JComboBox<>();
   private final JButton clearFiltersButton = new JButton("Clear filters");
   private final JLabel messageLabel = new JLabel(" ");
-  private final JLabel sourceLabel = new JLabel("Movie data");
+  private final JLabel sourceLabel = new JLabel();
   private final JPanel resultsGrid = new JPanel(new GridLayout(0, GRID_COLUMNS, GAP, GAP));
 
   private SearchMovieController searchMovieController;
@@ -84,10 +84,7 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
     final JPanel gridHolder = new JPanel(new BorderLayout());
     gridHolder.add(resultsGrid, BorderLayout.NORTH);
     add(new JScrollPane(gridHolder), BorderLayout.CENTER);
-    final JPanel source = new JPanel(new BorderLayout());
-    source.add(sourceLabel, BorderLayout.CENTER);
-    source.add(new MovieApiAttribution(), BorderLayout.EAST);
-    add(source, BorderLayout.SOUTH);
+    add(sourceLabel, BorderLayout.SOUTH);
 
     fillStaticFilterOptions();
     wireActions();

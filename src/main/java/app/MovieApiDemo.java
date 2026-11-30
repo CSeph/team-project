@@ -37,7 +37,6 @@ import use_case.account.login.LoginInputData;
 import use_case.account.login.LoginInteractor;
 import use_case.account.login.LoginOutputBoundary;
 import use_case.account.login.LoginOutputData;
-import view.MovieApiAttribution;
 import view.MovieMetadataPanel;
 import view.SearchMovieView;
 
@@ -53,10 +52,7 @@ public final class MovieApiDemo {
     final boolean live = !java.util.Arrays.asList(args).contains("--offline");
     final MovieApiFactory movies =
         live ? MovieApiFactory.fromConfiguration() : MovieApiFactory.sampleData();
-    final String mode =
-        live
-            ? "LIVE API — Powered by DoesTheDogDie.com"
-            : "OFFLINE samples — explicitly selected with --offline";
+    final String mode = live ? "LIVE API" : "OFFLINE samples — explicitly selected with --offline";
     if (java.util.Arrays.asList(args).contains("--backend")) {
       System.out.println(mode);
       final MovieJsonOutput output = movies.jsonOutput();
@@ -123,7 +119,6 @@ public final class MovieApiDemo {
     tabs.addTab("CSV persistence demo", csvInspector());
     final JPanel result = new JPanel(new BorderLayout());
     result.add(tabs, BorderLayout.CENTER);
-    result.add(new MovieApiAttribution(), BorderLayout.SOUTH);
     searches.loadFilterOptions();
     return result;
   }

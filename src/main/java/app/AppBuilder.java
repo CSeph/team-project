@@ -253,7 +253,6 @@ public class AppBuilder {
             movieApi::search, searchMovieViewModel, movieWorker, SwingUtilities::invokeLater);
     searchMovieView.setSearchMovieController(controller);
     searchMovieView.setMovieRatingsAvailable(false);
-    searchMovieView.setDataSourceLabel("Movie source: DoesTheDogDie API");
     controller.loadFilterOptions();
     return this;
   }
