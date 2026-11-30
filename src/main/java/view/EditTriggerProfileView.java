@@ -1,4 +1,811 @@
 package view;
 
-public class EditTriggerProfileView {
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.HashMap;
+import java.util.Map;
+import java.io.File;
+import java.io.IOException;
+
+import javax.imageio.ImageIO;
+import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.filechooser.FileNameExtensionFilter;
+
+import java.awt.*;
+import java.awt.image.BufferedImage;
+
+import entity.TriggerCategory;
+import entity.TriggerPreference;
+import entity.TriggerProfile;
+import entity.SeverityThreshold;
+import entity.WarningResponse;
+
+import interface_adapter.account.settings.EditTriggerProfileController;
+import interface_adapter.account.settings.EditTriggerProfileState;
+import interface_adapter.account.settings.EditTriggerProfileViewModel;
+import interface_adapter.account.settings.EditTriggerProfileViewModelListener;
+import interface_adapter.account.login.LoginController;
+
+import use_case.account.edit_trigger_profile.EditTriggerProfileInputData;
+
+public class EditTriggerProfileView extends JPanel implements EditTriggerProfileViewModelListener {
+    private final EditTriggerProfileViewModel viewModel;
+
+    private LoginController loginController;
+    private EditTriggerProfileController controller;
+
+    private final Color NAVY = new Color(11, 23, 84);
+    private final Color BLUE = new Color(78, 123, 198);
+    private final Color BACKGROUND = new Color(245, 245, 250);
+    private final Color BORDER_COLOR = new Color(225, 230, 238);
+
+    // Account settings
+    private final JTextField usernameField = new JTextField(20);
+    private final JPasswordField newPasswordField = new JPasswordField(20);
+    private final JPasswordField confirmPasswordField = new JPasswordField(20);
+
+    // Profile picture
+    private final CircularProfilePicture profilePicturePreview = new CircularProfilePicture();
+
+    private File selectedProfilePicture;
+
+    private String displayedUsername;
+    private String displayedProfilePicturePath;
+    private TriggerProfile displayedTriggerProfile;
+
+    // Trigger preferences
+    private final JPanel triggerPanel = new JPanel();
+    private final JTextField searchField = new JTextField(20);
+    private final JLabel errorLabel = new JLabel();
+    private final Map<TriggerCategory, TriggerEditor> editors = new HashMap<>();
+
+    private Runnable cancelAction;
+
+    // Keep a reference to the page scroll pane so can reset
+    private JScrollPane pageScrollPane;
+
+    public EditTriggerProfileView(EditTriggerProfileViewModel editTriggerProfileViewModel) {
+        this.viewModel = editTriggerProfileViewModel;
+        this.viewModel.addListener(this);
+
+        setLayout(new BorderLayout());
+        setBackground(BACKGROUND);
+
+        // Navigation bar
+        JPanel navbar = new JPanel(new BorderLayout());
+
+        navbar.setBackground(NAVY);
+        navbar.setPreferredSize(new Dimension(400, 85));
+
+        navbar.setBorder(BorderFactory.createEmptyBorder(15, 30, 15, 30));
+
+        JLabel appLogo = new JLabel("Trigger");
+        appLogo.setForeground(Color.WHITE);
+        appLogo.setFont(new Font("Arial", Font.BOLD, 24));
+
+        JButton navbarTabs = new JButton("Explore");
+        navbarTabs.setForeground(Color.WHITE);
+        navbarTabs.setFont(new Font("Arial", Font.BOLD, 18));
+        navbarTabs.setFocusPainted(false);
+        navbarTabs.setBorderPainted(false);
+        navbarTabs.setContentAreaFilled(false);
+        navbarTabs.setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+        navbarTabs.addActionListener(event -> {
+            if (loginController != null) {
+                loginController.switchToSearchMovieView();
+            }
+        });
+
+        navbar.add(appLogo, BorderLayout.WEST);
+        navbar.add(navbarTabs, BorderLayout.EAST);
+
+        // Navbar remains fixed.
+        add(navbar, BorderLayout.NORTH);
+
+        // Main page content
+        JPanel contentPanel = new JPanel();
+        contentPanel.setLayout(new BoxLayout(contentPanel, BoxLayout.Y_AXIS));
+        contentPanel.setBackground(BACKGROUND);
+        contentPanel.setBorder(BorderFactory.createEmptyBorder(25, 30, 30, 30));
+
+        // Personal information section
+        JPanel personalInfoPanel = createPersonalInfoSection();
+
+        personalInfoPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        contentPanel.add(personalInfoPanel);
+        contentPanel.add(Box.createVerticalStrut(30));
+
+        // Trigger preferences heading
+        JLabel triggerHeading = new JLabel("Edit Trigger Preferences");
+
+        triggerHeading.setFont(new Font("Arial", Font.BOLD, 24));
+
+        triggerHeading.setForeground(NAVY);
+
+        triggerHeading.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        contentPanel.add(triggerHeading);
+
+        // Search field
+        searchField.setToolTipText("Search available triggers");
+        searchField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+
+        JPanel searchPanel = new JPanel();
+        searchPanel.setLayout(new BoxLayout(searchPanel, BoxLayout.Y_AXIS));
+        searchPanel.setBackground(BACKGROUND);
+        searchPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        searchPanel.add(searchField);
+
+        contentPanel.add(searchPanel);
+        contentPanel.add(Box.createVerticalStrut(15));
+
+        // Trigger list
+        triggerPanel.setLayout(new BoxLayout(triggerPanel, BoxLayout.Y_AXIS));
+        triggerPanel.setBackground(Color.WHITE);
+        triggerPanel.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(BORDER_COLOR), BorderFactory.createEmptyBorder(12, 12, 12, 12)));
+        triggerPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        contentPanel.add(triggerPanel);
+        contentPanel.add(Box.createVerticalStrut(20));
+
+        // Error message
+        errorLabel.setForeground(Color.RED);
+        errorLabel.setFont(new Font("Arial", Font.BOLD, 14));
+
+        // Save and Cancel buttons
+        JButton saveButton = new JButton("Save Changes");
+        JButton cancelButton = new JButton("Cancel");
+
+        saveButton.setBackground(BLUE);
+        saveButton.setForeground(NAVY);
+        saveButton.setFocusPainted(false);
+
+        cancelButton.setBackground(Color.WHITE);
+        cancelButton.setForeground(NAVY);
+        cancelButton.setFocusPainted(false);
+
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        buttons.setBackground(BACKGROUND);
+        buttons.add(cancelButton);
+        buttons.add(saveButton);
+
+        JPanel bottomPanel = new JPanel(new BorderLayout(10, 10));
+        bottomPanel.setBackground(BACKGROUND);
+        bottomPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        bottomPanel.add(errorLabel, BorderLayout.CENTER);
+        bottomPanel.add(buttons, BorderLayout.EAST);
+
+        contentPanel.add(bottomPanel);
+
+        // One scroll pane for everything below the navbar
+        pageScrollPane = new JScrollPane(contentPanel);
+        pageScrollPane.setBorder(null);
+        pageScrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        pageScrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
+        pageScrollPane.getVerticalScrollBar().setUnitIncrement(18);
+        pageScrollPane.getViewport().setBackground(BACKGROUND);
+        add(pageScrollPane, BorderLayout.CENTER);
+
+        // Search listener
+        searchField.getDocument().addDocumentListener(
+                new DocumentListener() {
+
+                    @Override
+                    public void insertUpdate(DocumentEvent e) {
+                        renderTriggers();
+                    }
+
+                    @Override
+                    public void removeUpdate(DocumentEvent e) {
+                        renderTriggers();
+                    }
+
+                    @Override
+                    public void changedUpdate(DocumentEvent e) {
+                        renderTriggers();
+                    }
+                });
+
+        // Save button
+        saveButton.addActionListener(event -> savePreferences());
+
+        // Cancel button
+        cancelButton.addActionListener(event -> {
+            viewModel.getState().reset();
+            editors.clear();
+
+            usernameField.setText("");
+            clearPasswordFields();
+
+            displayedUsername = null;
+            displayedProfilePicturePath = null;
+            displayedTriggerProfile = null;
+
+            selectedProfilePicture = null;
+
+            profilePicturePreview.setImage(null);
+
+            searchField.setText("");
+            errorLabel.setText("");
+
+            if (cancelAction != null) {
+                cancelAction.run();
+            }
+        });
+    }
+
+    // Personal information section
+    private JPanel createPersonalInfoSection() {
+        JPanel section = new JPanel(new BorderLayout(0, 18));
+        section.setBackground(Color.WHITE);
+        section.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(BORDER_COLOR), BorderFactory.createEmptyBorder(20, 25, 20, 25)));
+
+        JLabel heading = new JLabel("My Personal Info");
+        heading.setFont(new Font("Arial", Font.BOLD, 22));
+        heading.setForeground(NAVY);
+        section.add(heading, BorderLayout.NORTH);
+
+        // Profile picture and pencil button
+        JLayeredPane pictureLayer = new JLayeredPane();
+        pictureLayer.setPreferredSize(new Dimension(130, 130));
+        profilePicturePreview.setBounds(5, 5, 115, 115);
+
+        JButton editPictureButton = new JButton("✎");
+        editPictureButton.setBounds(88, 88, 34, 34);
+        editPictureButton.setFont(new Font("Arial", Font.BOLD, 18));
+
+        editPictureButton.setForeground(NAVY);
+        editPictureButton.setBackground(BLUE);
+        editPictureButton.setFocusPainted(false);
+        editPictureButton.setBorder(BorderFactory.createLineBorder(Color.WHITE, 2));
+        editPictureButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        editPictureButton.addActionListener(event -> chooseProfilePicture());
+
+        pictureLayer.add(profilePicturePreview, JLayeredPane.DEFAULT_LAYER);
+        pictureLayer.add(editPictureButton, JLayeredPane.PALETTE_LAYER);
+
+        JPanel picturePanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        picturePanel.setBackground(Color.WHITE);
+        picturePanel.add(pictureLayer);
+
+        // Username and password fields
+        JPanel accountFields = new JPanel(new GridLayout(0, 2, 15, 15));
+        accountFields.setBackground(Color.WHITE);
+        accountFields.add(new JLabel("Username:"));
+        accountFields.add(usernameField);
+        accountFields.add(new JLabel("New password:"));
+        accountFields.add(newPasswordField);
+        accountFields.add(new JLabel("Confirm new password:"));
+        accountFields.add(confirmPasswordField);
+
+        JPanel content = new JPanel(new BorderLayout(25, 0));
+        content.setBackground(Color.WHITE);
+        content.add(picturePanel, BorderLayout.WEST);
+        content.add(accountFields, BorderLayout.CENTER);
+
+        section.add(content, BorderLayout.CENTER);
+        return section;
+    }
+
+    //Control Setups
+    public void setController(EditTriggerProfileController controller) {
+        this.controller = controller;
+    }
+    public void setLoginController(LoginController controller) {
+        this.loginController = controller;
+    }
+
+    public void setCancelAction(Runnable cancelAction) {
+        this.cancelAction = cancelAction;
+    }
+
+    //Password
+    private void clearPasswordFields() {
+        newPasswordField.setText("");
+        confirmPasswordField.setText("");
+    }
+
+    //Profile Pic
+    private void chooseProfilePicture() {
+        JFileChooser fileChooser = new JFileChooser();
+
+        FileNameExtensionFilter imageFilter = new FileNameExtensionFilter("Image files", "jpg", "jpeg", "png", "gif");
+
+        fileChooser.setFileFilter(imageFilter);
+
+        int result = fileChooser.showOpenDialog(this);
+        if (result == JFileChooser.APPROVE_OPTION) {
+            File imageFile = fileChooser.getSelectedFile();
+
+            try {
+                BufferedImage image = ImageIO.read(imageFile);
+
+                if (image == null) {
+                    errorLabel.setText("Please select a valid image.");
+                    return;
+                }
+                profilePicturePreview.setImage(image);
+                selectedProfilePicture = imageFile;
+                errorLabel.setText("");
+            }
+            catch (IOException exception) {
+                errorLabel.setText("Could not load the selected image.");
+            }
+        }
+    }
+
+    // View model state changes
+    @Override
+    public void stateChanged() {
+        EditTriggerProfileState state = viewModel.getState();
+
+        // A new profile object means the page has been loaded again.
+        if (state.getTriggerProfile() != null
+                && state.getTriggerProfile() != displayedTriggerProfile) {
+
+            initializeEditors(state);
+
+            displayedTriggerProfile = state.getTriggerProfile();
+
+            // Passwords should never be displayed after reopening.
+            clearPasswordFields();
+
+            // Clear any previously selected unsaved picture.
+            selectedProfilePicture = null;
+
+            // Return the page to the top.
+            SwingUtilities.invokeLater(() -> {
+
+                if (pageScrollPane != null) {
+
+                    pageScrollPane.getVerticalScrollBar().setValue(0);
+                }
+            });
+        }
+
+        // Display the currently saved username.
+        String username = state.getUsername();
+
+        if (username != null
+                && !username.equals(displayedUsername)) {
+
+            usernameField.setText(username);
+
+            displayedUsername = username;
+        }
+
+        // Load saved profile picture.
+        String picturePath = state.getProfilePicturePath();
+
+        if (picturePath != null
+                && !picturePath.equals(displayedProfilePicturePath)) {
+
+            try {
+
+                BufferedImage image =
+                        ImageIO.read(new File(picturePath));
+
+                if (image != null) {
+
+                    profilePicturePreview.setImage(image);
+
+                    displayedProfilePicturePath = picturePath;
+                }
+            }
+            catch (IOException exception) {
+
+                errorLabel.setText(
+                        "Could not load your saved profile picture.");
+            }
+        }
+        else if (picturePath == null
+                && displayedProfilePicturePath != null) {
+
+            profilePicturePreview.setImage(null);
+
+            displayedProfilePicturePath = null;
+        }
+
+        if (state.getErrorMessage() == null) {
+            errorLabel.setText("");
+        }
+        else {
+            errorLabel.setText(state.getErrorMessage());
+        }
+
+        renderTriggers();
+    }
+
+    // Initialize trigger editors
+    private void initializeEditors(EditTriggerProfileState state) {
+        editors.clear();
+        TriggerProfile profile = state.getTriggerProfile();
+        for (TriggerCategory category : state.getAvailableCategories()) {
+            TriggerPreference preference = profile.getPreference(category);
+            TriggerEditor editor = new TriggerEditor(category);
+
+            if (preference != null && preference.isSelected()) {
+                editor.setSelected();
+                editor.setSeverity(preference.getSeverityThreshold());
+                editor.setWarningResponse(preference.getWarningResponse());
+            }
+            editors.put(category, editor);
+        }
+        renderTriggers();
+    }
+
+    // Render trigger search results
+    private void renderTriggers() {
+        triggerPanel.removeAll();
+        String query = searchField.getText().trim().toLowerCase(Locale.ROOT);
+
+        List<TriggerCategory> exactMatches = new ArrayList<>();
+        List<TriggerCategory> similarMatches = new ArrayList<>();
+
+        for (TriggerCategory category : editors.keySet()) {
+            String name = category.getDisplayName().toLowerCase(Locale.ROOT);
+            if (name.contains(query)) {
+                exactMatches.add(category);
+            }
+            else if (isSimilar(query, name)) {
+                similarMatches.add(category);
+            }
+        }
+
+        exactMatches.sort((first, second) -> first.getDisplayName().compareToIgnoreCase(second.getDisplayName()));
+        similarMatches.sort((first, second) -> first.getDisplayName().compareToIgnoreCase(second.getDisplayName()));
+
+        if (!exactMatches.isEmpty()) {
+            for (TriggerCategory category : exactMatches) {
+                triggerPanel.add(editors.get(category));
+            }
+        }
+        else if (!similarMatches.isEmpty()) {
+            triggerPanel.add(new JLabel("No exact matches. Did you mean:"));
+            for (TriggerCategory category : similarMatches) {
+                triggerPanel.add(editors.get(category));
+            }
+        }
+        else {
+            triggerPanel.add(new JLabel("No triggers found."));
+        }
+        triggerPanel.revalidate();
+        triggerPanel.repaint();
+    }
+
+    // Search similarity
+    private boolean isSimilar(String query, String name) {
+        if (query.isEmpty()) {
+            return false;
+        }
+
+        int distance = levenshteinDistance(query, name);
+        int allowedDistance = Math.max(1, query.length() / 3);
+        return distance <= allowedDistance;
+    }
+
+    private int levenshteinDistance(String first, String second) {
+        int[][] distances = new int[first.length() + 1][second.length() + 1];
+        for (int i = 0; i <= first.length(); i++) {
+            distances[i][0] = i;
+        }
+
+        for (int j = 0; j <= second.length(); j++) {
+            distances[0][j] = j;
+        }
+
+        for (int i = 1; i <= first.length(); i++) {
+            for (int j = 1; j <= second.length(); j++) {
+                int cost = 1;
+                if (first.charAt(i - 1) == second.charAt(j - 1)) {
+                    cost = 0;
+                }
+                distances[i][j] = Math.min(Math.min(distances[i - 1][j] + 1, distances[i][j - 1] + 1), distances[i - 1][j - 1] + cost);
+            }
+        }
+        return distances[first.length()][second.length()];
+    }
+
+    // Save account settings and trigger preferences
+    private void savePreferences() {
+        if (controller == null) {
+            errorLabel.setText("Controller has not been initialized.");
+            return;
+        }
+
+        TriggerProfile originalProfile = viewModel.getState().getTriggerProfile();
+
+        if (originalProfile == null) {
+            errorLabel.setText("Trigger profile has not loaded.");
+            return;
+        }
+
+        // Validate optional password fields.
+        String newPassword = new String(newPasswordField.getPassword());
+        String confirmPassword = new String(confirmPasswordField.getPassword());
+
+        if (!newPassword.isEmpty() || !confirmPassword.isEmpty()) {
+            if (newPassword.isEmpty() || confirmPassword.isEmpty()) {
+                errorLabel.setText("Please fill in both password fields.");
+                return;
+            }
+
+            if (!newPassword.equals(confirmPassword)) {
+                errorLabel.setText("The passwords do not match.");
+                return;
+            }
+        }
+
+        // Validate username.
+        String newUsername = usernameField.getText().trim();
+
+        if (newUsername.isEmpty()) {
+            errorLabel.setText("Username cannot be empty.");
+            return;
+        }
+
+        // Build updated trigger profile.
+        TriggerProfile updatedProfile = new TriggerProfile(originalProfile);
+
+        for (TriggerEditor editor : editors.values()) {
+            updatedProfile.removePreference(editor.category);
+            if (!editor.isTriggerSelected()) {
+                continue;
+            }
+            if (editor.getSeverity() == null) {
+                errorLabel.setText("Please select a severity threshold for " + editor.category.getDisplayName() + ".");
+                return;
+            }
+
+            if (editor.getWarningResponse() == null) {
+                errorLabel.setText("Please select a warning response for " + editor.category.getDisplayName() + ".");
+                return;
+            }
+
+            TriggerPreference preference = new TriggerPreference(editor.category, editor.getSeverity(), editor.getWarningResponse());
+            preference.selected();
+            updatedProfile.addPreference(editor.category, preference);
+        }
+
+        String currentUsername = viewModel.getState().getUsername();
+
+        if (currentUsername == null) {
+            errorLabel.setText("Your account session is invalid. Please try again.");
+            return;
+        }
+
+        String selectedProfilePicturePath = null;
+        if (selectedProfilePicture != null) {
+            selectedProfilePicturePath = selectedProfilePicture.getAbsolutePath();
+        }
+
+        errorLabel.setText("");
+
+        // Save account settings and trigger preferences together.
+        controller.savePreferences(new EditTriggerProfileInputData(currentUsername, newUsername, newPassword, selectedProfilePicturePath, updatedProfile));
+    }
+
+    // Circle Profile Component
+    private class CircularProfilePicture extends JComponent {
+        private BufferedImage image;
+
+        private CircularProfilePicture() {
+            setPreferredSize(new Dimension(115, 115));
+            setOpaque(false);
+        }
+
+        private void setImage(BufferedImage image) {
+            this.image = image;
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            Graphics2D g2 = (Graphics2D) graphics.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+
+            int diameter = Math.min(getWidth(), getHeight());
+
+            g2.setClip(new java.awt.geom.Ellipse2D.Float(0, 0, diameter, diameter));
+
+            if (image != null) {
+                double scale = Math.max((double) diameter / image.getWidth(), (double) diameter / image.getHeight());
+
+                int width = (int) (image.getWidth() * scale);
+                int height = (int) (image.getHeight() * scale);
+                int x = (diameter - width) / 2;
+                int y = (diameter - height) / 2;
+
+                g2.drawImage(image, x, y, width, height, null);
+            }
+            else {
+                g2.setColor(new Color(225, 232, 243));
+                g2.fillOval(0, 0, diameter, diameter);
+                g2.setColor(NAVY);
+                g2.setFont(new Font("Arial", Font.BOLD, 35));
+
+                FontMetrics metrics = g2.getFontMetrics();
+                String initials = "?";
+
+                int textX = (diameter - metrics.stringWidth(initials)) / 2;
+                int textY = (diameter - metrics.getHeight()) / 2 + metrics.getAscent();
+                g2.drawString(initials, textX, textY);
+            }
+            g2.dispose();
+        }
+    }
+
+    // Individual trigger editor
+    private static class TriggerEditor extends JPanel {
+        private final TriggerCategory category;
+        private final JCheckBox selectedCheckBox;
+        private final JSlider severitySlider;
+        private boolean severityChosen;
+
+        private final JRadioButton showWarningButton = new JRadioButton("Show warning");
+        private final JRadioButton skipContentButton = new JRadioButton("Skip content");
+        private final JRadioButton muteContentButton = new JRadioButton("Mute content");
+
+        private final JPanel settingsPanel = new JPanel();
+
+        private TriggerEditor(TriggerCategory category) {
+            this.category = category;
+            setLayout(new BorderLayout(10, 10));
+            setBackground(Color.WHITE);
+            setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Color.LIGHT_GRAY), BorderFactory.createEmptyBorder(12, 12, 12, 12)));
+
+            selectedCheckBox = new JCheckBox(category.getDisplayName());
+            selectedCheckBox.setFont(new Font("Arial", Font.BOLD, 16));
+
+            JPanel heading = new JPanel(new BorderLayout());
+            heading.setBackground(Color.WHITE);
+            heading.add(selectedCheckBox, BorderLayout.WEST);
+            add(heading, BorderLayout.NORTH);
+
+            settingsPanel.setLayout(new BoxLayout(settingsPanel, BoxLayout.Y_AXIS));
+            settingsPanel.setBackground(Color.WHITE);
+
+            // Severity section
+            JPanel severityPanel = new JPanel(new BorderLayout());
+            severityPanel.setBackground(Color.WHITE);
+
+            JLabel severityLabel = new JLabel("Severity threshold");
+            JLabel helpLabel = new JLabel(" (?)");
+            helpLabel.setForeground(Color.BLUE);
+            helpLabel.setToolTipText("<html><b>Low:</b> Warn only about major or obvious " + "appearances.<br>" + "<b>Medium:</b> Warn about noticeable appearances.<br>" + "<b>High:</b> Warn about even small or background " + "appearances.</html>");
+
+            severityLabel.setToolTipText(helpLabel.getToolTipText());
+
+            JPanel severityHeading = new JPanel(new FlowLayout(FlowLayout.LEFT));
+            severityHeading.setBackground(Color.WHITE);
+            severityHeading.add(severityLabel);
+            severityHeading.add(helpLabel);
+
+            severitySlider = new JSlider(0, 2, 1);
+            severitySlider.setMajorTickSpacing(1);
+            severitySlider.setPaintTicks(true);
+            severitySlider.setPaintLabels(true);
+            severitySlider.setSnapToTicks(true);
+
+            java.util.Hashtable<Integer, JLabel> labels = new java.util.Hashtable<>();
+
+            labels.put(0, new JLabel("Low"));
+            labels.put(1, new JLabel("Medium"));
+            labels.put(2, new JLabel("High"));
+
+            severitySlider.setLabelTable(labels);
+
+            severitySlider.addChangeListener(event -> severityChosen = true);
+
+            severityPanel.add(severityHeading, BorderLayout.NORTH);
+
+            severityPanel.add(severitySlider, BorderLayout.CENTER);
+
+            // Warning response section
+            JPanel warningPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+
+            warningPanel.setBackground(Color.WHITE);
+            warningPanel.add(new JLabel("Warning response:"));
+
+            ButtonGroup warningGroup = new ButtonGroup();
+            warningGroup.add(showWarningButton);
+            warningGroup.add(skipContentButton);
+            warningGroup.add(muteContentButton);
+            warningPanel.add(showWarningButton);
+            warningPanel.add(skipContentButton);
+            warningPanel.add(muteContentButton);
+
+            settingsPanel.add(severityPanel);
+            settingsPanel.add(warningPanel);
+            add(settingsPanel, BorderLayout.CENTER);
+
+            selectedCheckBox.addActionListener(event -> updateEnabledState());
+            updateEnabledState();
+        }
+
+        private void updateEnabledState() {
+            boolean enabled = selectedCheckBox.isSelected();
+            settingsPanel.setEnabled(enabled);
+
+            for (Component component : settingsPanel.getComponents()) {
+                setEnabledRecursively(component, enabled);
+            }
+        }
+
+        private void setEnabledRecursively(Component component, boolean enabled) {
+            component.setEnabled(enabled);
+            if (component instanceof Container) {
+                for (Component child : ((Container) component).getComponents()) {
+                    setEnabledRecursively(child, enabled);
+                }
+            }
+        }
+
+        private void setSelected() {
+            selectedCheckBox.setSelected(true);
+            updateEnabledState();
+        }
+
+        private boolean isTriggerSelected() {
+            return selectedCheckBox.isSelected();
+        }
+
+        private void setSeverity(SeverityThreshold severity) {
+            if (severity == SeverityThreshold.LOW) {
+                severitySlider.setValue(0);
+            }
+            else if (severity == SeverityThreshold.MEDIUM) {
+                severitySlider.setValue(1);
+            }
+            else if (severity == SeverityThreshold.HIGH) {
+                severitySlider.setValue(2);
+            }
+            severityChosen = true;
+        }
+
+        private SeverityThreshold getSeverity() {
+            if (!severityChosen) {
+                return null;
+            }
+            if (severitySlider.getValue() == 0) {
+                return SeverityThreshold.LOW;
+            }
+            else if (severitySlider.getValue() == 1) {
+                return SeverityThreshold.MEDIUM;
+            }
+            return SeverityThreshold.HIGH;
+        }
+
+        private void setWarningResponse(WarningResponse response) {
+            if (response == WarningResponse.SHOW_WARNING) {
+                showWarningButton.setSelected(true);
+            }
+            else if (response == WarningResponse.SKIP_CONTENT) {
+                skipContentButton.setSelected(true);
+            }
+            else if (response == WarningResponse.MUTE_CONTENT) {
+                muteContentButton.setSelected(true);
+            }
+        }
+
+        private WarningResponse getWarningResponse() {
+            if (showWarningButton.isSelected()) {
+                return WarningResponse.SHOW_WARNING;
+            }
+            else if (skipContentButton.isSelected()) {
+                return WarningResponse.SKIP_CONTENT;
+            }
+            else if (muteContentButton.isSelected()) {
+                return WarningResponse.MUTE_CONTENT;
+            }
+            return null;
+        }
+    }
 }
