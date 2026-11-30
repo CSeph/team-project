@@ -25,12 +25,7 @@ public final class TriggerPreference {
     }
 
     public TriggerPreference(TriggerPreference original) {
-        this(
-                original.getCategory(),
-                original.getSeverityThreshold(),
-                original.getWarningResponse()
-        );
-
+        this(original.getCategory(), original.getSeverityThreshold(), original.getWarningResponse());
         if (original.isSelected()) {
             this.selected();
         }
@@ -59,11 +54,6 @@ public final class TriggerPreference {
     public boolean isSelected() {
         return isSelected;
     }
-
-    public void deselect() {
-        isSelected = false;
-    }
-
     public void selected(){
         isSelected = true;
     }
