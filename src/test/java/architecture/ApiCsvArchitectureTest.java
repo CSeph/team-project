@@ -20,7 +20,11 @@ class ApiCsvArchitectureTest {
   void businessRulesDoNotImportHttpJsonCsvOrSwingDetails() throws IOException {
     final List<Path> sources = new ArrayList<>();
     for (String directory :
-        List.of("entity/movie", "use_case/search_movie", "use_case/movie_details")) {
+        List.of(
+            "entity/movie",
+            "use_case/search_movie",
+            "use_case/movie_details",
+            "use_case/saved_movies")) {
       try (Stream<Path> files = Files.walk(Path.of("src/main/java", directory))) {
         sources.addAll(
             files.filter(file -> file.toString().endsWith(".java")).collect(Collectors.toList()));
@@ -50,15 +54,17 @@ class ApiCsvArchitectureTest {
 
   @Test
   void searchAdaptersDoNotDependOnSwingHttpOrConcreteDaos() throws IOException {
-    try (Stream<Path> files = Files.walk(Path.of("src/main/java/interface_adapter/search_movie"))) {
-      for (Path file :
-          files.filter(path -> path.toString().endsWith(".java")).collect(Collectors.toList())) {
-        assertFalse(
-            Files.readString(file)
-                .matches(
-                    "(?s).*\\bimport\\s+(?:javax\\.swing|java\\.awt"
-                        + "|java\\.net|data_access|app|org\\.json|view)\\..*"),
-            () -> "Adapter depends on an outer detail: " + file);
+    for (String directory : List.of("search_movie", "saved_movies")) {
+      try (Stream<Path> files = Files.walk(Path.of("src/main/java/interface_adapter", directory))) {
+        for (Path file :
+            files.filter(path -> path.toString().endsWith(".java")).collect(Collectors.toList())) {
+          assertFalse(
+              Files.readString(file)
+                  .matches(
+                      "(?s).*\\bimport\\s+(?:javax\\.swing|java\\.awt"
+                          + "|java\\.net|data_access|app|org\\.json|view)\\..*"),
+              () -> "Adapter depends on an outer detail: " + file);
+        }
       }
     }
   }

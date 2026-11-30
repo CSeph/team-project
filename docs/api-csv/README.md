@@ -115,7 +115,7 @@ Optional variable `TRIGGER_DEMO_DATA_DIR` selects an absolute or relative demo s
 
 The standalone demo defaults to `~/.trigger-warning/demo` under the current OS account's home directory. It contains `users.csv` and `trigger_preferences.csv`. `TRIGGER_DEMO_DATA_DIR` overrides that directory. Generated demo accounts are retained so that the files can be inspected after a run.
 
-The normal application preserves its existing `new FileUserDataAccessObject("users.csv", userFactory)` setup. Its account file is `users.csv` relative to the IntelliJ run configuration's **Working directory**, with `trigger_preferences.csv` in the same directory. Use the DAO's `getAccountPath()` and `getPreferencePath()` to print the actual locations. There is no SQLite engine or remote database in this feature: the requested local persistence uses CSV tables.
+The normal application preserves its existing `new FileUserDataAccessObject("users.csv", userFactory)` setup. Its account file is `users.csv` relative to the IntelliJ run configuration's **Working directory**, with `trigger_preferences.csv` and `saved_movies.csv` in the same directory. Use the account DAO's `getAccountPath()` and `getPreferencePath()`, and the saved-movie DAO's `getSavedMoviesPath()`, to print the actual locations. There is no SQLite engine or remote database in this feature: the requested local persistence uses CSV tables.
 
 | Table | Header |
 | --- | --- |
@@ -125,6 +125,18 @@ The normal application preserves its existing `new FileUserDataAccessObject("use
 Legacy `username,password` files can be read and migrate to the extended header on the next account write. Credentials retain the existing plain-text password contract; the separate local warnings document explains this limitation. Preferences store the actual enum names `LOW/MEDIUM/HIGH` and `SHOW_WARNING/SKIP_CONTENT/MUTE_CONTENT`, together with the selected boolean. CSV quoting supports commas, quotes, Unicode, and multiline values.
 
 Storage belongs to the filesystem location on the device and operating-system account running the application. Running this project on another laptop creates a separate local store. Different application usernames within one store occupy separate rows and do not receive each other's preferences. There is no automatic synchronization between devices or OS accounts. Share one DAO instance per location in one application process; multiple independently opened writers are not coordinated as a database server would be.
+
+## Saving movies from the existing application
+
+Run `app.Main`, log in, search for a movie, and select **View details**. The bottom-right **Save this movie** button changes to **Remove from saved** once the CSV write succeeds. Return to search and open **My Profile** to see the saved movie. Each saved card has **Remove** beneath **View details**; either removal route refreshes the same collection. New accounts start with an empty saved list rather than sample movies.
+
+The application owns one `FileSavedMoviesDataAccessObject` shared by the details and profile flows. It writes `saved_movies.csv` next to `users.csv` on the first save. In the usual IntelliJ project working directory, that is `/Users/huimingwang/IdeaProjects/team-project/saved_movies.csv`. Rows are separated by username and survive application restarts; the current login session is still memory-only. This storage is local to the checkout on this device and does not synchronize between devices. The generated file is ignored by Git.
+
+Following the existing account/settings pattern, `SavedMoviesInteractor` implements an input boundary and calls persistence/output boundaries. `SavedMoviesController` serializes disk work outside Swing's event thread, captures the account when an action is submitted, and rejects actions if the session changes before execution. The presenter updates the existing metadata and profile view models without navigating. Views contain no CSV or HTTP code. Saving uses the immutable `Movie` already loaded by the API, with no additional API request. The CSV stores card metadata; opening **View details** still retrieves fresh API details and reports by movie ID.
+
+For another UI, inject `use_case.saved_movies.SavedMoviesInputBoundary` and call `load(movieId)`, `save(movie)`, or `remove(movieId)`. Success output contains `username`, `movieId`, `saved`, and the saved-movie list. An embeddable metadata panel can opt in through `setSavedMoviesController(controller, viewModel)`; the original constructor remains usable independently. `MovieCardPanel` also keeps its original constructor, with an optional third removal callback for saved cards.
+
+New tests are in `src/test/java/use_case/saved_movies`, `src/test/java/interface_adapter/saved_movies`, `src/test/java/data_access/account/FileSavedMoviesDataAccessObjectTest.java`, `src/test/java/data_access/profile/SavedMoviesProfileIntegrationTest.java`, and `src/test/java/view/SavedMoviesViewIntegrationTest.java`. `src/test/java/app/AppBuilderApiIntegrationTest.java` exercises the normal login/search/details/profile composition, disk reload, account isolation, and both removal routes. Its existing opt-in live API test also saves a real API result to temporary CSV storage. Run `mvn clean verify spotless:check`, or set `DDD_LIVE_TEST=true` to include the live checks. All automated writes use temporary storage.
 
 ## Preference output for teammate settings use cases
 

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.sun.net.httpserver.HttpServer;
+import data_access.account.FileSavedMoviesDataAccessObject;
 import data_access.account.FileUserDataAccessObject;
 import data_access.movie.DoesTheDogDieMovieDataAccessObject;
 import entity.account.UserFactory;
@@ -40,7 +41,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import view.LoginView;
+import view.MovieCardPanel;
 import view.MovieMetadataPanel;
+import view.ProfileOverviewView;
 import view.SearchMovieView;
 import view.SignupView;
 
@@ -123,6 +126,86 @@ class AppBuilderApiIntegrationTest {
   }
 
   @Test
+  void movieDetailsAndProfileEditTheSamePersistedSavedMovieCollection() throws Exception {
+    final JPanel application = application(loopbackFactory());
+    loginAndSearch(application, "Minions");
+    openSearchResult(application);
+    awaitSavedButton(application, "Save this movie");
+    SwingUtilities.invokeAndWait(
+        () -> named(application, "saveMovieButton", JButton.class).doClick());
+    awaitSavedButton(application, "Remove from saved");
+    assertEquals("13605", savedMovies().getSavedMovies("main-test-user").get(0).getId());
+    assertTrue(savedMovies().getSavedMovies("other-test-user").isEmpty());
+    assertEquals(3, requests.size(), "Saving uses loaded metadata, without another API call.");
+
+    showProfile(application);
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final ProfileOverviewView profile = first(application, ProfileOverviewView.class);
+          assertTrue(profile.isVisible());
+          final List<MovieCardPanel> cards = all(profile, MovieCardPanel.class);
+          assertEquals(1, cards.size(), "The real collection replaces sample saved movies.");
+          final List<JButton> actions = all(cards.get(0), JButton.class);
+          assertEquals(2, actions.size());
+          assertEquals("View details", actions.get(0).getText());
+          assertEquals("Remove", actions.get(1).getText());
+          assertTrue(labels(cards.get(0)).stream().anyMatch(text -> text.contains("Minions")));
+          actions.get(0).doClick();
+        });
+    awaitSavedButton(application, "Remove from saved");
+    SwingUtilities.invokeAndWait(
+        () -> named(application, "saveMovieButton", JButton.class).doClick());
+    awaitSavedButton(application, "Save this movie");
+    assertTrue(savedMovies().getSavedMovies("main-test-user").isEmpty());
+    showProfile(application);
+    assertEmptySavedProfile(application);
+
+    SwingUtilities.invokeAndWait(
+        () -> button(first(application, ProfileOverviewView.class), "← Back to search").doClick());
+    openSearchResult(application);
+    awaitSavedButton(application, "Save this movie");
+    SwingUtilities.invokeAndWait(
+        () -> named(application, "saveMovieButton", JButton.class).doClick());
+    awaitSavedButton(application, "Remove from saved");
+    showProfile(application);
+    SwingUtilities.invokeAndWait(
+        () -> button(first(application, ProfileOverviewView.class), "Remove").doClick());
+    await(() -> all(first(application, ProfileOverviewView.class), MovieCardPanel.class).isEmpty());
+    assertEmptySavedProfile(application);
+    assertTrue(savedMovies().getSavedMovies("main-test-user").isEmpty());
+    assertTrue(savedMovies().getSavedMovies("other-test-user").isEmpty());
+  }
+
+  @Test
+  void savedMoviesSurviveRestartAndRemainSpecificToTheLoggedInAccount() throws Exception {
+    final JPanel firstRun = application(loopbackFactory());
+    loginAndSearch(firstRun, "Minions");
+    openSearchResult(firstRun);
+    awaitSavedButton(firstRun, "Save this movie");
+    SwingUtilities.invokeAndWait(() -> named(firstRun, "saveMovieButton", JButton.class).doClick());
+    awaitSavedButton(firstRun, "Remove from saved");
+
+    final JPanel restarted = application(loopbackFactory());
+    loginAndSearch(restarted, "Minions");
+    openSearchResult(restarted);
+    awaitSavedButton(restarted, "Remove from saved");
+    showProfile(restarted);
+    SwingUtilities.invokeAndWait(
+        () ->
+            assertEquals(
+                1, all(first(restarted, ProfileOverviewView.class), MovieCardPanel.class).size()));
+
+    final JPanel otherAccount = application(loopbackFactory());
+    loginAndSearch(otherAccount, "Minions", "other-test-user");
+    openSearchResult(otherAccount);
+    awaitSavedButton(otherAccount, "Save this movie");
+    showProfile(otherAccount);
+    assertEmptySavedProfile(otherAccount);
+    assertEquals(1, savedMovies().getSavedMovies("main-test-user").size());
+    assertTrue(savedMovies().getSavedMovies("other-test-user").isEmpty());
+  }
+
+  @Test
   void apiKeyRejectionReachesTheMainSearchPanelAsAnActionableFailure() throws Exception {
     searchStatus = 401;
     searchResponse = "{\"error\":\"invalid_api_key\"}";
@@ -187,7 +270,53 @@ class AppBuilderApiIntegrationTest {
           assertTrue(
               named(metadata, "metadata", JTextArea.class).getText().contains("Category: Movie"));
         });
+    awaitSavedButton(application, "Save this movie");
+    SwingUtilities.invokeAndWait(
+        () -> named(application, "saveMovieButton", JButton.class).doClick());
+    awaitSavedButton(application, "Remove from saved");
+    final FileSavedMoviesDataAccessObject reopened = savedMovies();
+    assertEquals(1, reopened.getSavedMovies("main-test-user").size());
+    assertTrue(reopened.getSavedMovies("main-test-user").get(0).getTitle().contains("Minions"));
+    assertTrue(reopened.getSavedMovies("other-test-user").isEmpty());
     assertTrue(requests.isEmpty(), "The live regression must not use the loopback fixture.");
+  }
+
+  private FileSavedMoviesDataAccessObject savedMovies() {
+    final FileUserDataAccessObject accounts =
+        new FileUserDataAccessObject(directory.resolve("users.csv").toString(), new UserFactory());
+    return new FileSavedMoviesDataAccessObject(directory.resolve("saved_movies.csv"), accounts);
+  }
+
+  private static void openSearchResult(JPanel application) throws Exception {
+    await(() -> named(application, "movieSearchResults", JPanel.class).getComponentCount() > 0);
+    SwingUtilities.invokeAndWait(
+        () -> button(first(application, SearchMovieView.class), "View details").doClick());
+  }
+
+  private static void awaitSavedButton(JPanel application, String text) throws Exception {
+    await(
+        () -> {
+          final JButton save = named(application, "saveMovieButton", JButton.class);
+          return save.isEnabled() && text.equals(save.getText());
+        });
+  }
+
+  private static void showProfile(JPanel application) throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          button(first(application, MovieMetadataPanel.class), "Back to search").doClick();
+          button(first(application, SearchMovieView.class), "My Profile").doClick();
+        });
+  }
+
+  private static void assertEmptySavedProfile(JPanel application) throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final ProfileOverviewView profile = first(application, ProfileOverviewView.class);
+          assertTrue(profile.isVisible());
+          assertTrue(all(profile, MovieCardPanel.class).isEmpty());
+          assertTrue(labels(profile).contains("You have not saved any movies yet."));
+        });
   }
 
   private MovieApiFactory loopbackFactory() {
@@ -202,6 +331,7 @@ class AppBuilderApiIntegrationTest {
     final FileUserDataAccessObject accounts =
         new FileUserDataAccessObject(directory.resolve("users.csv").toString(), users);
     accounts.save(users.create("main-test-user", "test-password"));
+    accounts.save(users.create("other-test-user", "test-password"));
     final AtomicReference<JPanel> application = new AtomicReference<>();
     SwingUtilities.invokeAndWait(
         () -> {
@@ -226,6 +356,11 @@ class AppBuilderApiIntegrationTest {
   }
 
   private static void loginAndSearch(JPanel application, String query) throws Exception {
+    loginAndSearch(application, query, "main-test-user");
+  }
+
+  private static void loginAndSearch(JPanel application, String query, String username)
+      throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
           final SignupView signup = first(application, SignupView.class);
@@ -233,7 +368,7 @@ class AppBuilderApiIntegrationTest {
           button(signup, SignupViewModel.TO_LOGIN_BUTTON_LABEL).doClick();
           final LoginView login = first(application, LoginView.class);
           assertTrue(login.isVisible());
-          first(login, JTextField.class).setText("main-test-user");
+          first(login, JTextField.class).setText(username);
           first(login, JPasswordField.class).setText("test-password");
           button(login, "log in").doClick();
           final SearchMovieView search = first(application, SearchMovieView.class);
