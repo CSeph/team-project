@@ -16,22 +16,67 @@ import use_case.search_movie.filter.MovieFilter;
 import use_case.search_movie.filter.ReleaseYearFilter;
 
 /**
- * Converts search controls into application requests and optionally dispatches them asynchronously.
+ * Builds the request DTO and delegates through the existing search input boundary.
+ *
+ * <ul>
+ *   <li>Input: The Swing search controls supply a title and optional filter selections.
+ *   <li>Action: Builds the request DTO and delegates through the existing search input boundary.
+ *   <li>Output: The search interactor receives the request, optionally through an asynchronous
+ *       decorator.
+ * </ul>
+ *
+ * <p>SOLID: DIP keeps control handling dependent on the application input interface.
+ *
+ * <p>Pattern: Adapter for UI inputs; AsyncSearch adds the Decorator pattern.
  */
 public class SearchMovieController {
 
   private final SearchMovieInputBoundary searchMovieInteractor;
 
   /**
-   * Connects UI requests to the application input boundary.
+   * Keeps the existing synchronous constructor and optionally wraps the port with AsyncSearch.
    *
-   * @param searchMovieInteractor application input boundary for movie searches
+   * <ul>
+   *   <li>Input: Composition supplies an input boundary, or a use-case factory with presentation
+   *       executors.
+   *   <li>Action: Keeps the existing synchronous constructor and optionally wraps the port with
+   *       AsyncSearch.
+   *   <li>Output: The search view receives a controller whose public execute/filter methods remain
+   *       compatible.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps control handling dependent on the application input interface.
+   *
+   * <p>Pattern: Adapter for UI inputs; AsyncSearch adds the Decorator pattern.
+   *
+   * @param searchMovieInteractor existing search input boundary supplied by composition
    */
   public SearchMovieController(SearchMovieInputBoundary searchMovieInteractor) {
     this.searchMovieInteractor = searchMovieInteractor;
   }
 
-  /** Connects existing search behavior to worker/UI executors without blocking Swing listeners. */
+  /**
+   * Keeps the existing synchronous constructor and optionally wraps the port with AsyncSearch.
+   *
+   * <ul>
+   *   <li>Input: Composition supplies an input boundary, or a use-case factory with presentation
+   *       executors.
+   *   <li>Action: Keeps the existing synchronous constructor and optionally wraps the port with
+   *       AsyncSearch.
+   *   <li>Output: The search view receives a controller whose public execute/filter methods remain
+   *       compatible.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps control handling dependent on the application input interface.
+   *
+   * <p>Pattern: Adapter for UI inputs; AsyncSearch adds the Decorator pattern.
+   *
+   * @param useCases factory that connects each output adapter to a fresh input-boundary
+   *     implementation
+   * @param viewModel observable presentation state supplied by composition
+   * @param worker executor for potentially blocking provider work
+   * @param ui executor for presentation updates, normally Swing event dispatch
+   */
   public SearchMovieController(
       Function<SearchMovieOutputBoundary, SearchMovieInputBoundary> useCases,
       SearchMovieViewModel viewModel,
@@ -41,21 +86,43 @@ public class SearchMovieController {
   }
 
   /**
-   * Starts this application operation through its input boundary.
+   * Converts selected controls into Strategy filters and constructs the search request DTO.
    *
-   * @param query movie title supplied by the caller
+   * <ul>
+   *   <li>Input: Swing search controls supply a title and optional genre/year/rating selections.
+   *   <li>Action: Converts selected controls into Strategy filters and constructs the search
+   *       request DTO.
+   *   <li>Output: The configured search input boundary receives the request.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps control handling dependent on the application input interface.
+   *
+   * <p>Pattern: Adapter for UI inputs; AsyncSearch adds the Decorator pattern.
+   *
+   * @param query title entered in the search control or supplied by a backend caller
    */
   public void execute(String query) {
     execute(query, null, null, null);
   }
 
   /**
-   * Starts this application operation through its input boundary.
+   * Converts selected controls into Strategy filters and constructs the search request DTO.
    *
-   * @param query movie title supplied by the caller
-   * @param genres genre filters to apply, or null to omit this filter
-   * @param releaseYear release-year filter, or null to omit this filter
-   * @param minRating minimum-rating filter, or null to omit this filter
+   * <ul>
+   *   <li>Input: Swing search controls supply a title and optional genre/year/rating selections.
+   *   <li>Action: Converts selected controls into Strategy filters and constructs the search
+   *       request DTO.
+   *   <li>Output: The configured search input boundary receives the request.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps control handling dependent on the application input interface.
+   *
+   * <p>Pattern: Adapter for UI inputs; AsyncSearch adds the Decorator pattern.
+   *
+   * @param query title entered in the search control or supplied by a backend caller
+   * @param genres genre labels from the provider or selected search controls
+   * @param releaseYear release year, with zero representing unknown metadata
+   * @param minRating finite selected threshold between zero and ten
    */
   public void execute(String query, List<String> genres, Integer releaseYear, Double minRating) {
     final List<MovieFilter> filters = new ArrayList<>();
@@ -73,12 +140,38 @@ public class SearchMovieController {
     searchMovieInteractor.execute(new SearchMovieInputData(query, filters));
   }
 
-  /** Loads the available search-filter choices through the application input port. */
+  /**
+   * Delegates the request through the configured input boundary.
+   *
+   * <ul>
+   *   <li>Input: The composed search screen requests its initial or refreshed genre choices.
+   *   <li>Action: Delegates the request through the configured input boundary.
+   *   <li>Output: The search interactor sends choices to the presenter, optionally through
+   *       AsyncSearch.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps control handling dependent on the application input interface.
+   *
+   * <p>Pattern: Adapter for UI inputs; AsyncSearch adds the Decorator pattern.
+   */
   public void loadFilterOptions() {
     searchMovieInteractor.loadFilterOptions();
   }
 
-  /** Decorates the existing input port and suppresses responses from superseded searches. */
+  /**
+   * Decorates the input port with worker dispatch and stale-response suppression.
+   *
+   * <ul>
+   *   <li>Input: The search controller supplies requests and composition supplies executors and a
+   *       factory.
+   *   <li>Action: Decorates the input port with worker dispatch and stale-response suppression.
+   *   <li>Output: Only the latest request reaches the search presenter on the supplied UI executor.
+   * </ul>
+   *
+   * <p>SOLID: OCP adds asynchronous behavior without changing the search interactor.
+   *
+   * <p>Pattern: Decorator implementing the same SearchMovieInputBoundary as its delegate.
+   */
   private static final class AsyncSearch implements SearchMovieInputBoundary {
     private final Function<SearchMovieOutputBoundary, SearchMovieInputBoundary> useCases;
     private final SearchMoviePresenter presenter;
@@ -86,6 +179,26 @@ public class SearchMovieController {
     private final Executor ui;
     private final AtomicLong revision = new AtomicLong();
 
+    /**
+     * Builds a presenter and stores the scheduling dependencies.
+     *
+     * <ul>
+     *   <li>Input: The composition root supplies the use-case factory, view model, and two
+     *       executors.
+     *   <li>Action: Builds a presenter and stores the scheduling dependencies.
+     *   <li>Output: The outer controller receives an input-port decorator with no Swing dependency.
+     * </ul>
+     *
+     * <p>SOLID: OCP adds asynchronous behavior without changing the search interactor.
+     *
+     * <p>Pattern: Decorator implementing the same SearchMovieInputBoundary as its delegate.
+     *
+     * @param useCases factory that connects each output adapter to a fresh input-boundary
+     *     implementation
+     * @param viewModel observable presentation state supplied by composition
+     * @param worker executor for potentially blocking provider work
+     * @param ui executor for presentation updates, normally Swing event dispatch
+     */
     private AsyncSearch(
         Function<SearchMovieOutputBoundary, SearchMovieInputBoundary> useCases,
         SearchMovieViewModel viewModel,
@@ -97,6 +210,22 @@ public class SearchMovieController {
       this.ui = Objects.requireNonNull(ui);
     }
 
+    /**
+     * Schedules a fresh use case on the worker and versions its response callbacks.
+     *
+     * <ul>
+     *   <li>Input: The outer controller supplies a request built from the search controls.
+     *   <li>Action: Schedules a fresh use case on the worker and versions its response callbacks.
+     *   <li>Output: The latest response reaches the UI-executed presenter; stale responses are
+     *       ignored.
+     * </ul>
+     *
+     * <p>SOLID: OCP adds asynchronous behavior without changing the search interactor.
+     *
+     * <p>Pattern: Decorator implementing the same SearchMovieInputBoundary as its delegate.
+     *
+     * @param input plain-Java value or request supplied by the calling operation
+     */
     @Override
     public void execute(SearchMovieInputData input) {
       final long request = revision.incrementAndGet();
@@ -110,24 +239,104 @@ public class SearchMovieController {
           });
     }
 
+    /**
+     * Schedules genre loading with a request-specific output adapter.
+     *
+     * <ul>
+     *   <li>Input: The outer controller requests available genres for its current search revision.
+     *   <li>Action: Schedules genre loading with a request-specific output adapter.
+     *   <li>Output: Current genre choices reach the presenter through the UI executor.
+     * </ul>
+     *
+     * <p>SOLID: OCP adds asynchronous behavior without changing the search interactor.
+     *
+     * <p>Pattern: Decorator implementing the same SearchMovieInputBoundary as its delegate.
+     */
     @Override
     public void loadFilterOptions() {
       final long request = revision.get();
       worker.execute(() -> useCases.apply(output(request)).loadFilterOptions());
     }
 
+    /**
+     * Builds a request-specific output adapter that forwards outcomes through publish.
+     *
+     * <ul>
+     *   <li>Input: The scheduling operation supplies the revision that owns the callbacks.
+     *   <li>Action: Builds a request-specific output adapter that forwards outcomes through
+     *       publish.
+     *   <li>Output: The new interactor receives callbacks that cannot update a superseded search.
+     * </ul>
+     *
+     * <p>SOLID: OCP adds asynchronous behavior without changing the search interactor.
+     *
+     * <p>Pattern: Decorator implementing the same SearchMovieInputBoundary as its delegate.
+     *
+     * @param request revision assigned to the search or selection that owns this callback
+     * @return revision-bound output adapter
+     */
     private SearchMovieOutputBoundary output(long request) {
       return new SearchMovieOutputBoundary() {
+        /**
+         * Queues the corresponding presenter success callback through the revision guard.
+         *
+         * <ul>
+         *   <li>Input: The delegated interactor supplies a successful response for this request
+         *       revision.
+         *   <li>Action: Queues the corresponding presenter success callback through the revision
+         *       guard.
+         *   <li>Output: Only a current selection/search updates its observable view model on the UI
+         *       executor.
+         * </ul>
+         *
+         * <p>SOLID: OCP adds asynchronous behavior without changing the search interactor.
+         *
+         * <p>Pattern: Decorator implementing the same SearchMovieInputBoundary as its delegate.
+         *
+         * @param data successful response DTO supplied by the interactor
+         */
         @Override
         public void prepareSuccessView(SearchMovieOutputData data) {
           publish(request, () -> presenter.prepareSuccessView(data));
         }
 
+        /**
+         * Queues the corresponding presenter failure callback through the revision guard.
+         *
+         * <ul>
+         *   <li>Input: The delegated interactor supplies a failure for this request revision.
+         *   <li>Action: Queues the corresponding presenter failure callback through the revision
+         *       guard.
+         *   <li>Output: Only a current selection/search publishes its error on the UI executor.
+         * </ul>
+         *
+         * <p>SOLID: OCP adds asynchronous behavior without changing the search interactor.
+         *
+         * <p>Pattern: Decorator implementing the same SearchMovieInputBoundary as its delegate.
+         *
+         * @param message readable application failure message
+         */
         @Override
         public void prepareFailView(String message) {
           publish(request, () -> presenter.prepareFailView(message));
         }
 
+        /**
+         * Queues filter-choice presentation through the revision guard.
+         *
+         * <ul>
+         *   <li>Input: The delegated search interactor supplies genre choices for this request
+         *       revision.
+         *   <li>Action: Queues filter-choice presentation through the revision guard.
+         *   <li>Output: Only the current search updates genre choices on the UI executor.
+         * </ul>
+         *
+         * <p>SOLID: OCP adds asynchronous behavior without changing the search interactor.
+         *
+         * <p>Pattern: Decorator implementing the same SearchMovieInputBoundary as its delegate.
+         *
+         * @param genres genre labels from the provider or selected search controls
+         */
         @Override
         public void prepareFilterOptionsView(List<String> genres) {
           publish(request, () -> presenter.prepareFilterOptionsView(genres));
@@ -135,6 +344,22 @@ public class SearchMovieController {
       };
     }
 
+    /**
+     * Schedules the update on the UI executor and rejects superseded revisions.
+     *
+     * <ul>
+     *   <li>Input: An interactor callback supplies its request revision and a presenter update.
+     *   <li>Action: Schedules the update on the UI executor and rejects superseded revisions.
+     *   <li>Output: Only the latest result updates the observable search state.
+     * </ul>
+     *
+     * <p>SOLID: OCP adds asynchronous behavior without changing the search interactor.
+     *
+     * <p>Pattern: Decorator implementing the same SearchMovieInputBoundary as its delegate.
+     *
+     * @param request revision assigned to the search or selection that owns this callback
+     * @param update presentation callback to run for the current revision
+     */
     private void publish(long request, Runnable update) {
       ui.execute(
           () -> {

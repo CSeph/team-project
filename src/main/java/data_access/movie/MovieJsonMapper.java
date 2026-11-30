@@ -15,21 +15,86 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Maps native provider JSON at the external boundary, leaving the core JSON-library independent.
+ * MovieJsonMapper coordinates native provider objects returned by the HTTP adapter.
+ *
+ * <ul>
+ *   <li>Input: native provider objects returned by the HTTP adapter.
+ *   <li>Action: serves its immutable movie entities consumed by movie use cases responsibility
+ *       through movie boundaries.
+ *   <li>Output: results return to the calling movie component.
+ * </ul>
+ *
+ * <p>SOLID: SRP keeps provider field interpretation at the external boundary. Pattern: Adapter.
  */
 public final class MovieJsonMapper {
+  /**
+   * Prevents construction of the JSON mapping utility.
+   *
+   * <ul>
+   *   <li>Input: no caller input.
+   *   <li>Action: prevents construction of the JSON mapping utility.
+   *   <li>Output: the static provider mapping methods.
+   * </ul>
+   *
+   * <p>SOLID: SRP keeps provider field interpretation at the external boundary. Pattern: Adapter.
+   */
   private MovieJsonMapper() {}
 
-  /** Maps details and reports, preserving all native provider fields and unknown values. */
+  /**
+   * Maps details and reports while preserving provider fields.
+   *
+   * <ul>
+   *   <li>Input: native item and ratings JSON from the HTTP adapter.
+   *   <li>Action: maps details and reports while preserving provider fields.
+   *   <li>Output: the selected-details movie entity.
+   * </ul>
+   *
+   * <p>SOLID: SRP keeps provider field interpretation at the external boundary. Pattern: Adapter.
+   *
+   * @param item item supplied by the caller for this operation
+   * @param ratings ratings supplied by the caller for this operation
+   * @param warningFailure warningFailure supplied by the caller for this operation
+   * @return result supplied to the selected-details movie entity
+   */
   public static Movie fromApi(JSONObject item, JSONArray ratings, String warningFailure) {
     return map(item, ratings, warningFailure, true);
   }
 
-  /** Maps a search result without implying that community reports have been requested. */
+  /**
+   * Maps metadata without implying reports were requested.
+   *
+   * <ul>
+   *   <li>Input: one native search item from the HTTP adapter.
+   *   <li>Action: maps metadata without implying reports were requested.
+   *   <li>Output: the search use-case movie entity.
+   * </ul>
+   *
+   * <p>SOLID: SRP keeps provider field interpretation at the external boundary. Pattern: Adapter.
+   *
+   * @param item item supplied by the caller for this operation
+   * @return result supplied to the search use-case movie entity
+   */
   public static Movie fromSearchApi(JSONObject item) {
     return map(item, new JSONArray(), null, false);
   }
 
+  /**
+   * Builds one defensive movie snapshot.
+   *
+   * <ul>
+   *   <li>Input: validated provider metadata and report availability.
+   *   <li>Action: builds one defensive movie snapshot.
+   *   <li>Output: the calling search or details mapper.
+   * </ul>
+   *
+   * <p>SOLID: SRP keeps provider field interpretation at the external boundary. Pattern: Adapter.
+   *
+   * @param item item supplied by the caller for this operation
+   * @param ratings ratings supplied by the caller for this operation
+   * @param warningFailure warningFailure supplied by the caller for this operation
+   * @param reportsRequested reportsRequested supplied by the caller for this operation
+   * @return result supplied to the calling search or details mapper
+   */
   private static Movie map(
       JSONObject item, JSONArray ratings, String warningFailure, boolean reportsRequested) {
     final String id = positiveId(item.get("id"));
@@ -65,6 +130,21 @@ public final class MovieJsonMapper {
         warningFailure);
   }
 
+  /**
+   * Collects positive reports and validates their identities.
+   *
+   * <ul>
+   *   <li>Input: native item topics and rating records.
+   *   <li>Action: collects positive reports and validates their identities.
+   *   <li>Output: the immutable movie warning list.
+   * </ul>
+   *
+   * <p>SOLID: SRP keeps provider field interpretation at the external boundary. Pattern: Adapter.
+   *
+   * @param item item supplied by the caller for this operation
+   * @param ratings ratings supplied by the caller for this operation
+   * @return result supplied to the immutable movie warning list
+   */
   private static List<MovieWarning> warnings(JSONObject item, JSONArray ratings) {
     if (ratings.isEmpty()) {
       return List.of();
@@ -127,6 +207,21 @@ public final class MovieJsonMapper {
     return warnings;
   }
 
+  /**
+   * Converts an available report timestamp to milliseconds.
+   *
+   * <ul>
+   *   <li>Input: a provider rating and timestamp field prefix.
+   *   <li>Action: converts an available report timestamp to milliseconds.
+   *   <li>Output: optional timing in a MovieWarning.
+   * </ul>
+   *
+   * <p>SOLID: SRP keeps provider field interpretation at the external boundary. Pattern: Adapter.
+   *
+   * @param rating rating supplied by the caller for this operation
+   * @param prefix prefix supplied by the caller for this operation
+   * @return result supplied to optional timing in a MovieWarning
+   */
   private static Long timestamp(JSONObject rating, String prefix) {
     final Integer[] parts = new Integer[3];
     for (int index = 0; index < 3; index++) {
@@ -147,6 +242,20 @@ public final class MovieJsonMapper {
     return (parts[0] * 3600L + parts[1] * 60L + parts[2]) * 1000L;
   }
 
+  /**
+   * Converts a provider number without truncation.
+   *
+   * <ul>
+   *   <li>Input: a native numeric field.
+   *   <li>Action: converts a provider number without truncation.
+   *   <li>Output: metadata and report validation.
+   * </ul>
+   *
+   * <p>SOLID: SRP keeps provider field interpretation at the external boundary. Pattern: Adapter.
+   *
+   * @param value value supplied by the caller for this operation
+   * @return result supplied to metadata and report validation
+   */
   private static Integer integer(Object value) {
     if (!(value instanceof Number)) {
       throw new IllegalArgumentException("Expected a numeric API value.");
@@ -154,6 +263,20 @@ public final class MovieJsonMapper {
     return new BigDecimal(value.toString()).intValueExact();
   }
 
+  /**
+   * Validates a stable positive provider identity.
+   *
+   * <ul>
+   *   <li>Input: a native item or report identity.
+   *   <li>Action: validates a stable positive provider identity.
+   *   <li>Output: movie identity comparison and DTO construction.
+   * </ul>
+   *
+   * <p>SOLID: SRP keeps provider field interpretation at the external boundary. Pattern: Adapter.
+   *
+   * @param value value supplied by the caller for this operation
+   * @return result supplied to movie identity comparison and DTO construction
+   */
   private static String positiveId(Object value) {
     if (!(value instanceof Number)) {
       throw new IllegalArgumentException("Expected a numeric API identity.");
@@ -165,11 +288,41 @@ public final class MovieJsonMapper {
     return Long.toString(id);
   }
 
+  /**
+   * Reads available provider text with an empty fallback.
+   *
+   * <ul>
+   *   <li>Input: a native object and field name.
+   *   <li>Action: reads available provider text with an empty fallback.
+   *   <li>Output: human-readable movie or report text.
+   * </ul>
+   *
+   * <p>SOLID: SRP keeps provider field interpretation at the external boundary. Pattern: Adapter.
+   *
+   * @param value value supplied by the caller for this operation
+   * @param key key supplied by the caller for this operation
+   * @return result supplied to human-readable movie or report text
+   */
   private static String optionalText(JSONObject value, String key) {
     final String text = nullableText(value, key);
     return text == null ? "" : text;
   }
 
+  /**
+   * Reads an optional native text field.
+   *
+   * <ul>
+   *   <li>Input: a native object and field name.
+   *   <li>Action: reads an optional native text field.
+   *   <li>Output: movie metadata while retaining absent values.
+   * </ul>
+   *
+   * <p>SOLID: SRP keeps provider field interpretation at the external boundary. Pattern: Adapter.
+   *
+   * @param value value supplied by the caller for this operation
+   * @param key key supplied by the caller for this operation
+   * @return result supplied to movie metadata while retaining absent values
+   */
   private static String nullableText(JSONObject value, String key) {
     final Object field = value.opt(key);
     return field instanceof String && !((String) field).isBlank() ? (String) field : null;

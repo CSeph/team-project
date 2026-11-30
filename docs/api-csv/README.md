@@ -1,135 +1,104 @@
-# Toby movie API and CSV outputs
+# Movie API outputs and shared account storage
 
-The movie backend plugs into the existing search flow and supplies selected-movie metadata. Teammates can consume **OUTPUT 1**, a native-field JSON interface, or **OUTPUT 2**, an embeddable Swing panel. Account credentials and trigger settings remain accessible through the existing account ports and the preference persistence port. The account-profile overview use case keeps its existing purpose.
+The merged `twang` feature supplies live movie search, selected-movie metadata, and two reusable outputs. The account, signup, login, logout, settings, profile, and subtitle-analysis implementations from `main` remain authoritative. Movie composition is installed through the existing `AppBuilder.addSearchMovieUseCase()` operation; `app.Main` keeps its original startup chain.
 
-## OUTPUT 1 Movie JSON through an interface
+## OUTPUT 1 — Movie JSON interface
 
-**Public contract:** `src/main/java/interface_adapter/movie_api/MovieJsonOutput.java`<br>
-**Implementation:** `MovieJsonService` in the same package<br>
-**Composition:** `app.MovieApiFactory.jsonOutput()`
+- **Contract:** `src/main/java/interface_adapter/movie_api/MovieJsonOutput.java`
+- **Implementation:** `MovieJsonService`
+- **Composition:** `MovieApiFactory.jsonOutput()`
 
 ```java
 MovieApiFactory factory = MovieApiFactory.fromConfiguration();
 MovieJsonOutput movies = factory.jsonOutput();
-JSONObject results = movies.search("Inception");
+JSONObject results = movies.search("Minions");
 JSONObject first = results.getJSONArray("items").getJSONObject(0);
-JSONObject selected = movies.details(first.get("id").toString());
-String name = selected.optString("name", "Unknown title");
-String overview = selected.optString("overview", "No description supplied");
+JSONObject details = movies.details(first.get("id").toString());
 ```
 
-Import `app.MovieApiFactory`, `interface_adapter.movie_api.MovieJsonOutput`, and `org.json.JSONObject`. These calls are synchronous and may perform network I/O. Run them on a worker executor when called from Swing. The factory is the composition root; inject the resulting interface into a teammate's outer-layer class rather than constructing an HTTP adapter inside a use case.
+Import `app.MovieApiFactory`, `interface_adapter.movie_api.MovieJsonOutput`, and `org.json.JSONObject`. These synchronous calls can perform network I/O; Swing callers must run them on a worker executor. Compose the provider outside business rules and inject the interface into outer-layer consumers.
 
-`search(query)` returns `{"items": [...]}`. The provider's search endpoint returns an array; `items` is the facade's named wrapper. Each item keeps its native provider keys and nested values. `details(id)` returns the native item object and adds `ratings`, containing the native array from the separate `/items/{id}/ratings` endpoint. The item fields are not renamed to a second schema.
+`search(query)` returns `{"items": [...]}`. The `items` wrapper names the provider's search array; each item preserves its native fields. `details(id)` returns the native item object plus `ratings` from the separate report endpoint.
 
-| Native key or group | Meaning and handling |
+| Native API fields | Meaning |
 | --- | --- |
-| `id`, `name`, `releaseYear`, `itemTypeName` | Provider identity, displayed title, year, and media type. Search is restricted to movies. Pass the returned `id` to details; sample IDs and live IDs are separate datasets. |
-| `overview`, `posterImage` | Description and poster URL when supplied. Missing values remain absent or null according to the provider response; the panel uses a placeholder. |
-| `genres`, `imdbId`, `tmdbId` | Provider metadata where present. Extra provider fields and nested objects are retained. |
-| `runtimeMinutes`, `runtimeSeconds`, `numRatings`, `numComments` | Provider values where present. No runtime or aggregate movie-review score is invented. |
-| `topicItemStats` | Native trigger-topic statistics where supplied by the details endpoint. |
-| `ratings` | Native community reports, including `topicId`, `itemId`, `yes`, and any supplied position, safe-position, severity, or description fields. `[]` means a successful empty report response; `null` means report retrieval was unavailable. |
+| `id`, `name`, `releaseYear`, `itemTypeName` | Provider identity, title, year, and media category. Pass the returned `id` to details. Search returns movies only. |
+| `overview`, `posterImage`, `genres` | Description, poster address, and genres when supplied. |
+| `imdbId`, `tmdbId`, other nested fields | Provider metadata retained without renaming or inventing values. |
+| `runtimeMinutes`, `runtimeSeconds`, `numRatings`, `numComments` | Optional runtime and community counts. These do not imply a movie-review score. |
+| `topicItemStats` | Native trigger-topic statistics. |
+| `ratings` | Native community reports; `[]` means a successful empty response, while `null` means reports were unavailable. |
 
-Every call returns a fresh `JSONObject`; editing it does not alter another caller's results. Native maps and lists stored in the movie entity are immutable snapshots. The application and entity layers do not import `org.json`, HTTP, or Swing. A class inside the application layer should consume `SearchMovieDataAccessInterface` or `MovieDetailsDataAccessInterface` and the typed DTOs/entities rather than `JSONObject`.
+Each call returns an independent JSON object. Entity data remains immutable plain Java maps/lists; `org.json`, HTTP, and Swing stay outside the application/entity layers. Inner-layer consumers use the typed search/details input, output, and data-access boundaries.
 
-No movie matches raises `MovieNotFoundException`, whose message is `movienotfound`. Bad input, unavailable service, malformed data, and mismatched identities produce an error rather than silently returning unrelated movies. If only community-report retrieval fails, metadata is retained and `ratings` is null; the panel separately exposes the report warning. A successful metadata response cannot establish that a movie is free of triggers.
+No matches produce `MovieNotFoundException` with message `movienotfound`. Invalid input, invalid responses, and service failures remain errors rather than selecting samples. Failure of reports alone retains available metadata and produces a separate report warning. Missing report data does not establish that a movie has no triggers.
 
-## OUTPUT 2 Ready to embed movie metadata panel
+## OUTPUT 2 — Embeddable Swing metadata panel
 
-**Public component:** `src/main/java/view/MovieMetadataPanel.java`<br>
-**Constructor:** `MovieMetadataPanel(MovieMetadataViewModel, MovieDetailsInputBoundary)`<br>
-**Loading entry point:** `showMovie(String providerId)`<br>
-**Navigation hook:** `setBackAction(Runnable)`
-
-Compose this on the Swing event-dispatch thread:
+- **Component:** `src/main/java/view/MovieMetadataPanel.java`
+- **Constructor:** `MovieMetadataPanel(MovieMetadataViewModel, MovieDetailsInputBoundary)`
+- **Loading:** `showMovie(String providerId)`
+- **Navigation:** `setBackAction(Runnable)`
 
 ```java
 MovieMetadataViewModel model = new MovieMetadataViewModel();
 MovieDetailsInputBoundary input = new MovieMetadataController(
     factory::details, model, ForkJoinPool.commonPool(), SwingUtilities::invokeLater);
 MovieMetadataPanel panel = new MovieMetadataPanel(model, input);
+panel.setBackAction(() -> cards.show(container, "search"));
 container.add(panel, "movie metadata");
-searchView.setMovieSelectedAction(id -> {
-  cardLayout.show(container, "movie metadata");
-  panel.showMovie(id);
-});
-panel.setBackAction(() -> cardLayout.show(container, "search"));
 ```
 
-Imports are in `interface_adapter.movie_details`, `use_case.movie_details`, `view`, `java.util.concurrent`, and `javax.swing`. `container`, `cardLayout`, and `searchView` belong to the teammate's existing UI. The panel owns no frame and creates no login or profile-settings screen. The controller injects worker/UI executors, clears stale content at selection time, and publishes only the latest request. Poster retrieval is asynchronous.
+Create Swing views on the event-dispatch thread. Imports come from `interface_adapter.movie_details`, `use_case.movie_details`, `view`, `java.util.concurrent`, and `javax.swing`. Parent-owned card containers and navigation remain outside the panel.
 
-The panel displays the movie title, description, poster or placeholder, and a **Details** section with readable labels: **Name**, **Release Year**, **Category**, **Genre**, **Runtime**, and available **Community Ratings** / **Community Comments** counts. Internal movie IDs, IMDb/TMDB IDs, and raw API field names are kept out of these display details. They remain available through OUTPUT 1 and the existing native JSON tab in the demo.
+`MovieFeature.install(...)` connects the existing search and profile movie-selection callbacks to this panel. Search and details requests run outside Swing's event thread and suppress superseded results. Poster loading uses `SwingWorker`. The UI uses `javax.swing` widgets, with `java.awt` layouts/events; no JavaFX or browser UI is introduced.
 
-**Community Trigger Reports** uses the headers **Trigger**, **Start**, **Safe Resume**, **Severity**, and **Description**. The three short timing/severity columns fit their headers and values with padding, leaving space for the trigger name and description. Missing times and severities display as `-`; their entity/native JSON values are unchanged. Double-click a **Description** cell with the left mouse button to open the complete report in a modal window. The text is read-only and word-wrapped, with vertical scrolling and no horizontal scrollbar. Single/right clicks, other columns, and empty table areas do not open it.
+The summary displays the title, poster or placeholder, description, and **Details** with readable labels such as **Name**, **Release Year**, **Category**, **Genre**, and available runtime/community counts. Technical identifiers stay in OUTPUT 1. `MovieReportsPanel` owns **Community Trigger Reports**, column sizing, and the description viewer. Missing timing/severity values display as `-`. Left double-clicking a description opens its full read-only, word-wrapped text with vertical scrolling and no horizontal scrollbar.
 
-These report rows are ready for a teammate's fuller timeline integration; this work does not replace the separate subtitle-analysis or preference-filtering flows. Friendly labels and dashes are presentation choices in OUTPUT 2, while OUTPUT 1 preserves the native API schema.
+The report panel can also be embedded separately and populated through `setReports(List<MovieWarning>)`. Report rendering does not replace teammates' subtitle analysis, review submission, or preference-filtering features.
 
-`AppBuilder.addMovieMetadataUseCase()` connects the existing search and saved-movie selection callbacks to this panel. `SearchMovieView`, `MovieCardPanel`, existing filters, and account-profile navigation are reused. `Main` and `AppBuilder` use the configured live API. They never silently substitute the sample catalogue when credentials are missing; configuration and service errors are displayed as errors.
+## Run and demonstrate
 
-## Access backend JSON and IDs
+Run `src/main/java/app/Main.java` from IntelliJ with Java 11 or newer. Use the existing login/signup screens, search for `Minions`, and select **View details**. Logout, account editing, profile pictures, trigger settings, and their navigation retain `main`'s existing implementation.
 
-Use `MovieJsonOutput.search(query)` and `details(id)` from Java, or open **OUTPUT 1 — native JSON** in the existing `app.MovieApiDemo`. The JSON keeps native identifiers such as `id` and any supplied `imdbId`/`tmdbId`, although the friendly movie panel does not display them. Neither the output interface nor native field names changed.
+Use the normal application to demonstrate the feature: search `Minions`, choose **View details**, inspect the metadata and report table, then double-click a description to read it in full. Use **Back to search** and the existing profile/settings/logout controls to check navigation.
 
-## Run Main in IntelliJ IDEA
+Inspect backend JSON by debugging `MovieJsonUnitTest` for fixture responses or enabling `MovieApiLiveEndToEndTest` for actual provider responses. Set a breakpoint where the returned `JSONObject` is assigned; its native `id`, `topicItemStats`, and `ratings` fields remain available even though technical IDs are hidden in the friendly panel. The live test also verifies account/preference persistence using temporary files.
 
-Open `src/main/java/app/Main.java` and click the green Run icon beside `main` with a Java 11 SDK or newer. The checkout includes a shared project API credential in **`src/main/resources/movie-api.properties`**, so a default checkout needs no separate key setup. The factory loads this resource from the classpath, including when it is packaged in the project JAR.
+For a deterministic panel-only check, run `MovieFeatureIntegrationTest`, which installs the production movie facade with injected providers. There is no separate runnable movie inspector or demonstration application to maintain. See [TESTING.md](TESTING.md) for Maven commands and the live-test opt-in.
 
-Sign in using an existing local application account (the API website login is separate), search **`Minions`** using the existing search panel, then select a result to open its metadata page. This queries the live API rather than the sample catalogue. A valid empty API response produces the normal no-movies result; authentication and service failures are reported as errors.
+For debugging, stop in `DoesTheDogDieMovieDataAccessObject.request(...)` before `HttpClient.send(...)`, then inspect the response without displaying the API-key header. Inspect `MovieJsonService.search/details` return values for JSON. For CSV writes, use a breakpoint in the existing `FileUserDataAccessObject.saveTriggerProfile(...)` or its account-writing methods.
 
-## API configuration for teammates and other devices
+## API configuration
 
-`MovieApiFactory.fromConfiguration()` uses `resolveKey` to select the first nonblank credential in this order:
+`MovieApiFactory.fromConfiguration()` selects the first nonblank value from:
 
-1. Environment variable **`DDD_API_KEY`**.
-2. JVM system property **`ddd.api.key`** (for example, the IntelliJ VM option `-Dddd.api.key=your-own-api-key`).
-3. UTF-8 file **`~/.trigger-warning/api.properties`**, property **`DDD_API_KEY`**.
-4. Bundled classpath resource **`/movie-api.properties`**, tracked as **`src/main/resources/movie-api.properties`**.
+1. Environment variable `DDD_API_KEY`.
+2. JVM property `ddd.api.key`.
+3. `DDD_API_KEY` in `~/.trigger-warning/api.properties`.
+4. Bundled resource `/movie-api.properties` in `src/main/resources`.
 
-The bundled credential is committed at the project owner's explicit request and is readable to repository users. Pulling the project supplies this shared default. You can optionally use your own credential through any of the first three settings, without editing the bundled resource or Java source.
+The bundled shared credential remains in the project at the owner's request. Runtime overrides do not require editing Java source. IntelliJ's environment variable **name** is `DDD_API_KEY`; its **value** is the credential. `fromEnvironment()` deliberately requires only that environment variable. API website credentials are separate from local application accounts.
 
-For an optional per-user file override, create the file under your home directory:
+## Shared account and preference storage
 
-```properties
-DDD_API_KEY=your-own-api-key
-```
+The existing `main` DAO is the sole account/settings storage implementation. The normal application uses `users.csv` relative to IntelliJ's **Working directory**, with sibling `trigger_preferences.csv` and `profile_pictures/`. In this checkout the usual directory is `/Users/huimingwang/IdeaProjects/team-project`. The filename has not been changed to `user.csv`.
 
-Keep a per-user override private to its OS account; on macOS/Linux, file permissions `600` are suitable. An environment variable or JVM property takes precedence over that file, so remove or correct an old override if authentication fails despite a valid bundled credential. `fromEnvironment()` remains available for callers that deliberately require the environment variable alone; it does not use the bundled fallback.
-
-In **Run > Edit Configurations**, an environment variable has **Name** `DDD_API_KEY` and **Value** your chosen key. The Java expression `System.getenv("DDD_API_KEY")` looks up that variable name; its quoted argument is not a place to paste the key itself. The configuration loader handles overrides for both entry points.
-
-Runtime overrides belong to their process/device/OS account, while the bundled default travels with the repository and packaged resource. API configuration is separate from the application's local user/login CSV data described below.
-
-## Run the standalone demo in IntelliJ IDEA
-
-1. Open `src/main/java/app/MovieApiDemo.java` and click Run. It uses the same configured live API as `Main`: optional runtime overrides first, then the bundled shared credential.
-2. Open **OUTPUT 2 — panels**, search `Minions` or `Inception`, and choose **View details**. Verify the metadata page, poster fallback, trigger report rows, and **Back to search**. Try a nonexistent title and a blank query. The minimum-rating control is disabled for live API mode because this provider supplies no movie-review score.
-3. Open **OUTPUT 1 — native JSON**, choose **Search JSON**, inspect `items`, then choose **Details JSON** using the populated provider ID. Expand or copy `topicItemStats` and `ratings` to show that native field names are retained.
-4. Open **CSV persistence demo** and click **Run CSV persistence demo**. The result reports save/reopen/login, old-password rejection, password editing, preference add/remove/update, and isolation between two generated usernames. It prints the exact file paths.
-5. To run without Swing, add program argument **`--backend`**. This prints both JSON outputs and performs the same real CSV verification using the configured live API.
-6. To deliberately use sample data without credentials or network access, add **`--offline`**. Combine **`--offline --backend`** for a console-only sample demonstration. Only this explicit flag selects samples; the normal application does not automatically fall back to them.
-
-Optional variable `TRIGGER_DEMO_DATA_DIR` selects an absolute or relative demo storage directory. For a breakpoint, place one in `DoesTheDogDieMovieDataAccessObject.request(...)` on the line that sends the HTTP request. Use Debug and inspect the path/request URI and response body after stepping over the send. Avoid exposing the API-key header in screenshots. A second breakpoint on `CsvFile`'s `Files.move(...)` line shows a temporary CSV being atomically committed. The JSON facade's return value can also be inspected directly in `MovieJsonService.search` or `details`.
-
-## Where local data is stored
-
-The standalone demo defaults to `~/.trigger-warning/demo` under the current OS account's home directory. It contains `users.csv` and `trigger_preferences.csv`. `TRIGGER_DEMO_DATA_DIR` overrides that directory. Generated demo accounts are retained so that the files can be inspected after a run.
-
-The normal application preserves its existing `new FileUserDataAccessObject("users.csv", userFactory)` setup. Its account file is `users.csv` relative to the IntelliJ run configuration's **Working directory**, with `trigger_preferences.csv` in the same directory. Use the DAO's `getAccountPath()` and `getPreferencePath()` to print the actual locations. There is no SQLite engine or remote database in this feature: the requested local persistence uses CSV tables.
-
-| Table | Header |
+| Storage | Current `main` schema |
 | --- | --- |
-| Accounts | `username,password,account_created,num_likes,num_movie_ratings` |
-| Preferences | `username,trigger_id,trigger_name,severity_threshold,warning_response,selected` |
+| `users.csv` | `username,password,profilePicturePath`; legacy `username,password` is accepted. |
+| `trigger_preferences.csv` | `username,trigger,severity,response` |
+| `profile_pictures/` | Images managed by the existing account-settings implementation. |
 
-Legacy `username,password` files can be read and migrate to the extended header on the next account write. Credentials retain the existing plain-text password contract; the separate local warnings document explains this limitation. Preferences store the actual enum names `LOW/MEDIUM/HIGH` and `SHOW_WARNING/SKIP_CONTENT/MUTE_CONTENT`, together with the selected boolean. CSV quoting supports commas, quotes, Unicode, and multiline values.
+`TriggerPreferencesAdapter` implements `TriggerPreferencesDataAccessInterface` by delegating to the existing `TriggerProfileDataAccessInterface` on that same DAO. It supplies read, replacement, add/update, and removal operations without replacing teammates' persistence. Use existing categories from `getAvailableTriggerCategories()`; the current list is `spiders`, `blood`, `heights`, and `clowns`. Arbitrary native API topic IDs are not account categories. Selected preferences are written as rows; deselected entries can exist in memory but are omitted on disk and therefore absent after reload.
 
-Storage belongs to the filesystem location on the device and operating-system account running the application. Running this project on another laptop creates a separate local store. Different application usernames within one store occupy separate rows and do not receive each other's preferences. There is no automatic synchronization between devices or OS accounts. Share one DAO instance per location in one application process; multiple independently opened writers are not coordinated as a database server would be.
+The preserved CSV implementation stores passwords as plain text, uses simple comma-separated fields, and does not support quoted commas or multiline field values. It does not persist account-creation timestamps or profile counters. General atomic replacement, coordinated concurrent writers, and cross-device synchronization are not added by this merge. These limitations are documented rather than changing teammates' code.
 
-## Preference output for teammate settings use cases
+The profile overview still delegates its displayed preferences, reviews, and saved movies to its configured provider, as on `main`; this merge does not replace that provider. The save/remove-movie button module belongs to the separate `movie-profile-editing` branch and is not part of this `twang` merge. A local `saved_movies.csv` file does not enable that module here.
 
-Depend on `use_case.account.TriggerPreferencesDataAccessInterface`, implemented by the same CSV DAO as the account ports. It supplies `getPreferences`, `savePreferences` (complete replacement, empty clears), `addPreference` (insert/update by category ID), and `removePreference`. Use `TriggerPreference` with the existing enums; call `selected()` when enabling it and `deselect()` when disabling it. `getPreferences` and `get(username)` return defensive snapshots.
+See [design](DESIGN.md), [file inventory](FILES.md), and [testing](TESTING.md). The [existing diagrams](uml/README.md) are historical and need revision before being used for the merged architecture.
 
-Save the account first through the existing signup/account port. Use the preference port for preference edits: mutating a returned profile or calling `save(User)` is not the preference persistence command. `save(User)` persists credentials/profile statistics and retains saved selections. `changePassword(User)` retains the original account creation time, statistics, and preferences. The session username is memory-only and starts logged out when a DAO is reopened.
-
-See [design and SOLID reasoning](DESIGN.md), [test coverage and commands](TESTING.md), and [file contributions](FILES.md). Editable and rendered UML diagrams are in [uml](uml/README.md).
+Inherited integration limits remain explicit: the profile provider contains sample movie IDs
+that are not numeric DoesTheDogDie IDs, so those sample cards cannot retrieve live metadata.
+Live API search results provide valid provider IDs. The existing `Main` constructs the initial
+Swing UI outside the event-dispatch thread; it has been preserved as requested.

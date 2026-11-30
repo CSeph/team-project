@@ -2,7 +2,11 @@
 
 The Maven build checks **every Java file under `src/main/java` and
 `src/test/java`** during `validate`. Any Google-style warning fails the build.
-There are no per-file suppressions.
+The protected code imported from `main` at `b86da8a` keeps its existing formatting.
+`checkstyle-suppressions.xml` records its existing violations by file, check (or module ID),
+line and, where reported, column. New movie code has no legacy suppressions. The composition
+file `AppBuilder.java` retains main's four-space indentation through an indentation-only
+exception; its other checks still run. There are no whole-file Checkstyle exclusions.
 
 ```sh
 mvn validate
@@ -11,7 +15,8 @@ mvn spotless:check
 mvn test
 ```
 
-`spotless:apply` formats Java files in place; it does not supply meaningful
+`spotless:apply` formats the movie-owned sources and new tests selected in `pom.xml` in place;
+it excludes protected main sources and the six original main regression tests. It does not supply meaningful
 Javadoc or resolve every Checkstyle rule. Review and fix remaining violations.
 Spotless is intentionally an explicit command and never rewrites code during a
 normal build.
@@ -19,7 +24,7 @@ normal build.
 The configuration follows the locally supplied CSC207 course-notes project:
 
 - `maven-checkstyle-plugin` 3.6.0 with Checkstyle 10.26.1.
-- The course's vendored Google rules and empty suppressions file.
+- The course's vendored Google rules and an explicit protected-main legacy baseline.
 - Spotless 2.43.0 with Google Java Format 1.17.0, compatible with Java 11.
 - Tests are checked in addition to the course example's production sources.
 - Maven compiler `release=11` checks both Java language features and available
@@ -27,7 +32,9 @@ The configuration follows the locally supplied CSC207 course-notes project:
 
 One package-name rule is adapted to allow the team's established underscores
 (`data_access`, `interface_adapter`, `use_case`). Renaming those packages would
-break existing integrations. Every other Google rule remains unchanged.
+break existing integrations. The baseline and its portable default path also support the unchanged legacy files.
+The remaining Google rules are unchanged. Do not add new movie warnings to the baseline;
+fix those warnings. Updates to a protected file should review its baseline entries explicitly.
 
 In IntelliJ IDEA:
 

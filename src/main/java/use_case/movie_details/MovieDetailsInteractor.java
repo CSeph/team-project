@@ -5,16 +5,38 @@ import java.util.Objects;
 import use_case.mainpage_overview.MovieDataAccessException;
 import use_case.search_movie.MovieNotFoundException;
 
-/** Retrieves selected-movie metadata through an inward-facing data-access interface. */
+/**
+ * Validates the selection, retrieves metadata, and verifies the returned identity.
+ *
+ * <ul>
+ *   <li>Input: The details input boundary supplies the identity selected from search results.
+ *   <li>Action: Validates the selection, retrieves metadata, and verifies the returned identity.
+ *   <li>Output: The details output boundary receives the movie DTO or a coded failure.
+ * </ul>
+ *
+ * <p>SOLID: DIP keeps retrieval rules dependent on data and output interfaces.
+ *
+ * <p>Pattern: Use-case coordinator using Adapter ports.
+ */
 public final class MovieDetailsInteractor implements MovieDetailsInputBoundary {
   private final MovieDetailsDataAccessInterface movies;
   private final MovieDetailsOutputBoundary output;
 
   /**
-   * Connects this use case to its data and presentation boundaries.
+   * Stores the provider/output ports needed for the selected-movie operation.
    *
-   * @param movies movie catalogue or movie retrieval port used by this component
-   * @param output boundary receiving successful details or a retrieval failure
+   * <ul>
+   *   <li>Input: The composition root supplies the details provider and presentation interfaces.
+   *   <li>Action: Stores the provider/output ports needed for the selected-movie operation.
+   *   <li>Output: The caller receives an application input-boundary implementation.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps retrieval rules dependent on data and output interfaces.
+   *
+   * <p>Pattern: Use-case coordinator using Adapter ports.
+   *
+   * @param movies movie retrieval port injected by composition
+   * @param output response DTO or output port supplied by the caller
    */
   public MovieDetailsInteractor(
       MovieDetailsDataAccessInterface movies, MovieDetailsOutputBoundary output) {
@@ -22,6 +44,22 @@ public final class MovieDetailsInteractor implements MovieDetailsInputBoundary {
     this.output = Objects.requireNonNull(output);
   }
 
+  /**
+   * Validates the identity, retrieves the movie, and verifies that the response matches.
+   *
+   * <ul>
+   *   <li>Input: A selecting controller or JSON facade supplies an identity returned by search.
+   *   <li>Action: Validates the identity, retrieves the movie, and verifies that the response
+   *       matches.
+   *   <li>Output: The details output boundary receives a movie DTO or a coded failure.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps retrieval rules dependent on data and output interfaces.
+   *
+   * <p>Pattern: Use-case coordinator using Adapter ports.
+   *
+   * @param id provider identity supplied by the selecting caller
+   */
   @Override
   public void execute(String id) {
     if (id == null || id.isBlank()) {

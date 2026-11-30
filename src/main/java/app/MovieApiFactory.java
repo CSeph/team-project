@@ -29,19 +29,54 @@ import use_case.search_movie.SearchMovieInputBoundary;
 import use_case.search_movie.SearchMovieInteractor;
 import use_case.search_movie.SearchMovieOutputBoundary;
 
-/** Composition root for interchangeable movie providers and the two reusable movie outputs. */
+/**
+ * MovieApiFactory coordinates movie-provider ports and runtime configuration.
+ *
+ * <ul>
+ *   <li>Input: movie-provider ports and runtime configuration.
+ *   <li>Action: serves its composition root responsibility through movie boundaries.
+ *   <li>Output: results return to the calling movie component.
+ * </ul>
+ *
+ * <p>SOLID: DIP keeps transport selection outside application rules. Pattern: Factory.
+ */
 public final class MovieApiFactory {
   private final SearchMovieDataAccessInterface searches;
   private final MovieDetailsDataAccessInterface details;
 
-  /** Injects movie provider ports, including deterministic offline providers for tests. */
+  /**
+   * Retains interchangeable search and details providers.
+   *
+   * <ul>
+   *   <li>Input: ports supplied by the application or test composition.
+   *   <li>Action: retains interchangeable search and details providers.
+   *   <li>Output: factory methods creating the existing movie use cases.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps transport selection outside application rules. Pattern: Factory.
+   *
+   * @param searches searches supplied by the caller for this operation
+   * @param details details supplied by the caller for this operation
+   */
   public MovieApiFactory(
       SearchMovieDataAccessInterface searches, MovieDetailsDataAccessInterface details) {
     this.searches = Objects.requireNonNull(searches);
     this.details = Objects.requireNonNull(details);
   }
 
-  /** Uses the official HTTPS API and a runtime key; never writes the key to disk. */
+  /**
+   * Builds a live provider from the explicit environment key.
+   *
+   * <ul>
+   *   <li>Input: DDD_API_KEY supplied by the run configuration.
+   *   <li>Action: builds a live provider from the explicit environment key.
+   *   <li>Output: the application composition root.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps transport selection outside application rules. Pattern: Factory.
+   *
+   * @return result supplied to the application composition root
+   */
   public static MovieApiFactory fromEnvironment() {
     final String key = System.getenv("DDD_API_KEY");
     if (key == null || key.isBlank()) {
@@ -51,13 +86,37 @@ public final class MovieApiFactory {
   }
 
   /**
-   * Configures the live API from runtime settings or the bundled project configuration. The
-   * existing application never silently switches to sample movies when a key is absent.
+   * Builds the configured live provider without a sample fallback.
+   *
+   * <ul>
+   *   <li>Input: runtime overrides and the bundled configuration resource.
+   *   <li>Action: builds the configured live provider without a sample fallback.
+   *   <li>Output: the application composition root.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps transport selection outside application rules. Pattern: Factory.
+   *
+   * @return result supplied to the application composition root
    */
   public static MovieApiFactory fromConfiguration() {
     return usingKey(resolveKey(System.getenv(), System.getProperties()));
   }
 
+  /**
+   * Resolves the runtime key before the bundled fallback.
+   *
+   * <ul>
+   *   <li>Input: environment and JVM settings supplied by the factory.
+   *   <li>Action: resolves the runtime key before the bundled fallback.
+   *   <li>Output: live provider construction.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps transport selection outside application rules. Pattern: Factory.
+   *
+   * @param environment environment supplied by the caller for this operation
+   * @param system system supplied by the caller for this operation
+   * @return result supplied to live provider construction
+   */
   static String resolveKey(Map<String, String> environment, Properties system) {
     final String runtimeKey = configuredKey(environment, system);
     if (runtimeKey != null) {
@@ -78,6 +137,21 @@ public final class MovieApiFactory {
     }
   }
 
+  /**
+   * Resolves environment, JVM, then local-file settings.
+   *
+   * <ul>
+   *   <li>Input: run configuration and user-home properties.
+   *   <li>Action: resolves environment, JVM, then local-file settings.
+   *   <li>Output: the factory key-resolution step.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps transport selection outside application rules. Pattern: Factory.
+   *
+   * @param environment environment supplied by the caller for this operation
+   * @param system system supplied by the caller for this operation
+   * @return result supplied to the factory key-resolution step
+   */
   static String configuredKey(Map<String, String> environment, Properties system) {
     final String environmentKey = nonblank(environment.get("DDD_API_KEY"));
     if (environmentKey != null) {
@@ -106,10 +180,38 @@ public final class MovieApiFactory {
     return nonblank(settings.getProperty("DDD_API_KEY"));
   }
 
+  /**
+   * Normalizes a configured text value.
+   *
+   * <ul>
+   *   <li>Input: a candidate configuration value.
+   *   <li>Action: normalizes a configured text value.
+   *   <li>Output: configuration precedence decisions.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps transport selection outside application rules. Pattern: Factory.
+   *
+   * @param value value supplied by the caller for this operation
+   * @return result supplied to configuration precedence decisions
+   */
   private static String nonblank(String value) {
     return value == null || value.isBlank() ? null : value.trim();
   }
 
+  /**
+   * Constructs the bounded live HTTP adapter.
+   *
+   * <ul>
+   *   <li>Input: the resolved API credential.
+   *   <li>Action: constructs the bounded live HTTP adapter.
+   *   <li>Output: search and details factories through application ports.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps transport selection outside application rules. Pattern: Factory.
+   *
+   * @param key key supplied by the caller for this operation
+   * @return result supplied to search and details factories through application ports
+   */
   private static MovieApiFactory usingKey(String key) {
     final HttpClient client =
         HttpClient.newBuilder()
@@ -121,7 +223,19 @@ public final class MovieApiFactory {
     return new MovieApiFactory(movies, movies);
   }
 
-  /** Creates an explicitly offline provider that preserves the project's existing sample data. */
+  /**
+   * Constructs an explicitly selected offline provider.
+   *
+   * <ul>
+   *   <li>Input: the existing sample movie catalogue.
+   *   <li>Action: constructs an explicitly selected offline provider.
+   *   <li>Output: offline demos and deterministic tests.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps transport selection outside application rules. Pattern: Factory.
+   *
+   * @return result supplied to offline demos and deterministic tests
+   */
   public static MovieApiFactory sampleData() {
     final List<Movie> samples = SampleMovies.all();
     return new MovieApiFactory(
@@ -133,17 +247,55 @@ public final class MovieApiFactory {
                 .orElseThrow(MovieNotFoundException::new));
   }
 
-  /** Supplies the existing search input port connected to a caller-owned output boundary. */
+  /**
+   * Creates the existing search use case.
+   *
+   * <ul>
+   *   <li>Input: a caller-owned search output boundary.
+   *   <li>Action: creates the existing search use case.
+   *   <li>Output: the caller through the search input boundary.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps transport selection outside application rules. Pattern: Factory.
+   *
+   * @param output output supplied by the caller for this operation
+   * @return result supplied to the caller through the search input boundary
+   */
   public SearchMovieInputBoundary search(SearchMovieOutputBoundary output) {
     return new SearchMovieInteractor(searches, output);
   }
 
-  /** Supplies selected-movie details without changing the account-profile overview use case. */
+  /**
+   * Creates the selected-details use case.
+   *
+   * <ul>
+   *   <li>Input: a caller-owned details output boundary.
+   *   <li>Action: creates the selected-details use case.
+   *   <li>Output: the caller through the details input boundary.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps transport selection outside application rules. Pattern: Factory.
+   *
+   * @param output output supplied by the caller for this operation
+   * @return result supplied to the caller through the details input boundary
+   */
   public MovieDetailsInputBoundary details(MovieDetailsOutputBoundary output) {
     return new MovieDetailsInteractor(details, output);
   }
 
-  /** OUTPUT 1: returns a synchronous native-field JSON facade; call it off the Swing EDT. */
+  /**
+   * Exposes native-field JSON using the same two movie use cases.
+   *
+   * <ul>
+   *   <li>Input: the factory provider ports.
+   *   <li>Action: exposes native-field JSON using the same two movie use cases.
+   *   <li>Output: teammates through MovieJsonOutput.
+   * </ul>
+   *
+   * <p>SOLID: DIP keeps transport selection outside application rules. Pattern: Factory.
+   *
+   * @return result supplied to teammates through MovieJsonOutput
+   */
   public MovieJsonOutput jsonOutput() {
     return new MovieJsonService(this::search, this::details);
   }

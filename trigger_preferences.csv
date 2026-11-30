@@ -1,0 +1,4 @@
+username,trigger,severity,response
+hi,spiders,HIGH,SHOW_WARNING
+aa,blood,HIGH,MUTE_CONTENT
+p,blood,HIGH,SKIP_CONTENT

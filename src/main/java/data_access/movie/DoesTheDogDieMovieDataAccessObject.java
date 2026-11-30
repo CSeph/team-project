@@ -25,9 +25,23 @@ import org.json.JSONObject;
 import use_case.mainpage_overview.MovieDataAccessException;
 import use_case.movie_details.MovieDetailsDataAccessInterface;
 import use_case.search_movie.MovieNotFoundException;
+import use_case.search_movie.MovieServiceException;
 import use_case.search_movie.SearchMovieDataAccessInterface;
 
-/** Adapter for the official movie-search, item-detail, and community-report endpoints. */
+/**
+ * DoesTheDogDieMovieDataAccessObject coordinates movie use-case queries and the configured HTTP
+ * transport.
+ *
+ * <ul>
+ *   <li>Input: movie use-case queries and the configured HTTP transport.
+ *   <li>Action: serves its movie use-case data-access boundaries responsibility through movie
+ *       boundaries.
+ *   <li>Output: results return to the calling movie component.
+ * </ul>
+ *
+ * <p>SOLID: DIP implements application-owned ports without leaking HTTP into business rules.
+ * Pattern: Adapter.
+ */
 public final class DoesTheDogDieMovieDataAccessObject
     implements SearchMovieDataAccessInterface, MovieDetailsDataAccessInterface {
   private static final URI BASE = URI.create("https://www.doesthedogdie.com/api/v3/");
@@ -38,12 +52,42 @@ public final class DoesTheDogDieMovieDataAccessObject
   private final Set<String> availableGenres =
       new java.util.concurrent.ConcurrentSkipListSet<>(String.CASE_INSENSITIVE_ORDER);
 
-  /** Creates a provider adapter using a runtime key and the official HTTPS endpoints. */
+  /**
+   * Configures movie transport and validates its endpoint.
+   *
+   * <ul>
+   *   <li>Input: HTTP client, credential, endpoint and timeout from composition.
+   *   <li>Action: configures movie transport and validates its endpoint.
+   *   <li>Output: the two movie data-access ports.
+   * </ul>
+   *
+   * <p>SOLID: DIP implements application-owned ports without leaking HTTP into business rules.
+   * Pattern: Adapter.
+   *
+   * @param client client supplied by the caller for this operation
+   * @param apiKey apiKey supplied by the caller for this operation
+   */
   public DoesTheDogDieMovieDataAccessObject(HttpClient client, String apiKey) {
     this(client, apiKey, BASE, Duration.ofSeconds(15));
   }
 
-  /** Injects endpoint and timeout for deterministic loopback HTTP integration tests. */
+  /**
+   * Configures movie transport and validates its endpoint.
+   *
+   * <ul>
+   *   <li>Input: HTTP client, credential, endpoint and timeout from composition.
+   *   <li>Action: configures movie transport and validates its endpoint.
+   *   <li>Output: the two movie data-access ports.
+   * </ul>
+   *
+   * <p>SOLID: DIP implements application-owned ports without leaking HTTP into business rules.
+   * Pattern: Adapter.
+   *
+   * @param client client supplied by the caller for this operation
+   * @param apiKey apiKey supplied by the caller for this operation
+   * @param base base supplied by the caller for this operation
+   * @param timeout timeout supplied by the caller for this operation
+   */
   public DoesTheDogDieMovieDataAccessObject(
       HttpClient client, String apiKey, URI base, Duration timeout) {
     this.client = Objects.requireNonNull(client);
@@ -67,10 +111,24 @@ public final class DoesTheDogDieMovieDataAccessObject
     this.base = URI.create(base.toString().endsWith("/") ? base.toString() : base + "/");
   }
 
-  @Override
+  /**
+   * Retrieves and validates unique movie search results.
+   *
+   * <ul>
+   *   <li>Input: a title from SearchMovieInteractor.
+   *   <li>Action: retrieves and validates unique movie search results.
+   *   <li>Output: immutable movie results through SearchMovieDataAccessInterface.
+   * </ul>
+   *
+   * <p>SOLID: DIP implements application-owned ports without leaking HTTP into business rules.
+   * Pattern: Adapter.
+   *
+   * @param query query supplied by the caller for this operation
+   * @return result supplied to immutable movie results through SearchMovieDataAccessInterface
+   */
   public List<Movie> searchByTitle(String query) {
     if (query == null || query.isBlank() || query.trim().length() > 200) {
-      throw new MovieDataAccessException("Enter a movie title of at most 200 characters.");
+      throw new MovieServiceException("Enter a movie title of at most 200 characters.");
     }
     try {
       final JSONArray items =
@@ -83,7 +141,7 @@ public final class DoesTheDogDieMovieDataAccessObject
         if (isMovie(item)) {
           final Movie movie = MovieJsonMapper.fromSearchApi(item);
           if (!ids.add(movie.getId())) {
-            throw new MovieDataAccessException("The service returned duplicate movie identities.");
+            throw new MovieServiceException("The service returned duplicate movie identities.");
           }
           movies.add(movie);
           availableGenres.addAll(movie.getGenres());
@@ -98,16 +156,42 @@ public final class DoesTheDogDieMovieDataAccessObject
     }
   }
 
-  /** Returns genres observed in successful searches; the API has no all-genres endpoint. */
-  @Override
+  /**
+   * Returns genres observed in successful searches.
+   *
+   * <ul>
+   *   <li>Input: the adapter genre cache.
+   *   <li>Action: returns genres observed in successful searches.
+   *   <li>Output: the search filter-options output boundary.
+   * </ul>
+   *
+   * <p>SOLID: DIP implements application-owned ports without leaking HTTP into business rules.
+   * Pattern: Adapter.
+   *
+   * @return result supplied to the search filter-options output boundary
+   */
   public List<String> getAvailableGenres() {
     return List.copyOf(availableGenres);
   }
 
-  @Override
+  /**
+   * Retrieves selected metadata and available community reports.
+   *
+   * <ul>
+   *   <li>Input: a selected provider ID from MovieDetailsInteractor.
+   *   <li>Action: retrieves selected metadata and available community reports.
+   *   <li>Output: MovieDetailsDataAccessInterface as an immutable movie.
+   * </ul>
+   *
+   * <p>SOLID: DIP implements application-owned ports without leaking HTTP into business rules.
+   * Pattern: Adapter.
+   *
+   * @param id id supplied by the caller for this operation
+   * @return result supplied to MovieDetailsDataAccessInterface as an immutable movie
+   */
   public Movie getMovie(String id) {
     if (id == null || !id.matches("[1-9][0-9]{0,18}")) {
-      throw new MovieDataAccessException("Select a valid movie identity from the search results.");
+      throw new MovieServiceException("Select a valid movie identity from the search results.");
     }
     try {
       Long.parseLong(id);
@@ -116,7 +200,7 @@ public final class DoesTheDogDieMovieDataAccessObject
         throw new MovieNotFoundException();
       }
       if (!id.equals(MovieJsonMapper.fromSearchApi(item).getId())) {
-        throw new MovieDataAccessException("The service returned a different movie identity.");
+        throw new MovieServiceException("The service returned a different movie identity.");
       }
       JSONArray ratings = new JSONArray();
       String warningFailure = null;
@@ -137,6 +221,21 @@ public final class DoesTheDogDieMovieDataAccessObject
     }
   }
 
+  /**
+   * Checks the provider media category.
+   *
+   * <ul>
+   *   <li>Input: an item returned by the provider.
+   *   <li>Action: checks the provider media category.
+   *   <li>Output: search and details media validation.
+   * </ul>
+   *
+   * <p>SOLID: DIP implements application-owned ports without leaking HTTP into business rules.
+   * Pattern: Adapter.
+   *
+   * @param item item supplied by the caller for this operation
+   * @return result supplied to search and details media validation
+   */
   private boolean isMovie(JSONObject item) {
     final Object itemType = item.opt("itemTypeId");
     return itemType instanceof Number
@@ -144,12 +243,27 @@ public final class DoesTheDogDieMovieDataAccessObject
         : "Movie".equalsIgnoreCase(item.optString("itemTypeName", ""));
   }
 
+  /**
+   * Executes a bounded request and translates service failures.
+   *
+   * <ul>
+   *   <li>Input: a relative endpoint from search or details retrieval.
+   *   <li>Action: executes a bounded request and translates service failures.
+   *   <li>Output: validated response text for the JSON mapper.
+   * </ul>
+   *
+   * <p>SOLID: DIP implements application-owned ports without leaking HTTP into business rules.
+   * Pattern: Adapter.
+   *
+   * @param path path supplied by the caller for this operation
+   * @return result supplied to validated response text for the JSON mapper
+   */
   private String request(String path) {
     if (apiKey == null || apiKey.isBlank()) {
-      throw new MovieDataAccessException("Set DDD_API_KEY before requesting movie information.");
+      throw new MovieServiceException("Set DDD_API_KEY before requesting movie information.");
     }
     if (apiKey.chars().anyMatch(character -> character < 33 || character > 126)) {
-      throw new MovieDataAccessException(
+      throw new MovieServiceException(
           "The movie API key contains invalid characters. "
               + "Check DDD_API_KEY or local configuration.");
     }
@@ -168,35 +282,60 @@ public final class DoesTheDogDieMovieDataAccessObject
         throw new MovieNotFoundException();
       }
       if (status == 401) {
-        throw new MovieDataAccessException("The movie service rejected DDD_API_KEY.");
+        throw new MovieServiceException("The movie service rejected DDD_API_KEY.");
       }
       if (status == 403) {
-        throw new MovieDataAccessException("The API account cannot access this movie information.");
+        throw new MovieServiceException("The API account cannot access this movie information.");
       }
       if (status == 429) {
-        throw new MovieDataAccessException("Movie service rate limit reached. Please retry later.");
+        throw new MovieServiceException("Movie service rate limit reached. Please retry later.");
       }
       if (status != 200) {
-        throw new MovieDataAccessException("Movie service unavailable (HTTP " + status + ").");
+        throw new MovieServiceException("Movie service unavailable (HTTP " + status + ").");
       }
       return response.body();
     } catch (HttpTimeoutException exception) {
-      throw new MovieDataAccessException("The movie service timed out. Please retry.", exception);
+      throw new MovieServiceException("The movie service timed out. Please retry.", exception);
     } catch (InterruptedException exception) {
       Thread.currentThread().interrupt();
-      throw new MovieDataAccessException("The movie request was interrupted.", exception);
+      throw new MovieServiceException("The movie request was interrupted.", exception);
     } catch (IOException exception) {
-      throw new MovieDataAccessException(
+      throw new MovieServiceException(
           "The movie service could not be reached. Please retry.", exception);
     }
   }
 
+  /**
+   * Translates invalid provider content without exposing credentials.
+   *
+   * <ul>
+   *   <li>Input: a parsing failure at the external boundary.
+   *   <li>Action: translates invalid provider content without exposing credentials.
+   *   <li>Output: an application data-access exception.
+   * </ul>
+   *
+   * <p>SOLID: DIP implements application-owned ports without leaking HTTP into business rules.
+   * Pattern: Adapter.
+   *
+   * @param cause cause supplied by the caller for this operation
+   * @return result supplied to an application data-access exception
+   */
   private MovieDataAccessException invalidResponse(RuntimeException cause) {
-    return new MovieDataAccessException(
+    return new MovieServiceException(
         "The movie service returned invalid movie information.", cause);
   }
 
-  /** Bounds transport bytes before the JSON library receives the complete response. */
+  /**
+   * Bounds transport bytes before the JSON library receives the complete response.
+   *
+   * <ul>
+   *   <li>Input: response subscription callbacks from the HTTP client.
+   *   <li>Action: checks the byte limit and delegates accepted events to the text subscriber.
+   *   <li>Output: bounded response text completes the HTTP request.
+   * </ul>
+   *
+   * <p>SOLID: OCP adds a size limit without changing the JDK subscriber. Pattern: Decorator.
+   */
   private static final class BoundedBodySubscriber implements HttpResponse.BodySubscriber<String> {
     private static final int MAX_BYTES = 2_000_000;
     private final HttpResponse.BodySubscriber<String> delegate =
@@ -205,12 +344,36 @@ public final class DoesTheDogDieMovieDataAccessObject
     private int received;
     private boolean finished;
 
-    @Override
+    /**
+     * Exposes the bounded response completion stage.
+     *
+     * <ul>
+     *   <li>Input: the HTTP client body-subscriber contract.
+     *   <li>Action: exposes the bounded response completion stage.
+     *   <li>Output: the HTTP response pipeline.
+     * </ul>
+     *
+     * <p>SOLID: OCP adds bounds while retaining the JDK subscriber contract. Pattern: Decorator.
+     *
+     * @return result supplied to the HTTP response pipeline
+     */
     public CompletionStage<String> getBody() {
       return delegate.getBody();
     }
 
-    @Override
+    /**
+     * Registers one response subscription.
+     *
+     * <ul>
+     *   <li>Input: the HTTP client subscription callback.
+     *   <li>Action: registers one response subscription.
+     *   <li>Output: the bounded transport subscriber.
+     * </ul>
+     *
+     * <p>SOLID: OCP adds bounds while retaining the JDK subscriber contract. Pattern: Decorator.
+     *
+     * @param upstream upstream supplied by the caller for this operation
+     */
     public void onSubscribe(Flow.Subscription upstream) {
       if (subscription != null) {
         upstream.cancel();
@@ -220,7 +383,19 @@ public final class DoesTheDogDieMovieDataAccessObject
       delegate.onSubscribe(upstream);
     }
 
-    @Override
+    /**
+     * Checks the response size before forwarding bytes.
+     *
+     * <ul>
+     *   <li>Input: response buffers from the HTTP client.
+     *   <li>Action: checks the response size before forwarding bytes.
+     *   <li>Output: the delegated text subscriber or a size failure.
+     * </ul>
+     *
+     * <p>SOLID: OCP adds bounds while retaining the JDK subscriber contract. Pattern: Decorator.
+     *
+     * @param buffers buffers supplied by the caller for this operation
+     */
     public void onNext(List<ByteBuffer> buffers) {
       if (finished) {
         return;
@@ -237,7 +412,19 @@ public final class DoesTheDogDieMovieDataAccessObject
       delegate.onNext(buffers);
     }
 
-    @Override
+    /**
+     * Forwards one terminal transport failure.
+     *
+     * <ul>
+     *   <li>Input: an HTTP subscription failure.
+     *   <li>Action: forwards one terminal transport failure.
+     *   <li>Output: the delegated response completion stage.
+     * </ul>
+     *
+     * <p>SOLID: OCP adds bounds while retaining the JDK subscriber contract. Pattern: Decorator.
+     *
+     * @param exception exception supplied by the caller for this operation
+     */
     public void onError(Throwable exception) {
       if (!finished) {
         finished = true;
@@ -245,7 +432,17 @@ public final class DoesTheDogDieMovieDataAccessObject
       }
     }
 
-    @Override
+    /**
+     * Completes a successful response exactly once.
+     *
+     * <ul>
+     *   <li>Input: the HTTP client completion callback.
+     *   <li>Action: completes a successful response exactly once.
+     *   <li>Output: the delegated response completion stage.
+     * </ul>
+     *
+     * <p>SOLID: OCP adds bounds while retaining the JDK subscriber contract. Pattern: Decorator.
+     */
     public void onComplete() {
       if (!finished) {
         finished = true;

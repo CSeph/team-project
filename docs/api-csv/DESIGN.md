@@ -1,69 +1,65 @@
-# Design and SOLID reasoning
+# Movie design and preservation boundaries
 
-The implementation extends teammates' working search and account contracts. It adds a selected-movie use case rather than assigning movie details to `mainpage_overview`, which is now the account-profile overview. The two public outputs share the same application use cases and data-access ports.
+Movie search and selected details reuse the existing application input/output ports. `MovieFeature` groups their installation into one composition operation, keeping movie wiring out of account/settings methods. `AppBuilder.addSearchMovieUseCase()` calls it; `Main` keeps the startup chain from `main`.
 
-## Dependency direction and exchanged values
+## Responsibilities and exchanged values
 
-| Boundary | Caller and contract | Exchanged value |
+| Component or boundary | Input | Responsibility and output |
 | --- | --- | --- |
-| Swing to application | Search controller through `SearchMovieInputBoundary`; metadata panel through injected `MovieDetailsInputBoundary` | Search input DTO or provider ID string |
-| Application to provider | `SearchMovieDataAccessInterface` / `MovieDetailsDataAccessInterface` | Query/ID into the adapter; typed `Movie` entities back |
-| Application to presenter | `SearchMovieOutputBoundary` / `MovieDetailsOutputBoundary` | Output DTO or stable failure code plus message |
-| Presenter to panel | `MovieMetadataViewModel` and `Runnable` notifications | Immutable movie snapshot, loading state, and error text |
-| Teammate outer-layer consumer to JSON facade | `MovieJsonOutput` | Query/ID in; fresh `JSONObject` out |
-| Account use cases to CSV adapter | Existing signup/login/change-password/logout ports | `User`, username, and session state |
-| Settings use case to preference adapter | `TriggerPreferencesDataAccessInterface` | `List<TriggerPreference>` and category identity |
-| HTTP adapter to provider | Java `HttpClient` | HTTPS request and JSON response text |
-| CSV adapter to filesystem | Package-private `CsvFile` | UTF-8 rows with atomic file replacement |
+| `MovieFeature` | Movie factory, existing views, card container, navigation | Installs search and selected metadata; preserves existing account/settings wiring. |
+| Search controller → `SearchMovieInputBoundary` | Title and filter choices → `SearchMovieInputData` | Existing search rules validate input and apply filter strategies. |
+| Details controller → `MovieDetailsInputBoundary` | Selected provider ID | Details rules validate identity and return a typed movie or failure. |
+| Movie use case → data-access interfaces | Title or ID | Interchangeable provider returns immutable `Movie`/`MovieWarning` values. |
+| Use case → output interfaces | Typed output DTO or failure code/message | Presenter updates the matching view model. |
+| View model → Swing view | Movie/result state and notifications | Search cards or metadata summary render the latest state. |
+| `MovieMetadataPanel` → `MovieReportsPanel` | Immutable report values | The report child owns the table, compact columns, and full-description dialog. |
+| `MovieJsonOutput` → `MovieJsonService` | Title or provider ID | The same use cases produce fresh native-field JSON for outer-layer callers. |
+| `TriggerPreferencesDataAccessInterface` → `TriggerPreferencesAdapter` | Username and supported preferences | Adapts to `main`'s existing settings port and shared account DAO. |
 
-The runtime call may travel outward through a provider port, while the source dependency points inward: `DoesTheDogDieMovieDataAccessObject` implements interfaces owned by the application layer. The application does not instantiate or import this concrete HTTP adapter. Native JSON values become defensive Java maps/lists before entering the entities. The JSON facade reconstructs `JSONObject` only in the adapter layer.
+The HTTP adapter implements application-owned ports, so runtime data can travel outward while source dependencies remain inward. Entities and use cases contain no Swing, HTTP, or `org.json` imports. Native provider data becomes immutable Java values; only the outer JSON service creates `JSONObject`/`JSONArray` output.
 
-## SOLID principles
+## SOLID decisions
 
-| Principle | Concrete decision and benefit |
+| Principle | Decision |
 | --- | --- |
-| Single responsibility | `MovieJsonMapper` translates provider fields; the HTTP DAO owns transport and provider failures; interactors coordinate application rules; presenters translate output to view state; `MovieMetadataPanel` renders it. `CsvFile` owns quoting/atomic files, while `FileUserDataAccessObject` maps account and preference records. |
-| Open closed | A provider can implement the two movie DAO ports without rewriting search, metadata display, or JSON consumers. Existing `MovieFilter` strategies remain the extension point for filtering. New outputs implement application output boundaries rather than changing the retrieval logic. |
-| Liskov substitution | Live and in-memory providers satisfy the same search/details contracts. Both return movie identities and typed values, while an absent movie is signaled consistently. HTTP-specific failures are translated to the existing application data-access exception. Compatibility constructors/getters for `Movie`, `MovieResult`, the search controller, and the account DAO remain usable by teammates. |
-| Interface segregation | Search, selected-movie details, account credentials, and preferences have separate ports. The panel only needs a details input port; JSON callers only need `MovieJsonOutput`. A settings caller does not need CSV paths or HTTP methods. The private JSON capture implements the two narrow output boundaries because it intentionally supports both operations. |
-| Dependency inversion | Interactors depend on application-owned input/output/data-access interfaces. Outer adapters implement those ports. `MovieApiFactory` and `AppBuilder` inject concrete providers, presenters, and executors at composition time. No business-rule class depends on Swing, `org.json`, or `HttpClient`. |
+| SRP | Mapping, transport, use-case coordination, presentation, and report interaction have separate owners. Extracting the report component reduces mixed responsibilities in the metadata view. Account verification belongs to separate test files. |
+| OCP | Another movie provider can implement the same search/details ports. Embedding views supply navigation callbacks. Preference compatibility is added through an adapter instead of editing the existing account provider. |
+| LSP | Live and sample providers use the same typed boundaries and not-found behavior. Unsupported optional movie-review scores remain unavailable rather than being fabricated. Existing constructors and callbacks remain usable by teammates. |
+| ISP | Search and selected-details operations retain narrow input/output/data-access ports. JSON clients need only `MovieJsonOutput`; the report component needs only report values. |
+| DIP | Use cases depend on application-owned interfaces. Factories and the movie installation facade inject providers, presenters, executors, and navigation. |
 
-These are implementation decisions for this portion of the project, not a claim that every inherited class or unfinished teammate feature fully satisfies SOLID. Existing empty/TODO account and profile actions are recorded separately.
+Two movie interactors remain because title search/filtering and selected-item validation are separate application operations. The JSON output reuses both and adds no JSON-specific interactor or controller. Consolidating them into one unrelated operation would obscure their responsibilities.
 
-## Design patterns used
+## Patterns
 
-**Adapter:** the HTTP DAO implements movie retrieval ports; the JSON service adapts application responses to a public JSON contract; presenters adapt DTOs to view state. The CSV DAO adapts existing account and preference ports to file storage.
+- **Decorator:** `MovieMetadataController` implements the details input boundary and adds asynchronous execution plus superseded-result suppression while delegating the actual operation. `SearchMovieController.AsyncSearch` similarly decorates the search input boundary. This is an implemented pattern beyond Factory, Builder, Strategy, Observer, Adapter, and Facade.
+- **Template Method:** `PosterImages` supplies `SwingWorker`'s background-fetch and UI-completion hooks; Swing controls the lifecycle. Network work stays outside the event-dispatch thread.
+- **Composite:** `MovieMetadataPanel` embeds the independent `MovieReportsPanel`; Swing labels, tables, scroll panes, and buttons form reusable parent/child components.
+- **Adapter:** the HTTP DAO maps the provider to inward-facing movie ports; `TriggerPreferencesAdapter` maps the compatibility preference port to the existing account-settings port.
+- **Observer:** existing view-model listeners drive search and selected-movie rendering.
+- **Strategy:** existing genre, year, and minimum-rating filters remain interchangeable predicates.
+- **Factory / Facade:** `MovieApiFactory` supplies use cases around a chosen provider; `MovieFeature` exposes one movie installation operation and `MovieJsonOutput` exposes two outer-layer JSON operations.
 
-**Observer:** the existing search model/listener pattern is retained. The metadata view model sends notifications to its panel without depending on Swing.
+The source Javadocs identify the relevant principle and actual pattern or role in the larger structure; they do not imply that every helper independently implements an entire pattern.
 
-**Decorator:** `MovieMetadataController` implements the details input boundary while adding worker/UI dispatch and latest-selection handling around an injected use case. The search controller's private asynchronous input adapter adds the same behavior to the existing search input port. The HTTP response subscriber wraps/delegates to a body subscriber while enforcing the response-size limit.
+## Integrity of teammates' implementations
 
-**Factory and composition root:** `MovieApiFactory` builds the same use cases around injected provider ports. Its `fromConfiguration()` composition method uses `resolveKey` to resolve environment, JVM property, per-user properties file, then the bundled `/movie-api.properties` classpath resource for the live API. The tracked shared credential is a composition resource, included in the packaged JAR; optional runtime overrides keep the same precedence. `configuredKey` remains the runtime-only helper used by its unit tests, and `fromEnvironment()` remains environment-only. `AppBuilder` uses that live provider; the standalone demo uses samples only with an explicit `--offline` flag. Configuration choices remain outside the business-rule layer, and existing `UserFactory` remains the account creation point.
+The merge retains `main`'s account, login, signup, logout, settings, profile, and analysis implementation files rather than applying `twang`'s older account DAO or project-wide reformatting. Changes to existing production code are confined to movie/search integration and the movie composition entry point in `AppBuilder`. Shared build/style configuration is maintained separately.
 
-**Strategy:** the existing `MovieFilter` implementations remain independent filtering strategies. Live API results deliberately have no invented aggregate review score. The UI disables its minimum-rating control in live mode; direct use of that filter still excludes unavailable ratings.
+`main`'s profile overview continues to use its configured provider for preferences, reviews, and saved movies. Settings persistence supports only that implementation's available categories. It has not been replaced by provider topic IDs or by the separate saved-movie-button module.
 
-The JSON service also acts as a small facade for teammates, reducing the number of classes an outer-layer caller needs to know. It does not bypass the use cases or return raw HTTP transport objects to the application layer.
+## Documentation and style policy
 
-## Presentation labels and native data stay separate
+Owned classes, interfaces, constructors, and methods document:
 
-OUTPUT 2 formats movie details with readable labels and omits internal/provider identifiers from the displayed metadata. Its report table uses compact header-aware timing/severity columns and renders missing timing/severity as `-`. These changes occur in `MovieMetadataPanel`; `Movie`, `MovieWarning`, the input/output ports, and OUTPUT 1 native JSON retain their data and schema.
+- where input comes from;
+- the action performed;
+- where output is returned, displayed, or delegated;
+- the most relevant SOLID principle, explained in one sentence;
+- the implemented design pattern or the method's role within that pattern.
 
-A left-button double-click in the Description column opens the full report in a read-only, word-wrapped modal view with vertical scrolling only. View/model row and column conversion preserves the selected report when a table is sorted or reordered. The panel's public constructor is unchanged. A package-private callback constructor and content factory allow headless tests to verify this interaction without opening a dialog.
+These descriptions use Javadoc bullet lists and normal parameter/return/exception tags. GUI code uses Swing (`javax.swing`), with AWT only for its layouts, events, images, and graphics.
 
-Teammates can retrieve the complete native payload through `MovieJsonOutput.search(query)` and `details(id)`, and inspect it in the existing native JSON tab of `MovieApiDemo`. These consumers use the JSON interface rather than reading panel text or introducing UI dependencies into the backend. The friendly display and complete native payload remain separate outputs.
+Checkstyle scans all production and test Java. Exact file/check/line/column baseline entries preserve existing violations in protected `main` files; new violations are not broadly excluded. `AppBuilder` keeps `main`'s four-space style through an indentation-specific exception. Spotless applies only to movie-owned files, avoiding edits to teammates' source. See [TESTING.md](TESTING.md) and `code/checkstyle/README.md` for build details.
 
-## How existing files are reused
-
-`SearchMovieView` already renders result cards and exposes movie-selection callbacks. `SearchMovieController`, `SearchMovieInteractor`, existing search DTOs, `SearchMoviePresenter`, and the search view model remain the search chain. The implementation adds native-field snapshots to the existing movie/result types while retaining their old constructors. It supplies an API DAO behind the same search port and connects result selection to the new details input boundary. `MovieCardPanel` retains its selection button and renders asynchronously fetched posters with a fallback.
-
-`AppBuilder` preserves account views and profile navigation and adds the metadata card through `addMovieMetadataUseCase()`. It uses the configured live provider and reports missing/invalid configuration or service failures instead of substituting sample data. A package-private injection constructor and `buildContent()` let tests exercise the actual application composition without creating a frame. The search/profile movie-selection hooks are connected without implementing other teammates' upload, review, account-settings, or subtitle-analysis screens. The profile overview's existing saved movie examples may use sample identities that the live provider rejects. Explicit sample data remains available to tests and the `--offline` demo through the same provider interfaces.
-
-`FileUserDataAccessObject` continues to implement the same four account persistence interfaces and adds the preference port. The existing `User`, `TriggerProfile`, `TriggerPreference`, category identity, and enum types are reused. Minimal restoration constructors and a selection getter allow faithful disk reload without resetting profile history. Existing use cases continue to control signup, authentication, and password changes.
-
-## Diagrams
-
-1. [Movie feature class design](uml/1a-Movie-Class-Design.svg) and [CSV persistence class design](uml/1b-CSV-Class-Design.svg) show classes, interfaces, important methods, realization arrows, associations, and meaningful multiplicities.
-2. [Calls to OUTPUT 2](uml/2a-Panel-Cross-Layer-Calls.svg) and [calls to OUTPUT 1](uml/2b-JSON-Cross-Layer-Calls.svg) show runtime messages, interface methods, DTOs, IDs, native maps, JSON, and UI/worker dispatch.
-3. [Whole project architecture](uml/3-Whole-Project-Architecture.svg) shows all current subsystems at package level with representative classes. `[T]` and gold node fills identify Toby's added/integrated part. Layer backgrounds remain separately color coded.
-
-[Movie-API-Architecture.pdf](uml/Movie-API-Architecture.pdf) collects the diagrams as vector pages. The `.puml` files alongside each SVG are editable sources. The diagram labels about choosing live/sample providers describe the composition capability; normal `Main` now uses configured live data and samples are explicit demo/test choices. The whole-project view is intentionally a subsystem diagram: it includes account/profile/subtitle analysis and their dependencies without implying that their placeholders have been completed.
+The old rendered/class/sequence diagrams predate this integration. Their [guide](uml/README.md) explicitly marks them historical; no replacement images are generated by this merge.

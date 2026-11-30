@@ -3,53 +3,60 @@ package interface_adapter.account.login;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.account.logged_in.LoggedInState;
 import interface_adapter.account.logged_in.LoggedInViewModel;
+import interface_adapter.account.signup.SignupViewModel;
 import interface_adapter.search_movie.SearchMovieViewModel;
 import use_case.account.login.LoginOutputBoundary;
 import use_case.account.login.LoginOutputData;
 
-/** The Presenter for the Login Use Case. */
+/**
+ * The Presenter for the Login Use Case.
+ */
 public class LoginPresenter implements LoginOutputBoundary {
 
-  private final LoginViewModel loginViewModel;
-  private final LoggedInViewModel loggedInViewModel;
-  private final ViewManagerModel viewManagerModel;
+    private final LoginViewModel loginViewModel;
+    private final LoggedInViewModel loggedInViewModel;
+    private final ViewManagerModel viewManagerModel;
 
-  /**
-   * Connects application outcomes to their display destination.
-   *
-   * @param viewManagerModel model that stores the active view name
-   * @param loggedInViewModel display state for the logged-in user
-   * @param loginViewModel login display state
-   */
-  public LoginPresenter(
-      ViewManagerModel viewManagerModel,
-      LoggedInViewModel loggedInViewModel,
-      LoginViewModel loginViewModel) {
-    this.viewManagerModel = viewManagerModel;
-    this.loggedInViewModel = loggedInViewModel;
-    this.loginViewModel = loginViewModel;
-  }
+    public LoginPresenter(ViewManagerModel viewManagerModel,
+                          LoggedInViewModel loggedInViewModel,
+                          LoginViewModel loginViewModel) {
+        this.viewManagerModel = viewManagerModel;
+        this.loggedInViewModel = loggedInViewModel;
+        this.loginViewModel = loginViewModel;
+    }
 
-  @Override
-  public void prepareSuccessView(LoginOutputData response) {
-    // On success, update the loggedInViewModel's state
-    final LoggedInState loggedInState = loggedInViewModel.getState();
-    loggedInState.setUsername(response.getUsername());
-    this.loggedInViewModel.notifyStateChanged();
+    @Override
+    public void prepareSuccessView(LoginOutputData response) {
+        // Update the logged-in user's state.
+        final LoggedInState loggedInState = loggedInViewModel.getState();
+        loggedInState.setUsername(response.getUsername());
+        this.loggedInViewModel.notifyStateChanged();
 
-    // and clear everything from the LoginViewModel's state
-    this.loginViewModel.setState(new LoginState());
-    this.loginViewModel.notifyStateChanged();
+        // Clear the LoginViewModel's state.
+        this.loginViewModel.setState(new LoginState());
+        this.loginViewModel.notifyStateChanged();
 
-    // switch to the home (search) page
-    this.viewManagerModel.setState(SearchMovieViewModel.VIEW_NAME);
-    this.viewManagerModel.notifyViewChanged();
-  }
+        // Navigate to Search Movie.
+        this.viewManagerModel.setState(SearchMovieViewModel.VIEW_NAME);
+        this.viewManagerModel.notifyViewChanged();
+    }
 
-  @Override
-  public void prepareFailView(String error) {
-    final LoginState loginState = loginViewModel.getState();
-    loginState.setLoginError(error);
-    loginViewModel.notifyStateChanged();
-  }
+    @Override
+    public void prepareFailView(String error) {
+        final LoginState loginState = loginViewModel.getState();
+        loginState.setLoginError(error);
+        loginViewModel.notifyStateChanged();
+    }
+
+    @Override
+    public void switchToSignupView() {
+        viewManagerModel.setState(SignupViewModel.VIEW_NAME);
+        viewManagerModel.notifyViewChanged();
+    }
+
+    @Override
+    public void switchToSearchMovieView() {
+        viewManagerModel.setState(SearchMovieViewModel.VIEW_NAME);
+        viewManagerModel.notifyViewChanged();
+    }
 }

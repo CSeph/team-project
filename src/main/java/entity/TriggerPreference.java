@@ -1,68 +1,60 @@
 package entity;
 
-/** A category-specific sensitivity, warning response, and selection state. */
 public final class TriggerPreference {
 
-  private final TriggerCategory category;
-  private final SeverityThreshold severityThreshold;
-  private final WarningResponse warningResponse;
-  private boolean isSelected;
+    private final TriggerCategory category;
+    private final SeverityThreshold severityThreshold;
+    private final WarningResponse warningResponse;
+    private boolean isSelected;
 
-  /**
-   * Creates an initially unselected preference with the supplied category settings.
-   *
-   * @param category trigger category associated with this preference
-   * @param severityThreshold selected sensitivity threshold
-   * @param warningResponse selected response when trigger content is detected
-   */
-  public TriggerPreference(
-      TriggerCategory category,
-      SeverityThreshold severityThreshold,
-      WarningResponse warningResponse) {
-    if (category == null) {
-      throw new IllegalArgumentException("The trigger category cannot be null.");
-    }
-    if (warningResponse == null) {
-      throw new IllegalArgumentException("The warning response to the trigger is invalid.");
-    }
-    if (severityThreshold == null) {
-      throw new IllegalArgumentException("The severity threshold to the trigger is invalid.");
+    public TriggerPreference(TriggerCategory category, SeverityThreshold severityThreshold, WarningResponse warningResponse) {
+        if (category == null) {
+            throw new IllegalArgumentException("The trigger category cannot be null.");
+        }
+        if (warningResponse == null) {
+            throw new IllegalArgumentException("The warning response to the trigger is invalid.");
+        }
+        if (severityThreshold == null) {
+            throw new IllegalArgumentException("The severity threshold to the trigger is invalid.");
+        }
+
+        this.category = category;
+        this.severityThreshold = severityThreshold;
+        this.warningResponse = warningResponse;
+        this.isSelected = false;
     }
 
-    this.category = category;
-    this.severityThreshold = severityThreshold;
-    this.warningResponse = warningResponse;
-    this.isSelected = false;
-  }
+    public TriggerPreference(TriggerPreference original) {
+        this(original.getCategory(), original.getSeverityThreshold(), original.getWarningResponse());
+        if (original.isSelected()) {
+            this.selected();
+        }
+    }
 
-  public TriggerCategory getCategory() {
-    return category;
-  }
+    private boolean isValidSeverity(String severityThreshold) {
+        return severityThreshold.equalsIgnoreCase("Low") || severityThreshold.equalsIgnoreCase("Medium") || severityThreshold.equalsIgnoreCase("High");
+    }
 
-  public SeverityThreshold getSeverityThreshold() {
-    return severityThreshold;
-  }
+    private boolean isValidWarningResponse(String warningResponse) {
+        return warningResponse.equalsIgnoreCase("ShowWarningDescription") || warningResponse.equalsIgnoreCase("BlurContent") || warningResponse.equalsIgnoreCase("SkipContent");
+    }
 
-  public WarningResponse getWarningResponse() {
-    return warningResponse;
-  }
+    public TriggerCategory getCategory() {
+        return category;
+    }
 
-  /**
-   * Returns whether the saved preference is selected.
-   *
-   * @return current selection state
-   */
-  public boolean isSelected() {
-    return isSelected;
-  }
+    public SeverityThreshold getSeverityThreshold() {
+        return severityThreshold;
+    }
 
-  /** Marks this category preference as unselected. */
-  public void deselect() {
-    isSelected = false;
-  }
+    public WarningResponse getWarningResponse() {
+        return warningResponse;
+    }
 
-  /** Marks this category preference as selected. */
-  public void selected() {
-    isSelected = true;
-  }
+    public boolean isSelected() {
+        return isSelected;
+    }
+    public void selected(){
+        isSelected = true;
+    }
 }

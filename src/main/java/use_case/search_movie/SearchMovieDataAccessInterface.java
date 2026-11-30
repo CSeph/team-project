@@ -3,23 +3,53 @@ package use_case.search_movie;
 import entity.movie.Movie;
 import java.util.List;
 
-/** Movie title searches and available genres required by the search application. */
+/**
+ * Defines movie retrieval operations without choosing a provider or transport.
+ *
+ * <ul>
+ *   <li>Input: The search interactor supplies a validated title or requests available genres.
+ *   <li>Action: Defines movie retrieval operations without choosing a provider or transport.
+ *   <li>Output: Provider adapters return movie entities and genre names to the interactor.
+ * </ul>
+ *
+ * <p>SOLID: DIP makes movie retrieval depend on an application-owned contract.
+ *
+ * <p>Pattern: Data-access port implemented by interchangeable Adapters.
+ */
 public interface SearchMovieDataAccessInterface {
 
   /**
-   * Finds movies whose titles match the supplied query.
+   * Retrieves matching movie entities through the implementing provider adapter.
    *
-   * @param query movie title supplied by the caller
-   * @return matching movies; an empty list is also accepted as a not-found result
-   * @throws MovieNotFoundException when the provider reports no matching movies as a failure
-   * @throws use_case.mainpage_overview.MovieDataAccessException when retrieval fails
+   * <ul>
+   *   <li>Input: The search interactor supplies a validated, trimmed movie title.
+   *   <li>Action: Retrieves matching movie entities through the implementing provider adapter.
+   *   <li>Output: The interactor receives candidates, an empty list, or a typed retrieval failure.
+   * </ul>
+   *
+   * <p>SOLID: DIP makes movie retrieval depend on an application-owned contract.
+   *
+   * <p>Pattern: Data-access port implemented by interchangeable Adapters.
+   *
+   * @param query title entered in the search control or supplied by a backend caller
+   * @return matching movie entities, or an empty list when no title matches
    */
   List<Movie> searchByTitle(String query);
 
   /**
-   * Returns the genre choices currently available from this provider.
+   * Reads genre labels currently available from the implementing provider.
    *
-   * @return available genre labels
+   * <ul>
+   *   <li>Input: The search interactor requests choices for the genre-filter controls.
+   *   <li>Action: Reads genre labels currently available from the implementing provider.
+   *   <li>Output: The interactor receives labels to sort and send through its output boundary.
+   * </ul>
+   *
+   * <p>SOLID: DIP makes movie retrieval depend on an application-owned contract.
+   *
+   * <p>Pattern: Data-access port implemented by interchangeable Adapters.
+   *
+   * @return available genre labels for the filter controls
    */
   List<String> getAvailableGenres();
 }

@@ -524,10 +524,7 @@ _(Draft based on the "Review Form" in the app sketch — Wenxiao to confirm.)_
 ### Sequence Diagrams
 ---
 ## How to Run
-
-Use Java 11 or newer, reload the Maven project, and run `src/main/java/app/Main.java` in IntelliJ. The checkout includes the shared project API credential in `src/main/resources/movie-api.properties`; optional runtime overrides are described in the [configuration guide](docs/api-csv/README.md#api-configuration-for-teammates-and-other-devices). Sign in to a local application account, then search for a movie such as `Minions`.
-
-For the standalone JSON/panel/CSV demonstration, run `app.MovieApiDemo`. Sample data is available only through the explicit `--offline` program argument.
+[Instructions for running the program.]
 
 ---
 ## Notes
@@ -538,13 +535,15 @@ Link to Figma: https://www.figma.com/design/lfOflhqLBI4IXYdahOSp75/CSC207?node-i
 [Any additional project information.]
 
 
-## Toby movie API and CSV outputs
+## Movie API integration on twang
 
-Run `src/main/java/app/Main.java` directly in IntelliJ for the application using the live movie API. The bundled shared project credential is used by default. You can optionally override it with `DDD_API_KEY`, JVM property `ddd.api.key`, or `~/.trigger-warning/api.properties`. The credential in `src/main/resources/movie-api.properties` is committed at the project owner's request and is readable to repository users. Invalid credentials produce an error rather than a sample-data fallback.
+Run `app.Main` for the existing login, signup, guest Explore, profile, logout, and settings
+flows together with live movie search and selected details. `AppBuilder.addSearchMovieUseCase()`
+installs the movie feature through its separate composition facade. Teammates can use
+`MovieJsonOutput` for native-field JSON or embed `MovieMetadataPanel` for Swing details.
 
-Run `src/main/java/app/MovieApiDemo.java` for the standalone movie panels, JSON inspector, and CSV persistence demo using the same configuration. Add `--backend` for the console demo, or explicitly use `--offline` (optionally with `--backend`) for sample data. See the guide below for IntelliJ setup and credential precedence.
-
-- **OUTPUT 1:** `src/main/java/interface_adapter/movie_api/MovieJsonOutput.java` supplies native-field movie JSON through an interface, composed by `MovieApiFactory.jsonOutput()`.
-- **OUTPUT 2:** `src/main/java/view/MovieMetadataPanel.java` is a ready-to-embed Swing metadata panel; existing search result selection is connected to it.
-
-See [the integration and demo guide](docs/api-csv/README.md), [tests](docs/api-csv/TESTING.md), [file inventory](docs/api-csv/FILES.md), and [layer-colored UML diagrams](docs/api-csv/uml/README.md). Project-wide CSC207 Checkstyle and the tests run with `mvn clean verify`. The live API/CSV end-to-end test is opt-in; its environment variables are documented in the test guide.
+See [the movie integration guide](docs/api-csv/README.md),
+[design and SOLID notes](docs/api-csv/DESIGN.md), and
+[test instructions](docs/api-csv/TESTING.md). Run `mvn clean verify spotless:check` for
+project-wide Checkstyle, the tests, and scoped movie formatting. Protected main code
+retains its existing formatting through an explicit Checkstyle legacy baseline.

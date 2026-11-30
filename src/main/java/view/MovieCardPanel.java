@@ -13,7 +13,18 @@ import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 import use_case.search_movie.MovieResult;
 
-/** Displays one movie-search result and invokes a selection callback. */
+/**
+ * Displays one movie result and delegates its selection to the embedding view.
+ *
+ * <ul>
+ *   <li>Input: the parent search or profile view supplies a result and a selection callback.
+ *   <li>Action: composes poster, title, year, rating, and a details button.
+ *   <li>Output: the card displays the result and forwards the selected provider ID.
+ * </ul>
+ *
+ * <p>SOLID — SRP: result rendering is separate from retrieval and navigation implementation.
+ * Pattern — Composite: Swing leaves are grouped into a reusable movie card.
+ */
 public class MovieCardPanel extends JPanel {
 
   private static final int CARD_WIDTH = 180;
@@ -25,10 +36,19 @@ public class MovieCardPanel extends JPanel {
   private static final Color BORDER_COLOR = new Color(200, 200, 210);
 
   /**
-   * Creates this component with the supplied dependencies and initial values.
+   * Builds one selectable result card for an existing search or profile grid.
    *
-   * @param movie movie result to display
-   * @param onSelect callback receiving the selected movie identifier
+   * <ul>
+   *   <li>Input: the parent supplies a movie result and a movie-selection callback.
+   *   <li>Action: renders title, year, available rating, and an asynchronously loaded poster.
+   *   <li>Output: the card is embedded in the parent grid and sends selected IDs to its callback.
+   * </ul>
+   *
+   * <p>SOLID — OCP: parent navigation can change without modifying card rendering. Pattern —
+   * Composite: poster, descriptive labels, and a button form one reusable component.
+   *
+   * @param movie result supplied by the search or profile presenter
+   * @param onSelect callback receiving a provider ID when View details is clicked
    */
   public MovieCardPanel(MovieResult movie, Consumer<String> onSelect) {
     setLayout(new BorderLayout(0, PADDING));
@@ -69,6 +89,21 @@ public class MovieCardPanel extends JPanel {
     add(open, BorderLayout.SOUTH);
   }
 
+  /**
+   * Formats a release year for the card.
+   *
+   * <ul>
+   *   <li>Input: the card constructor supplies the movie result's release year.
+   *   <li>Action: uses a placeholder for an unavailable year.
+   *   <li>Output: the returned text goes to the card's metadata label.
+   * </ul>
+   *
+   * <p>SOLID — SRP: year formatting is independent of selection handling. Pattern — Composite role:
+   * supplies text for a label child.
+   *
+   * @param year release year supplied by the movie result
+   * @return release-year text or an unavailable-year placeholder
+   */
   private static String yearText(int year) {
     if (year <= 0) {
       return "Year unknown";
@@ -76,6 +111,21 @@ public class MovieCardPanel extends JPanel {
     return String.valueOf(year);
   }
 
+  /**
+   * Builds a short placeholder for a poster that has not loaded.
+   *
+   * <ul>
+   *   <li>Input: the card constructor supplies the movie result's title.
+   *   <li>Action: extracts at most two letter or digit initials.
+   *   <li>Output: the returned text is placed in the poster label before any image is loaded.
+   * </ul>
+   *
+   * <p>SOLID — SRP: placeholder formatting is independent of image retrieval. Pattern — Composite
+   * role: supplies fallback content for the poster child.
+   *
+   * @param title movie title supplied by the presenter
+   * @return at most two title initials
+   */
   private static String initials(String title) {
     final StringBuilder letters = new StringBuilder();
     for (String word : title.split("\\s+")) {
@@ -86,6 +136,21 @@ public class MovieCardPanel extends JPanel {
     return letters.toString();
   }
 
+  /**
+   * Escapes movie titles used inside Swing HTML labels.
+   *
+   * <ul>
+   *   <li>Input: the card constructor supplies the provider's movie title.
+   *   <li>Action: replaces markup characters with their escaped equivalents.
+   *   <li>Output: the escaped text is included in the card's title label.
+   * </ul>
+   *
+   * <p>SOLID — SRP: escaping remains separate from card navigation. Pattern — Composite role:
+   * prepares text for a label child.
+   *
+   * @param text provider title to display as literal text
+   * @return markup-safe text for a Swing label
+   */
   private static String escape(String text) {
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
   }

@@ -41,3 +41,5 @@ build/
 /trigger_preferences.csv
 .env
 .env.*
+
+/saved_movies.csv

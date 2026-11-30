@@ -1,82 +1,71 @@
-# Test files and verification
+# Tests and verification
 
-The current Java 11 run of `mvn spotless:apply clean verify spotless:check`, with `DDD_LIVE_TEST=true` and no `DDD_API_KEY` environment variable, passed **230 tests, 0 failures, 0 errors, 0 skipped**. Checkstyle reported zero violations, and all **157 production/test Java files** passed Spotless. The application, metadata panel, native JSON interface, existing demo, and both live API workflows remain covered.
-
-Tests are separate from production code under `src/test/java`. The movie backend has explicit `movie_api/unit`, `movie_api/integration`, and `movie_api/end_to_end` packages. CSV and Swing tests live beside the package they verify, with separate unit, integration, and end-to-end classes. There is no test code inside the demo or production use cases.
-
-## Run in IntelliJ IDEA or Maven
-
-Use a Java 11 SDK or newer and reload the Maven project after importing `pom.xml`. Right-click `src/test/java` and choose **Run All Tests**, or run:
+Tests are separate from production code under `src/test/java`. Use Java 11 or newer, reload the Maven project after pulling build changes, and run:
 
 ```sh
-mvn clean verify
+mvn clean verify spotless:check
 ```
 
-This runs Checkstyle on production **and** test Java sources before compilation/tests. Live API tests are opt-in. Run the normal suite without `DDD_LIVE_TEST=true` for deterministic tests that do not require network access; having the bundled credential or a runtime override does not itself opt tests into the live API.
+This runs project-wide Checkstyle, compiles production/tests, runs the normal suite, and checks formatting of movie-owned files. Live API tests are skipped unless explicitly enabled. Actual counts and failures are recorded in `target/surefire-reports`; counts from the pre-merge implementation are not evidence for this version.
 
-For the real API plus real CSV workflow, enable the live test. It uses `fromConfiguration()` like `Main`, including the bundled credential when no runtime override is supplied:
+## Official API checks
 
 ```sh
-DDD_LIVE_TEST=true mvn -Dtest=MovieApiLiveEndToEndTest test
+DDD_LIVE_TEST=true mvn -Dtest=MovieApiLiveEndToEndTest,AppBuilderApiIntegrationTest test
 ```
 
-In IntelliJ, create a JUnit configuration for `movie_api.end_to_end.MovieApiLiveEndToEndTest` and add `DDD_LIVE_TEST=true` to its environment variables. An optional `DDD_API_KEY` override can select your own credential. This test searches the real API, retrieves real item details and reports, selects a returned trigger topic, saves it to actual CSV files in JUnit's temporary directory, reopens them, authenticates, changes the password, and removes/replaces/clears preferences. The report endpoint must succeed for this test to pass; a skipped live test is not evidence of a successful API call.
+For IntelliJ JUnit run configurations, add environment variable `DDD_LIVE_TEST=true`. The tests use `MovieApiFactory.fromConfiguration()`, including the bundled credential or optional runtime override. Setting `DDD_API_KEY` alone does not enable live tests.
 
-The runnable demonstration is separate: `src/main/java/app/MovieApiDemo.java`. It uses configured live credentials by default, just like `Main`; add `--backend` for a console-only live demo or explicitly use `--offline --backend` for sample data without network access. Unlike tests, the demo intentionally retains generated accounts in its displayed demo directory for inspection. Configuration precedence and IntelliJ setup are in [the guide](README.md#api-configuration-for-teammates-and-other-devices).
+`MovieApiLiveEndToEndTest` searches the official API, reads native details/reports, and sends a retrieved movie through the metadata presentation path. It separately verifies account creation, reload, login, password change, and preference editing through the unchanged shared account provider. Account preference categories are selected from `main`'s supported list; API topic identifiers are verified as native output, not inserted as unsupported account categories.
 
-## Regression through the actual application
+`AppBuilderApiIntegrationTest` exercises the same movie composition installed by the normal application. Local HTTP fixtures cover deterministic successful searches, empty results, and authentication failures. Its opt-in live case uses real movie search/details through the existing UI controls. A skipped live test does not demonstrate a successful external API call.
 
-`src/test/java/app/MovieApiConfigurationTest.java` checks environment/JVM/file precedence, blank overrides, user-home paths with spaces/Unicode, missing configuration, malformed/unreadable files, and the mistake of using a literal key as an environment variable name. It also checks `resolveKey` fallback to the bundled classpath resource and precedence of runtime values over that resource. Runtime-only `configuredKey` tests use synthetic values and temporary home directories.
+## Coverage and boundaries
 
-`src/test/java/app/AppBuilderApiIntegrationTest.java` composes the same existing signup/login/search/details panels as `Main`, using `AppBuilder.buildContent()` without creating a frame. It drives the login and search controls, selects a `Minions` result, checks its description/metadata, and returns to search. Local HTTP fixtures also check that a rejected key produces an actionable error and a successful empty response produces no-movies rather than sample results.
+| Capability | Relevant tests | Evidence |
+| --- | --- | --- |
+| Search input, filters, and native results | `SearchMovieInteractorTest`, `MovieFilterTest`, `MovieJsonUnitTest`, `MovieMappingUnitTest` | Validation, filter behavior, provider mapping, and native-field output. |
+| HTTP search/details/reports | `MovieHttpIntegrationTest` | Actual Java HTTP against loopback fixtures, including failures and response limits. |
+| Selected identity and JSON output | `MovieDetailsUnitTest`, `MovieJsonUnitTest` | ID validation, application outcomes, independent JSON objects, and native nested values. |
+| Async controller decoration | `SearchMovieAdaptersTest`, `MovieMetadataControllerTest` | Worker/UI dispatch and suppression of superseded results. |
+| Swing summary and extracted report child | `MovieMetadataPanelIntegrationTest`, `MovieReportDescriptionTest` | Friendly details, placeholders, navigation, report rows, wrapped full text, ignored clicks, sorting/reordering, and font-aware column sizing. |
+| Shared account/settings CSV | `FileUserDataAccessObjectTest`, `ProfileCsvIntegrationTest` | Current schemas, legacy accounts, profile-picture retention, selected-preference reload, category validation, and user isolation. |
+| Account use-case disk round trip | `AccountCsvEndToEndTest` | Existing login/password operations and preference adapter calls across temporary file reloads. |
+| Facade panel installation | `MovieFeatureIntegrationTest` | Search, selected details, and Back navigation using the production facade and injected providers. |
+| Main composition and real API | `AppBuilderApiIntegrationTest`, `MovieApiLiveEndToEndTest` | Login/search/details navigation; official API checks when opted in. |
+| Source dependency direction | `ApiCsvArchitectureTest` | Application/entities do not depend on concrete HTTP, JSON, or Swing details. |
 
-Its opt-in live test uses `MovieApiFactory.fromConfiguration()` and the same `Minions` UI chain against the official API. To run it with your configured runtime credentials:
+Existing main tests for captions, subtitle analysis, detection, filters, and profile overview remain part of normal verification. They cover the inherited behavior they exercise; passing them is not a claim that every inherited feature or error path is complete.
+
+## Edge cases
+
+Movie tests cover null/blank/overlong searches, no matches, mismatched item identities, movie-type filtering, optional or malformed provider fields, independent nested output, missing timing/severity, partial report retrieval, HTTP failures, rate limits/timeouts, response bounds, and stale asynchronous results. Swing tests verify full descriptions without horizontal scrolling and selection after column reordering or row sorting.
+
+Account compatibility tests target the existing shared format: legacy two-column account input; current profile-picture field; every severity/response option; replacement, add/update, removal, and clearing; missing accounts; supported/unsupported categories; duplicate or null selections; defensive adapter snapshots; and independent application usernames. Deselected preferences can remain in memory but are omitted from the main provider's CSV, so tests must not require their persistence after reload.
+
+All automated account writes use temporary test directories or an isolated subprocess working directory. They must not overwrite project account files. Tests no longer claim the removed CSV implementation's quoted multiline parsing, timestamp/statistics storage, arbitrary API categories, or general atomic-write guarantees.
+
+## Demonstrate through Main and tests
+
+Run `app.Main`, log in through the existing account screen, search `Minions`, open **View details**, and inspect the summary and report table. Double-click a report description to read its complete wrapped text, then use **Back to search**. Existing profile/settings/logout navigation remains available in the same application.
+
+For backend inspection, debug `MovieJsonUnitTest` and inspect its returned JSON objects. Enable `MovieApiLiveEndToEndTest` to inspect actual provider responses and verify the shared account/preferences CSV round trip in temporary storage. `MovieFeatureIntegrationTest` verifies the reusable panels through the production installation facade without introducing another runnable application.
+
+Use an existing test account or a disposable working directory for manual account changes; the normal application writes its configured local CSV files. Automated tests supply isolated storage. Configuration and application entry points are in [README.md](README.md).
+
+## Checkstyle and formatter scope
+
+Checkstyle **10.26.1** with the CSC207-aligned Google rules scans all production and test Java during Maven `validate`. The established underscore package names remain supported.
+
+Protected files copied from `main` retain their original bytes. Their existing violations have explicit baseline entries identifying file, check, line, and column; entire files are not excluded. New violations outside those exact baseline locations still fail validation. `AppBuilder` retains the existing four-space style using an indentation-specific exception. Any baseline update should be reviewed with the corresponding source change rather than expanded to hide unrelated warnings.
+
+Spotless uses Google Java Format for movie-owned files only. Do not broaden its scope or run an unrelated global reformat when merging teammate code.
 
 ```sh
-DDD_LIVE_TEST=true mvn -Dtest=AppBuilderApiIntegrationTest test
+mvn validate                 # Checkstyle across main and test Java
+mvn spotless:check           # check the movie-owned formatting scope
+mvn spotless:apply           # format only that configured movie-owned scope
+mvn clean verify             # style, compilation, and normal tests
 ```
 
-Both live workflows use `fromConfiguration()`, so they can use the bundled resource or a per-user override without `DDD_API_KEY` being set. Supplying the environment variable also works and takes precedence. All application tests use separate temporary account CSV files; they do not alter the user's project CSV.
-
-## Coverage by function and test level
-
-| Capability | Unit tests | Integration tests | End-to-end tests |
-| --- | --- | --- | --- |
-| Search validation, native response, filters | `SearchMovieInteractorTest`, `MovieJsonUnitTest`, `MovieMappingUnitTest`, existing `MovieFilterTest` | `MovieHttpIntegrationTest`; `SearchMovieAdaptersTest` checks async adapter dispatch | `MovieApiLiveEndToEndTest` calls the official search endpoint; `MovieApiDemoEndToEndTest` drives the existing search button |
-| Selected movie details and report mapping | `MovieDetailsUnitTest`, `MovieMappingUnitTest`, `MovieJsonUnitTest` | `MovieHttpIntegrationTest` exercises real Java HTTP against a loopback fixture server | `MovieApiLiveEndToEndTest` calls item/details/report endpoints and publishes the retrieved movie through the controller/presenter/view-model/panel chain |
-| Reusable metadata panel and navigation | `MovieMetadataControllerTest` checks state and latest-request behavior | `MovieMetadataPanelIntegrationTest` verifies friendly details and missing-value presentation; `MovieReportDescriptionTest` checks long wrapped text, left-double-click callbacks, ignored clicks/blank areas, sorted/reordered tables, and header/content font metrics without opening a headless dialog | `MovieApiDemoEndToEndTest` searches, selects a result, opens details, returns, and exercises a missing title; the live E2E also supplies real API data to the metadata panel |
-| CSV field encoding and parsing | `CsvFileUnitTest` | `FileUserDataAccessObjectTest` uses actual temporary files | `AccountCsvEndToEndTest` traverses existing account use cases and reloads CSV |
-| Login, password editing, preference editing and isolation | Entity/validation paths in `FileUserDataAccessObjectTest` | `FileUserDataAccessObjectTest`; `ProfileCsvIntegrationTest` verifies selected CSV preferences reach the existing profile adapter | `AccountCsvEndToEndTest`, `MovieApiDemoEndToEndTest`, and `MovieApiLiveEndToEndTest` persist and reopen account/preferences files |
-| Clean Architecture boundary placement | `ApiCsvArchitectureTest` checks source-level boundary rules | Normal compilation validates port implementations | Both public outputs compose the same use cases in the demo/live tests |
-
-Existing subtitle-analysis, caption-parsing, detector, profile-overview, and filtering tests remain in the full Maven suite. Their inclusion checks that the integration preserves those teammates' existing behavior. The suite does not claim to complete or test success for inherited TODO logout, upload, review, or settings screens.
-
-## Edge cases deliberately exercised
-
-Movie tests cover empty/null/overlong queries, no matches, media-type filtering, encoded query characters, invalid and mismatched IDs, duplicate identities, malformed JSON, missing/null/optional fields, nested native values, defensive copies, integer/number conversion, report identity checks, positive versus negative reports, unknown times/severities, partial report availability, response limits, HTTP failures, redirects, timeouts, and asynchronous results arriving out of order. Transport-failure scenarios use the local fixture server so tests can reliably reproduce failures without burdening the live API.
-
-CSV tests cover every enum and selection-state combination, add/update/remove/clear, user isolation, immutable list/snapshot behavior, Unicode, quotes, commas, CR/LF and multiline records, UTF-8 BOM, legacy account headers, malformed headers/rows/quotes, duplicates, missing users, invalid enum and boolean values, negative profile counts, creation-time/statistic preservation across password changes, failed-write rollback of memory and disk state, temporary-file cleanup, aliases, directories, and symbolic links. Tests write to JUnit `@TempDir`, not the tracked project `users.csv`.
-
-## Verification scope
-
-The verified suite includes the actual application login → `Minions` search → selected metadata panel chain against the live API, and the JSON/account/preferences round trip through real temporary CSV files. The panel tests cover friendly labels, hidden IDs with unchanged native data, runtime units, missing values, long/empty descriptions, word wrapping, click filtering, sorted/reordered tables, and column sizing at different font sizes.
-
-A packaged-JAR smoke run cleared the environment key, supplied a fresh empty user home and no JVM key, then used `fromConfiguration()` to search the live API for `Minions`: it returned 18 movie matches. This verifies that the bundled resource works without a per-user configuration file.
-
-`AppBuilderApiIntegrationTest` also passed with `DDD_API_KEY` absent from the environment and a per-user configuration file supplied. A manual `app.MovieApiDemo --backend` run used that configuration path, retrieved live JSON, and passed CSV persistence checks in an isolated temporary directory. Tests use temporary account files and do not overwrite working-directory account data.
-
-Rerun locally to produce current reports in `target/surefire-reports`; live API availability and data can change. The normal suite leaves live tests skipped unless explicitly enabled as described above.
-
-## Project-wide CSC207 Checkstyle
-
-`pom.xml` binds Checkstyle's `check` goal to Maven `validate`, with `includeTestSourceDirectory=true`, failure on warnings, Checkstyle **10.26.1**, and `maven-checkstyle-plugin` **3.6.0**, matching the course-notes project configuration. The Google rules and empty suppressions file are under `code/checkstyle`.
-
-The package-name rule deliberately permits the project's established underscore package names (`data_access`, `use_case`, `interface_adapter`) so enforcing style does not rename teammates' packages. No Java-file subset or broad suppression hides violations. Existing files received formatting/Javadoc changes as required to make the requested project-wide check applicable.
-
-```sh
-mvn validate                 # enforce style across all production and test Java
-mvn spotless:apply           # apply course Google Java Format 1.17.0 formatting
-mvn clean verify             # enforce style, compile, and run the full suite
-```
-
-Formatting is not a substitute for functional testing. Checkstyle checks style; the unit, HTTP, Swing, and disk tests check behavior. Test names and assertions, not a test-count target, define coverage. The suite combines levels where they add evidence; it does not duplicate each trivial getter into three nearly identical tests.
+Formatting and Checkstyle verify style, while unit, HTTP, Swing, and disk tests verify behavior. Read current Maven reports for final results and distinguish skipped live checks from completed ones.

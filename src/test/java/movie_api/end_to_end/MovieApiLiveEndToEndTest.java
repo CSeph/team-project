@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import app.MovieApiFactory;
 import data_access.account.FileUserDataAccessObject;
+import data_access.account.TriggerPreferencesAdapter;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
 import entity.TriggerPreference;
@@ -75,8 +76,10 @@ class MovieApiLiveEndToEndTest {
     final JSONArray topics = movie.getJSONArray("topicItemStats");
     assertFalse(topics.isEmpty());
     final JSONObject topic = topics.getJSONObject(0);
-    final String categoryId = "ddd:" + topic.get("topicId");
-    final TriggerCategory category = new TriggerCategory(categoryId, topic.getString("topicName"));
+    // The API retains all native topics; account settings retain main's supported categories.
+    assertTrue(topic.has("topicId"));
+    final String categoryId = "clowns";
+    final TriggerCategory category = new TriggerCategory(categoryId, "Clowns");
     final TriggerPreference preference =
         new TriggerPreference(category, SeverityThreshold.MEDIUM, WarningResponse.SHOW_WARNING);
     preference.selected();
@@ -85,18 +88,20 @@ class MovieApiLiveEndToEndTest {
     final FileUserDataAccessObject first = new FileUserDataAccessObject(file.toString(), users);
     first.save(new User("live-demo-user", "test-original-password"));
     first.save(new User("separate-user", "test-other-password"));
-    final TriggerPreferencesDataAccessInterface preferences = first;
+    final TriggerPreferencesDataAccessInterface preferences = new TriggerPreferencesAdapter(first);
     preferences.addPreference("live-demo-user", preference);
     assertTrue(Files.size(file) > 0);
 
     final FileUserDataAccessObject reopened = new FileUserDataAccessObject(file.toString(), users);
     assertEquals("live-demo-user", login(reopened, "test-original-password"));
-    final TriggerPreference saved = reopened.getPreferences("live-demo-user").get(0);
+    final TriggerPreferencesDataAccessInterface reopenedPreferences =
+        new TriggerPreferencesAdapter(reopened);
+    final TriggerPreference saved = reopenedPreferences.getPreferences("live-demo-user").get(0);
     assertEquals(categoryId, saved.getCategory().getName());
     assertEquals(SeverityThreshold.MEDIUM, saved.getSeverityThreshold());
     assertEquals(WarningResponse.SHOW_WARNING, saved.getWarningResponse());
     assertTrue(saved.isSelected());
-    assertTrue(reopened.getPreferences("separate-user").isEmpty());
+    assertTrue(reopenedPreferences.getPreferences("separate-user").isEmpty());
     final AtomicReference<String> passwordChanged = new AtomicReference<>();
     new ChangePasswordInteractor(
             reopened,
@@ -118,16 +123,22 @@ class MovieApiLiveEndToEndTest {
         new FileUserDataAccessObject(file.toString(), users);
     assertEquals("live-demo-user", login(afterPassword, "test-updated-password"));
     assertEquals(
-        categoryId, afterPassword.getPreferences("live-demo-user").get(0).getCategory().getName());
-    afterPassword.removePreference("live-demo-user", category);
+        categoryId,
+        new TriggerPreferencesAdapter(afterPassword)
+            .getPreferences("live-demo-user")
+            .get(0)
+            .getCategory()
+            .getName());
+    new TriggerPreferencesAdapter(afterPassword).removePreference("live-demo-user", category);
     assertTrue(
-        new FileUserDataAccessObject(file.toString(), users)
+        new TriggerPreferencesAdapter(new FileUserDataAccessObject(file.toString(), users))
             .getPreferences("live-demo-user")
             .isEmpty());
-    afterPassword.savePreferences("live-demo-user", List.of(preference));
-    afterPassword.savePreferences("live-demo-user", List.of());
+    new TriggerPreferencesAdapter(afterPassword)
+        .savePreferences("live-demo-user", List.of(preference));
+    new TriggerPreferencesAdapter(afterPassword).savePreferences("live-demo-user", List.of());
     assertTrue(
-        new FileUserDataAccessObject(file.toString(), users)
+        new TriggerPreferencesAdapter(new FileUserDataAccessObject(file.toString(), users))
             .getPreferences("live-demo-user")
             .isEmpty());
   }
@@ -200,6 +211,16 @@ class MovieApiLiveEndToEndTest {
               @Override
               public void prepareFailView(String message) {
                 fail(message);
+              }
+
+              @Override
+              public void switchToSignupView() {
+                fail("Unexpected signup navigation");
+              }
+
+              @Override
+              public void switchToSearchMovieView() {
+                fail("Unexpected guest navigation");
               }
             })
         .execute(new LoginInputData("live-demo-user", password));

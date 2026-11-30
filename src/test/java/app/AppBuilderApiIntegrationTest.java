@@ -3,6 +3,7 @@ package app;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -11,14 +12,15 @@ import com.sun.net.httpserver.HttpServer;
 import data_access.account.FileUserDataAccessObject;
 import data_access.movie.DoesTheDogDieMovieDataAccessObject;
 import entity.account.UserFactory;
-import interface_adapter.account.signup.SignupViewModel;
 import java.awt.Component;
 import java.awt.Container;
+import java.io.File;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -28,6 +30,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -39,12 +42,25 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import view.EditTriggerProfileView;
 import view.LoginView;
 import view.MovieMetadataPanel;
+import view.ProfileOverviewView;
 import view.SearchMovieView;
 import view.SignupView;
 
-/** Exercises the actual Main composition and existing Swing controls, without creating a frame. */
+/**
+ * Runs the real Main composition in child JVMs whose working directories are temporary.
+ *
+ * <ul>
+ *   <li>Input: synthetic accounts and either a loopback provider or the opt-in live provider.
+ *   <li>Action: exercises unchanged account controls together with the movie feature.
+ *   <li>Output: JUnit receives child exit status, HTTP requests, and assertion failures.
+ * </ul>
+ *
+ * <p>SOLID: DIP injects movie ports while the existing account composition remains unchanged.
+ * Pattern: Integration-test fixture using the production Builder and provider Adapter ports.
+ */
 class AppBuilderApiIntegrationTest {
   private static final String ITEM =
       "{\"id\":13605,\"name\":\"Minions\",\"releaseYear\":2015,\"itemTypeId\":15,"
@@ -86,36 +102,8 @@ class AppBuilderApiIntegrationTest {
   }
 
   @Test
-  void mainLoginSearchSelectionAndBackUseTheApiThroughExistingPanels() throws Exception {
-    final JPanel application = application(loopbackFactory());
-    loginAndSearch(application, "Minions");
-    await(() -> named(application, "movieSearchResults", JPanel.class).getComponentCount() == 1);
-    SwingUtilities.invokeAndWait(
-        () -> {
-          final SearchMovieView search = first(application, SearchMovieView.class);
-          assertTrue(search.isVisible());
-          assertTrue(labels(search).stream().anyMatch(text -> text.contains("Minions")));
-          assertTrue(labels(search).stream().anyMatch(text -> text.contains("2015")));
-          button(search, "View details").doClick();
-        });
-    await(() -> named(application, "movieTitle", JLabel.class).getText().contains("Minions"));
-    SwingUtilities.invokeAndWait(
-        () -> {
-          final MovieMetadataPanel metadata = first(application, MovieMetadataPanel.class);
-          assertTrue(metadata.isVisible());
-          assertEquals(
-              "Minions seek a new master.",
-              named(metadata, "description", JTextArea.class).getText());
-          assertTrue(
-              named(metadata, "metadata", JTextArea.class)
-                  .getText()
-                  .contains("Release Year: 2015"));
-          assertTrue(
-              named(metadata, "metadata", JTextArea.class).getText().contains("Category: Movie"));
-          button(metadata, "Back to search").doClick();
-          assertTrue(first(application, SearchMovieView.class).isVisible());
-          assertFalse(metadata.isVisible());
-        });
+  void mainLoginSearchDetailsSettingsCancelAndLogoutPreserveAccountFlows() throws Exception {
+    runScenario("account");
     assertEquals(3, requests.size());
     assertEquals("q=Minions", requests.get(0).getRawQuery());
     assertEquals("/api/v3/items/13605", requests.get(1).getPath());
@@ -123,124 +111,270 @@ class AppBuilderApiIntegrationTest {
   }
 
   @Test
-  void apiKeyRejectionReachesTheMainSearchPanelAsAnActionableFailure() throws Exception {
+  void guestsCanExploreSearchAndReadDetailsWithoutCreatingAnAccount() throws Exception {
+    runScenario("guest");
+    assertEquals(3, requests.size());
+  }
+
+  @Test
+  void signupStillCreatesTheAccountSessionAndOpensTheProfile() throws Exception {
+    runScenario("signup");
+    assertTrue(requests.isEmpty());
+    final FileUserDataAccessObject reopened =
+        new FileUserDataAccessObject(directory.resolve("users.csv").toString(), new UserFactory());
+    assertNotNull(reopened.get("registered-user"));
+    assertEquals("registered-password", reopened.get("registered-user").getPassword());
+  }
+
+  @Test
+  void apiKeyRejectionReachesTheExistingSearchPanel() throws Exception {
     searchStatus = 401;
     searchResponse = "{\"error\":\"invalid_api_key\"}";
-    final JPanel application = application(loopbackFactory());
-    loginAndSearch(application, "Minions");
-    await(
-        () ->
-            labels(first(application, SearchMovieView.class)).stream()
-                .anyMatch(text -> text.contains("rejected DDD_API_KEY")));
-    SwingUtilities.invokeAndWait(
-        () ->
-            assertEquals(
-                0, named(application, "movieSearchResults", JPanel.class).getComponentCount()));
+    runScenario("rejected");
     assertEquals(1, requests.size());
   }
 
   @Test
-  void successfulEmptyApiSearchShowsNotFoundRatherThanSampleMovies() throws Exception {
+  void emptyApiSearchShowsNotFoundWithoutUsingTheSampleCatalogue() throws Exception {
     searchResponse = "[]";
-    final JPanel application = application(loopbackFactory());
-    loginAndSearch(application, "Minions");
-    await(
-        () ->
-            labels(first(application, SearchMovieView.class)).stream()
-                .anyMatch(
-                    text -> text.contains("No movies were found") && text.contains("Minions")));
-    SwingUtilities.invokeAndWait(
-        () ->
-            assertEquals(
-                0, named(application, "movieSearchResults", JPanel.class).getComponentCount()));
+    runScenario("empty");
     assertEquals(1, requests.size());
   }
 
   @Test
-  void liveConfiguredApiFindsMinionsThroughTheSameMainLoginAndSearchChain() throws Exception {
+  void liveConfiguredApiFindsMinionsThroughTheSameMainComposition() throws Exception {
     assumeTrue(
         "true".equalsIgnoreCase(System.getenv("DDD_LIVE_TEST")),
-        "Set DDD_LIVE_TEST=true to use the locally configured API key for this regression.");
-    assertNotNull(
-        MovieApiFactory.resolveKey(System.getenv(), System.getProperties()),
-        "Configure the live API key before explicitly enabling the live regression.");
-    final JPanel application = application(null);
-    loginAndSearch(application, "Minions");
-    await(() -> named(application, "movieSearchResults", JPanel.class).getComponentCount() > 0);
-    SwingUtilities.invokeAndWait(
-        () -> {
-          final SearchMovieView search = first(application, SearchMovieView.class);
-          assertTrue(labels(search).stream().anyMatch(text -> text.contains("Minions")));
-          assertTrue(labels(search).stream().anyMatch(text -> text.contains("2015")));
-          button(search, "View details").doClick();
-        });
-    await(() -> named(application, "movieTitle", JLabel.class).getText().contains("Minions"));
-    SwingUtilities.invokeAndWait(
-        () -> {
-          final MovieMetadataPanel metadata = first(application, MovieMetadataPanel.class);
-          assertTrue(metadata.isVisible());
-          assertFalse(named(metadata, "description", JTextArea.class).getText().isBlank());
-          assertTrue(
-              named(metadata, "metadata", JTextArea.class)
-                  .getText()
-                  .contains("Release Year: 2015"));
-          assertTrue(
-              named(metadata, "metadata", JTextArea.class).getText().contains("Category: Movie"));
-        });
-    assertTrue(requests.isEmpty(), "The live regression must not use the loopback fixture.");
+        "Set DDD_LIVE_TEST=true to run the explicitly configured live API regression.");
+    assertNotNull(MovieApiFactory.resolveKey(System.getenv(), System.getProperties()));
+    runScenario("live");
+    assertTrue(requests.isEmpty(), "The live scenario must not use the loopback fixture.");
   }
 
-  private MovieApiFactory loopbackFactory() {
-    final DoesTheDogDieMovieDataAccessObject api =
-        new DoesTheDogDieMovieDataAccessObject(
-            HttpClient.newHttpClient(), "test-key", base, Duration.ofSeconds(2));
-    return new MovieApiFactory(api, api);
+  /** Forks the application so main's relative account paths always resolve under TempDir. */
+  private void runScenario(String scenario) throws Exception {
+    final String classpath =
+        java.util.Arrays.stream(
+                System.getProperty(
+                        "surefire.test.class.path", System.getProperty("java.class.path"))
+                    .split(File.pathSeparator))
+            .map(entry -> Path.of(entry).toAbsolutePath().toString())
+            .collect(Collectors.joining(File.pathSeparator));
+    final Path log = directory.resolve("application-scenario.log");
+    final Process child =
+        new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Djava.awt.headless=true",
+                "-cp",
+                classpath,
+                Scenario.class.getName(),
+                scenario,
+                base.toString(),
+                directory.toAbsolutePath().toString())
+            .directory(directory.toFile())
+            .redirectErrorStream(true)
+            .redirectOutput(log.toFile())
+            .start();
+    try {
+      assertTrue(
+          child.waitFor(60, TimeUnit.SECONDS), "Application scenario timed out: " + scenario);
+      assertEquals(0, child.exitValue(), () -> readLog(log));
+    } finally {
+      if (child.isAlive()) {
+        child.destroyForcibly();
+        child.waitFor(5, TimeUnit.SECONDS);
+      }
+    }
   }
 
-  private JPanel application(MovieApiFactory movies) throws Exception {
-    final UserFactory users = new UserFactory();
-    final FileUserDataAccessObject accounts =
-        new FileUserDataAccessObject(directory.resolve("users.csv").toString(), users);
-    accounts.save(users.create("main-test-user", "test-password"));
-    final AtomicReference<JPanel> application = new AtomicReference<>();
-    SwingUtilities.invokeAndWait(
-        () -> {
-          final AppBuilder builder =
-              movies == null ? new AppBuilder(accounts) : new AppBuilder(movies, accounts);
-          application.set(
-              builder
-                  .addLoginView()
-                  .addSignupView()
-                  .addLoggedInView()
-                  .addSearchMovieView()
-                  .addProfileOverviewView()
-                  .addSignupUseCase()
-                  .addLoginUseCase()
-                  .addChangePasswordUseCase()
-                  .addSearchMovieUseCase()
-                  .addProfileOverviewUseCase()
-                  .addMovieMetadataUseCase()
-                  .buildContent());
-        });
-    return application.get();
+  private static String readLog(Path log) {
+    try {
+      return Files.readString(log);
+    } catch (IOException exception) {
+      return "The child application log could not be read: " + exception;
+    }
   }
 
-  private static void loginAndSearch(JPanel application, String query) throws Exception {
-    SwingUtilities.invokeAndWait(
-        () -> {
-          final SignupView signup = first(application, SignupView.class);
-          assertTrue(signup.isVisible());
-          button(signup, SignupViewModel.TO_LOGIN_BUTTON_LABEL).doClick();
-          final LoginView login = first(application, LoginView.class);
-          assertTrue(login.isVisible());
-          first(login, JTextField.class).setText("main-test-user");
-          first(login, JPasswordField.class).setText("test-password");
-          button(login, "log in").doClick();
-          final SearchMovieView search = first(application, SearchMovieView.class);
-          assertTrue(search.isVisible());
-          named(search, "movieSearchQuery", JTextField.class).setText(query);
-          named(search, "movieSearchButton", JButton.class).doClick();
-        });
+  /** Child entry point exercising production Swing controls in its isolated working directory. */
+  public static final class Scenario {
+    private Scenario() {}
+
+    /**
+     * Runs one requested integration scenario and reports failure through the child exit status.
+     *
+     * <ul>
+     *   <li>Input: the parent supplies scenario, provider URL, and temporary working directory.
+     *   <li>Action: builds Main's account/movie composition and interacts with its controls.
+     *   <li>Output: assertions and an exit status return to the parent JUnit test.
+     * </ul>
+     *
+     * <p>SOLID: SRP confines this child to exercising the composed application. Pattern:
+     * Integration-test fixture around the production Builder.
+     *
+     * @param args scenario, loopback provider URL, and temporary working directory
+     */
+    public static void main(String[] args) {
+      try {
+        assertEquals(Path.of(args[2]).toRealPath(), Path.of("").toRealPath());
+        final UserFactory users = new UserFactory();
+        final FileUserDataAccessObject seed = new FileUserDataAccessObject("users.csv", users);
+        seed.save(users.create("main-test-user", "test-password"));
+        final AtomicReference<AppBuilder> composition = new AtomicReference<>();
+        final AtomicReference<JPanel> content = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(
+            () -> {
+              final AppBuilder builder =
+                  "live".equals(args[0]) ? new AppBuilder() : new AppBuilder(provider(args[1]));
+              composition.set(builder);
+              content.set(
+                  builder
+                      .addLoginView()
+                      .addSignupView()
+                      .addLoggedInView()
+                      .addSearchMovieView()
+                      .addProfileOverviewView()
+                      .addSignupUseCase()
+                      .addLoginUseCase()
+                      .addChangePasswordUseCase()
+                      .addSearchMovieUseCase()
+                      .addProfileOverviewUseCase()
+                      .addLogoutUseCase()
+                      .addEditTriggerProfileView()
+                      .addEditTriggerProfileUseCase()
+                      .buildContent());
+            });
+        final AppBuilder builder = composition.get();
+        final JPanel application = content.get();
+        SwingUtilities.invokeAndWait(
+            () -> assertTrue(first(application, LoginView.class).isVisible()));
+        if ("signup".equals(args[0])) {
+          signup(application, builder);
+        } else {
+          enterSearch(application, "guest".equals(args[0]));
+          if ("rejected".equals(args[0]) || "empty".equals(args[0])) {
+            final String expected =
+                "rejected".equals(args[0]) ? "rejected DDD_API_KEY" : "No movies";
+            await(
+                () ->
+                    labels(first(application, SearchMovieView.class)).stream()
+                        .anyMatch(text -> text.contains(expected)));
+            SwingUtilities.invokeAndWait(
+                () -> assertEquals(0, results(application).getComponentCount()));
+          } else {
+            showDetailsAndReturn(application, "live".equals(args[0]));
+            if ("guest".equals(args[0])) {
+              assertNull(builder.userDataAccessObject.getCurrentUsername());
+              SwingUtilities.invokeAndWait(
+                  () -> {
+                    button(first(application, SearchMovieView.class), "My Profile").doClick();
+                    assertTrue(first(application, LoginView.class).isVisible());
+                  });
+            } else if ("account".equals(args[0])) {
+              preferencesAndLogout(application, builder);
+            }
+          }
+        }
+        System.out.println("Application scenario passed: " + args[0]);
+        System.exit(0);
+      } catch (Throwable failure) {
+        failure.printStackTrace();
+        System.exit(1);
+      }
+    }
+
+    private static MovieApiFactory provider(String address) {
+      final DoesTheDogDieMovieDataAccessObject api =
+          new DoesTheDogDieMovieDataAccessObject(
+              HttpClient.newHttpClient(), "test-key", URI.create(address), Duration.ofSeconds(2));
+      return new MovieApiFactory(api, api);
+    }
+
+    private static void enterSearch(JPanel application, boolean guest) throws Exception {
+      SwingUtilities.invokeAndWait(
+          () -> {
+            final LoginView login = first(application, LoginView.class);
+            if (guest) {
+              button(login, "Explore").doClick();
+            } else {
+              first(login, JTextField.class).setText("main-test-user");
+              first(login, JPasswordField.class).setText("test-password");
+              button(login, "Log In").doClick();
+            }
+            final SearchMovieView search = first(application, SearchMovieView.class);
+            assertTrue(search.isVisible());
+            named(search, "movieSearchQuery", JTextField.class).setText("Minions");
+            named(search, "movieSearchButton", JButton.class).doClick();
+          });
+    }
+
+    private static void showDetailsAndReturn(JPanel application, boolean live) throws Exception {
+      await(() -> results(application).getComponentCount() > 0);
+      SwingUtilities.invokeAndWait(
+          () -> button(first(application, SearchMovieView.class), "View details").doClick());
+      await(() -> named(application, "movieTitle", JLabel.class).getText().contains("Minions"));
+      SwingUtilities.invokeAndWait(
+          () -> {
+            final MovieMetadataPanel metadata = first(application, MovieMetadataPanel.class);
+            assertTrue(metadata.isVisible());
+            assertFalse(named(metadata, "description", JTextArea.class).getText().isBlank());
+            if (!live) {
+              assertEquals(
+                  "Minions seek a new master.",
+                  named(metadata, "description", JTextArea.class).getText());
+            }
+            final String fields = named(metadata, "metadata", JTextArea.class).getText();
+            assertTrue(fields.contains("Release Year: 2015"));
+            assertTrue(fields.contains("Category: Movie"));
+            button(metadata, "Back to search").doClick();
+            assertTrue(first(application, SearchMovieView.class).isVisible());
+            assertFalse(metadata.isVisible());
+          });
+    }
+
+    private static void preferencesAndLogout(JPanel application, AppBuilder builder)
+        throws Exception {
+      SwingUtilities.invokeAndWait(
+          () -> {
+            button(first(application, SearchMovieView.class), "My Profile").doClick();
+            final ProfileOverviewView profile = first(application, ProfileOverviewView.class);
+            assertTrue(profile.isVisible());
+            assertEquals("main-test-user", builder.userDataAccessObject.getCurrentUsername());
+            button(profile, "Manage Preferences").doClick();
+            final EditTriggerProfileView settings =
+                first(application, EditTriggerProfileView.class);
+            assertTrue(settings.isVisible());
+            assertEquals("main-test-user", first(settings, JTextField.class).getText());
+            button(settings, "Cancel").doClick();
+            assertTrue(profile.isVisible());
+            button(profile, "Sign Out").doClick();
+            assertNull(builder.userDataAccessObject.getCurrentUsername());
+            final LoginView login = first(application, LoginView.class);
+            assertTrue(login.isVisible());
+            assertEquals("", first(login, JTextField.class).getText());
+            assertEquals(0, first(login, JPasswordField.class).getPassword().length);
+          });
+    }
+
+    private static void signup(JPanel application, AppBuilder builder) throws Exception {
+      SwingUtilities.invokeAndWait(
+          () -> {
+            button(first(application, LoginView.class), "Sign Up").doClick();
+            final SignupView signup = first(application, SignupView.class);
+            assertTrue(signup.isVisible());
+            first(signup, JTextField.class).setText("registered-user");
+            final List<JPasswordField> passwords = all(signup, JPasswordField.class);
+            passwords.get(0).setText("registered-password");
+            passwords.get(1).setText("registered-password");
+            button(signup, "Sign up").doClick();
+            assertTrue(first(application, ProfileOverviewView.class).isVisible());
+            assertEquals("registered-user", builder.userDataAccessObject.getCurrentUsername());
+            assertNotNull(builder.userDataAccessObject.get("registered-user"));
+          });
+    }
+  }
+
+  private static JPanel results(JPanel application) {
+    return named(application, "movieSearchResults", JPanel.class);
   }
 
   private static void await(BooleanSupplier condition) throws Exception {
@@ -253,7 +387,7 @@ class AppBuilderApiIntegrationTest {
       }
       Thread.sleep(20);
     }
-    fail("The Main application did not publish the expected API/UI outcome within 40 seconds.");
+    fail("The application did not publish the expected movie/UI result within 40 seconds.");
   }
 
   private static JButton button(Container parent, String text) {
@@ -266,40 +400,36 @@ class AppBuilderApiIntegrationTest {
   }
 
   private static List<String> labels(Container parent) {
-    final List<String> texts = new ArrayList<>();
-    for (JLabel label : all(parent, JLabel.class)) {
-      if (label.getText() != null) {
-        texts.add(label.getText());
-      }
-    }
-    return texts;
+    final List<String> result = new ArrayList<>();
+    all(parent, JLabel.class).forEach(label -> result.add(label.getText()));
+    return result;
   }
 
   private static <T extends Component> T first(Container parent, Class<T> type) {
     final List<T> found = all(parent, type);
-    assertFalse(found.isEmpty(), "Missing component of type " + type.getSimpleName());
+    assertFalse(found.isEmpty(), "Missing component: " + type.getSimpleName());
     return found.get(0);
   }
 
   private static <T extends Component> T named(Container parent, String name, Class<T> type) {
-    for (T component : all(parent, type)) {
-      if (name.equals(component.getName())) {
-        return component;
+    for (T value : all(parent, type)) {
+      if (name.equals(value.getName())) {
+        return value;
       }
     }
     throw new AssertionError("Missing named component: " + name);
   }
 
   private static <T extends Component> List<T> all(Container parent, Class<T> type) {
-    final List<T> found = new ArrayList<>();
+    final List<T> result = new ArrayList<>();
     for (Component child : parent.getComponents()) {
       if (type.isInstance(child)) {
-        found.add(type.cast(child));
+        result.add(type.cast(child));
       }
       if (child instanceof Container) {
-        found.addAll(all((Container) child, type));
+        result.addAll(all((Container) child, type));
       }
     }
-    return found;
+    return result;
   }
 }

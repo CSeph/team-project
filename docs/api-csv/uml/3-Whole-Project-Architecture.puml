@@ -18,7 +18,7 @@ left to right direction
 skinparam rectangleBorderColor #5D6877
 skinparam rectangleBackgroundColor white
 package "Frameworks and drivers" #DEEAFB {
- rectangle "[T] app composition\nMovieApiFactory / MovieApiDemo\nAppBuilder / Main integration" as App #FFF7CC
+ rectangle "[T] app composition\nMovieApiFactory / MovieFeature\nAppBuilder / Main integration" as App #FFF7CC
  rectangle "[T] movie Swing views\nSearchMovieView / MovieCardPanel\nMovieMetadataPanel / PosterImages" as MovieViews #FFF7CC
  rectangle "Account and profile Swing views\nSignupView / LoginView / LoggedInView\nProfileOverviewView / ViewManager" as AccountViews
  rectangle "AnalyzeSubtitlesDemo\nConsole entry point" as AnalyzeApp
