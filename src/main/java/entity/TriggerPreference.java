@@ -24,6 +24,13 @@ public final class TriggerPreference {
         this.isSelected = false;
     }
 
+    public TriggerPreference(TriggerPreference original) {
+        this(original.getCategory(), original.getSeverityThreshold(), original.getWarningResponse());
+        if (original.isSelected()) {
+            this.selected();
+        }
+    }
+
     private boolean isValidSeverity(String severityThreshold) {
         return severityThreshold.equalsIgnoreCase("Low") || severityThreshold.equalsIgnoreCase("Medium") || severityThreshold.equalsIgnoreCase("High");
     }
@@ -44,10 +51,9 @@ public final class TriggerPreference {
         return warningResponse;
     }
 
-    public void deselect() {
-        isSelected = false;
+    public boolean isSelected() {
+        return isSelected;
     }
-
     public void selected(){
         isSelected = true;
     }

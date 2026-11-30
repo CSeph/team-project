@@ -40,4 +40,19 @@ public class SignupViewModel {
             listener.stateChanged();
         }
     }
+
+    private boolean resetRequested = false;
+
+    public void requestReset() {
+        resetRequested = true;
+        notifyStateChanged();
+    }
+
+    public boolean isResetRequested() {
+        return resetRequested;
+    }
+
+    public void clearResetRequest() {
+        resetRequested = false;
+    }
 }

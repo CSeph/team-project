@@ -17,6 +17,8 @@ public class Main {
                 .addSearchMovieUseCase()
                 .addProfileOverviewUseCase()
                 .addLogoutUseCase()
+                .addEditTriggerProfileView()
+                .addEditTriggerProfileUseCase()
                 .build();
 
         application.pack();

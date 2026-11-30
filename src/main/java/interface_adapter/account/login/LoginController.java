@@ -3,7 +3,6 @@ package interface_adapter.account.login;
 import use_case.account.login.LoginInputBoundary;
 import use_case.account.login.LoginInputData;
 
-
 /**
  * The controller for the Login Use Case.
  */
@@ -27,7 +26,11 @@ public class LoginController {
         loginUseCaseInteractor.execute(loginInputData);
     }
 
-    public void switchToSignupView(){
+    public void switchToSignupView() {
         loginUseCaseInteractor.switchToSignupView();
+    }
+
+    public void switchToSearchMovieView() {
+        loginUseCaseInteractor.switchToSearchMovieView();
     }
 }

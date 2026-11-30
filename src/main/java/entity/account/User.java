@@ -2,22 +2,12 @@ package entity.account;
 
 import entity.TriggerProfile;
 
-/**
- * A simple entity representing a user. Users have a username and password..
- */
 public class User {
+    private String name;
+    private String password;
+    private String profilePicturePath;
+    private TriggerProfile accountInfo;
 
-    private final String name;
-    private final String password;
-    private final TriggerProfile accountInfo;
-
-    /**
-     * Creates a new user with the given non-empty name and non-empty password.
-     *
-     * @param name     the username
-     * @param password the password
-     * @throws IllegalArgumentException if the password or name are empty
-     */
     public User(String name, String password) {
         if ("".equals(name) || name == null) {
             throw new IllegalArgumentException("Username is invalid. It cannot be empty");
@@ -27,16 +17,48 @@ public class User {
         }
         this.name = name;
         this.password = password;
+        this.profilePicturePath = null;
         this.accountInfo = new TriggerProfile();
     }
 
     public String getName() {
         return name;
     }
+
+    public void setName(String name) {
+        if (name == null || name.trim().isEmpty()) {
+            throw new IllegalArgumentException("Username cannot be empty.");
+        }
+        this.name = name;
+    }
+
     public String getPassword() {
         return password;
     }
+
+    public void setPassword(String password) {
+        if (password == null || password.isEmpty()) {
+            throw new IllegalArgumentException("Password cannot be empty.");
+        }
+        this.password = password;
+    }
+
+    public String getProfilePicturePath() {
+        return profilePicturePath;
+    }
+
+    public void setProfilePicturePath(String profilePicturePath) {
+        this.profilePicturePath = profilePicturePath;
+    }
+
     public TriggerProfile getAccountInfo() {
         return accountInfo;
+    }
+
+    public void setAccountInfo(TriggerProfile accountInfo) {
+        if (accountInfo == null) {
+            throw new IllegalArgumentException("Trigger profile cannot be null.");
+        }
+        this.accountInfo = accountInfo;
     }
 }
