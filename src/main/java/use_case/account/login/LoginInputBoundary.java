@@ -15,4 +15,6 @@ public interface LoginInputBoundary {
      * Executes the switch to signup view use case.
      */
     void switchToSignupView();
+
+    void switchToSearchMovieView();
 }
