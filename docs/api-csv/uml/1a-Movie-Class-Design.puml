@@ -1,0 +1,135 @@
+@startuml
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 15
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam ArrowColor #344256
+skinparam classBorderColor #344256
+skinparam classBackgroundColor #FFFFFF
+skinparam packageBorderColor #8291A3
+skinparam nodesep 34
+skinparam ranksep 48
+hide empty members
+title 1a Movie feature class design\nExisting search contracts and new reusable outputs
+left to right direction
+package "Enterprise business rules" #FFF1BC {
+ class Movie {
+  -apiData : Map<String,Object>
+  -warnings : List<MovieWarning>
+  +getId() : String
+  +getApiData() : Map<String,Object>
+  +getWarnings() : List<MovieWarning>
+ }
+ class MovieWarning {
+  +getTopicName() : String
+  +getStartMillis() : Long
+  +getEndMillis() : Long
+ }
+ Movie "1" *-- "0..*" MovieWarning : immutable reports
+}
+package "Application business rules" #FBE0E6 {
+ interface "SearchMovieDataAccessInterface" as SearchDao {
+  +searchByTitle(query) : List<Movie>
+  +getAvailableGenres() : List<String>
+ }
+ interface "SearchMovieInputBoundary" as SearchInput {
+  +execute(SearchMovieInputData)
+  +loadFilterOptions()
+ }
+ class "SearchMovieInteractor" as SearchUse
+ interface "SearchMovieOutputBoundary" as SearchOutput {
+  +prepareSuccessView(SearchMovieOutputData)
+  +prepareFailure(code, message)
+ }
+ interface "MovieDetailsDataAccessInterface" as DetailsDao {
+  +getMovie(id) : Movie
+ }
+ interface "MovieDetailsInputBoundary" as DetailsInput {
+  +execute(id : String)
+ }
+ class "MovieDetailsInteractor" as DetailsUse
+ interface "MovieDetailsOutputBoundary" as DetailsOutput {
+  +prepareSuccessView(MovieDetailsOutputData)
+  +prepareFailure(code, message)
+ }
+ class "MovieDetailsOutputData" as DetailsData {
+  +getMovie() : Movie
+ }
+ SearchUse ..|> SearchInput
+ SearchUse --> SearchDao : searchByTitle(query)
+ SearchUse --> SearchOutput : output DTO / failure code
+ DetailsUse ..|> DetailsInput
+ DetailsUse --> DetailsDao : getMovie(id)
+ DetailsUse --> DetailsOutput : output DTO / failure code
+ DetailsData --> "1" Movie : immutable entity
+}
+package "Interface adapters" #DFF2DC {
+ class "DoesTheDogDieMovieDataAccessObject" as ApiDao
+ class "MovieJsonMapper" as Mapper
+ interface "MovieJsonOutput" as JsonPort {
+  +search(query) : JSONObject
+  +details(id) : JSONObject
+ }
+ class "MovieJsonService" as JsonService
+ class "MovieJsonService.Capture" as Capture <<private>>
+ class "MovieMetadataController" as Controller {
+  +execute(id)
+ }
+ class "MovieMetadataPresenter" as Presenter
+ class "MovieMetadataViewModel" as Model {
+  +getMovie() : Movie
+  +isLoading() : boolean
+  +addListener(Runnable)
+ }
+ ApiDao ..|> SearchDao
+ ApiDao ..|> DetailsDao
+ ApiDao --> Mapper : native JSONObject / JSONArray
+ Mapper ..> Movie : construct with immutable maps
+ JsonService ..|> JsonPort
+ JsonService --> Capture : per-call capture
+ Capture ..|> SearchOutput
+ Capture ..|> DetailsOutput
+ JsonService ..> SearchInput : execute(input DTO)
+ JsonService ..> DetailsInput : execute(id)
+ Controller ..|> DetailsInput
+ Controller ..> DetailsInput : wraps injected use-case factory
+ Controller --> Presenter : latest request output on UI executor
+ Presenter ..|> DetailsOutput
+ Presenter --> Model : showMovie(Movie) / showError(message)
+ Capture ..> Movie : read native Map; create fresh JSON
+}
+package "Frameworks and drivers" #DEEAFB {
+ class "MovieMetadataPanel" as Panel <<OUTPUT 2>> {
+  +MovieMetadataPanel(model, input)
+  +showMovie(id)
+  +setBackAction(Runnable)
+ }
+ class "MovieApiFactory" as Factory <<composition root>> {
+  +jsonOutput() : MovieJsonOutput
+  +search(output) : SearchMovieInputBoundary
+  +details(output) : MovieDetailsInputBoundary
+ }
+ class "java.net.http.HttpClient" as Http
+ Panel --> DetailsInput : execute(id) via injected controller
+ Panel --> Model : observe Runnable; read state
+ Factory ..> ApiDao : compose provider
+ Factory ..> JsonService : OUTPUT 1 jsonOutput()
+ ApiDao --> Http : timed HTTPS requests / JSON text
+}
+note bottom of JsonPort
+ OUTPUT 1: JSON adapter interface.
+ Native fields stay maps inside business rules.
+ org.json appears only in outer adapters/callers.
+end note
+legend bottom left
+  |= Layer background |= Meaning |
+  |<#FFF1BC> Yellow | Enterprise business rules |
+  |<#FBE0E6> Pink | Application business rules and owned ports |
+  |<#DFF2DC> Green | Interface adapters |
+  |<#DEEAFB> Blue | Frameworks and drivers / composition |
+  Solid arrow = association or runtime use; dashed arrow = dependency.
+  Hollow triangle + dashed line = interface realization. Labels name payloads/calls.
+endlegend
+@enduml

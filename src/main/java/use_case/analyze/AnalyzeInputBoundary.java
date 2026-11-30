@@ -1,6 +1,12 @@
 package use_case.analyze;
 
+/** Input port for requesting subtitle analysis. */
 public interface AnalyzeInputBoundary {
 
-    void execute(AnalyzeInputData inputData);
+  /**
+   * Starts this application operation through its input boundary.
+   *
+   * @param inputData subtitle-analysis request
+   */
+  void execute(AnalyzeInputData inputData);
 }

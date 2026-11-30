@@ -524,7 +524,10 @@ _(Draft based on the "Review Form" in the app sketch — Wenxiao to confirm.)_
 ### Sequence Diagrams
 ---
 ## How to Run
-[Instructions for running the program.]
+
+Use Java 11 or newer, reload the Maven project, and run `src/main/java/app/Main.java` in IntelliJ. Configure your own API key using the [runtime configuration guide](docs/api-csv/README.md#api-configuration-for-teammates-and-other-devices). Sign in to a local application account, then search for a movie such as `Minions`.
+
+For the standalone JSON/panel/CSV demonstration, run `app.MovieApiDemo`. Sample data is available only through the explicit `--offline` program argument.
 
 ---
 ## Notes
@@ -533,3 +536,15 @@ Link to Slides: https://docs.google.com/presentation/d/17c_46VmWSpbKd_MX34flg0v0
 Link to Figma: https://www.figma.com/design/lfOflhqLBI4IXYdahOSp75/CSC207?node-id=0-1&t=gU9uKzAxIxzfKBMN-1
 
 [Any additional project information.]
+
+
+## Toby movie API and CSV outputs
+
+Run `src/main/java/app/Main.java` directly in IntelliJ for the application using the live movie API. Configure an environment variable `DDD_API_KEY`, JVM property `ddd.api.key`, or the per-user file `~/.trigger-warning/api.properties` under your own OS account. Missing or invalid credentials produce an error rather than a sample-data fallback.
+
+Run `src/main/java/app/MovieApiDemo.java` for the standalone movie panels, JSON inspector, and CSV persistence demo using the same configuration. Add `--backend` for the console demo, or explicitly use `--offline` (optionally with `--backend`) for sample data. See the guide below for IntelliJ setup and credential precedence.
+
+- **OUTPUT 1:** `src/main/java/interface_adapter/movie_api/MovieJsonOutput.java` supplies native-field movie JSON through an interface, composed by `MovieApiFactory.jsonOutput()`.
+- **OUTPUT 2:** `src/main/java/view/MovieMetadataPanel.java` is a ready-to-embed Swing metadata panel; existing search result selection is connected to it.
+
+See [the integration and demo guide](docs/api-csv/README.md), [tests](docs/api-csv/TESTING.md), [file inventory](docs/api-csv/FILES.md), and [layer-colored UML diagrams](docs/api-csv/uml/README.md). Project-wide CSC207 Checkstyle and the tests run with `mvn clean verify`. The live API/CSV end-to-end test is opt-in; its environment variables are documented in the test guide.

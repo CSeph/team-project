@@ -1,17 +1,20 @@
 package use_case.account.logout;
 
-/**
- * Output Data for the Logout Use Case.
- */
+/** Output Data for the Logout Use Case. */
 public class LogoutOutputData {
 
-    private final String username;
+  private final String username;
 
-    public LogoutOutputData(String username) {
-        this.username = username;
-    }
+  /**
+   * Stores the result values produced by this application operation.
+   *
+   * @param username account whose profile is requested
+   */
+  public LogoutOutputData(String username) {
+    this.username = username;
+  }
 
-    public String getUsername() {
-        return username;
-    }
+  public String getUsername() {
+    return username;
+  }
 }

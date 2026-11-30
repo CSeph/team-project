@@ -36,3 +36,8 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+# Local preferences and IDE secrets; users.csv is already tracked by the team.
+/trigger_preferences.csv
+.env
+.env.*
