@@ -17,13 +17,11 @@ import java.awt.event.ActionListener;
  */
 public class LoginView extends JPanel implements LoginViewModelListener {
     private final LoginViewModel loginViewModel;
-
-    private final JTextField usernameInputField = new JTextField(25);
-    private final JPasswordField passwordInputField = new JPasswordField(25);
+    private final JTextField usernameInputField = new JTextField(35);
+    private final JPasswordField passwordInputField = new JPasswordField(35);
 
     // Error label
     private final JLabel loginErrorLabel = new JLabel(" ");
-
     private final JButton logIn;
     private final JButton signUp;
 
@@ -34,7 +32,6 @@ public class LoginView extends JPanel implements LoginViewModelListener {
     private final Color BACKGROUND = new Color(245, 245, 250);
 
     public LoginView(LoginViewModel loginViewModel) {
-
         this.loginViewModel = loginViewModel;
         this.loginViewModel.addListener(this);
 
@@ -51,12 +48,25 @@ public class LoginView extends JPanel implements LoginViewModelListener {
         appLogo.setForeground(Color.WHITE);
         appLogo.setFont(new Font("Arial", Font.BOLD, 24));
 
-        JLabel navbarTabs = new JLabel("Explore");
+        // Explore button Leading to Search Movie Page (Can do so without an account)
+        JButton navbarTabs = new JButton("Explore");
         navbarTabs.setForeground(Color.WHITE);
         navbarTabs.setFont(new Font("Arial", Font.BOLD, 18));
+        navbarTabs.setFocusPainted(false);
+        navbarTabs.setBorderPainted(false);
+        navbarTabs.setContentAreaFilled(false);
+        navbarTabs.setCursor(new Cursor(Cursor.HAND_CURSOR));
 
         navbar.add(appLogo, BorderLayout.WEST);
         navbar.add(navbarTabs, BorderLayout.EAST);
+
+        // Explore button action
+        navbarTabs.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                loginController.switchToSearchMovieView();
+            }
+        });
 
         add(navbar, BorderLayout.NORTH);
 
@@ -139,6 +149,7 @@ public class LoginView extends JPanel implements LoginViewModelListener {
 
         // Log In button action
         logIn.addActionListener(new ActionListener() {
+            @Override
             public void actionPerformed(ActionEvent evt) {
 
                 final LoginState currentState = loginViewModel.getState();
@@ -152,6 +163,7 @@ public class LoginView extends JPanel implements LoginViewModelListener {
 
         // Sign Up button action
         signUp.addActionListener(new ActionListener() {
+            @Override
             public void actionPerformed(ActionEvent evt) {
                 resetFields();
                 loginController.switchToSignupView();
@@ -237,16 +249,15 @@ public class LoginView extends JPanel implements LoginViewModelListener {
     public void setLoginController(LoginController loginController) {
         this.loginController = loginController;
     }
+
     public void resetFields() {
         usernameInputField.setText("");
         passwordInputField.setText("");
         loginErrorLabel.setText(" ");
-
         LoginState state = loginViewModel.getState();
         state.setUsername("");
         state.setPassword("");
         state.setLoginError(null);
-
         loginViewModel.setState(state);
     }
 }
