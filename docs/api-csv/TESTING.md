@@ -1,5 +1,23 @@
 # Tests and verification
 
+## Verified merge on 2026-11-30
+
+- Merge source: local `main` at `b86da8a`, merged into `twang` in `e60f978`.
+- `mvn clean verify spotless:check`: 186 passed, two explicitly opt-in live tests skipped.
+- `DDD_LIVE_TEST=true mvn verify spotless:check`: 188 passed, zero failures/errors/skips.
+- Both builds passed project-wide Checkstyle and formatting for all 58 movie-owned source/test files.
+- Java 11 Javadoc validation passed for 42 movie-owned production files, including private methods.
+- Compared 107 protected production files and all six original test files byte-for-byte with `main`;
+  none changed. `Main.java` is unchanged. Existing account/settings/logout composition methods in
+  `AppBuilder` are retained; only movie composition and its test entry points were added there.
+- Account, trigger-preference, and local saved-movie CSV contents were preserved. All eight existing
+  stashes remain. The local backup branch is `codex/twang-before-main-b86da8a`.
+
+The explicit legacy Checkstyle baseline preserves existing protected-main style violations rather
+than reformatting teammates' code. It does not exempt new movie files or exclude files from scanning.
+These results verify the tested flows; the inherited storage/profile limitations in the integration
+guide still apply.
+
 Tests are separate from production code under `src/test/java`. Use Java 11 or newer, reload the Maven project after pulling build changes, and run:
 
 ```sh
