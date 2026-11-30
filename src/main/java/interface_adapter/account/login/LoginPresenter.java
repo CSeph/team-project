@@ -27,16 +27,16 @@ public class LoginPresenter implements LoginOutputBoundary {
 
     @Override
     public void prepareSuccessView(LoginOutputData response) {
-        // On success, update the loggedInViewModel's state
+        // Update the logged-in user's state.
         final LoggedInState loggedInState = loggedInViewModel.getState();
         loggedInState.setUsername(response.getUsername());
         this.loggedInViewModel.notifyStateChanged();
 
-        // and clear everything from the LoginViewModel's state
+        // Clear the LoginViewModel's state.
         this.loginViewModel.setState(new LoginState());
         this.loginViewModel.notifyStateChanged();
 
-        // switch to the home (search) page
+        // Navigate to Search Movie.
         this.viewManagerModel.setState(SearchMovieViewModel.VIEW_NAME);
         this.viewManagerModel.notifyViewChanged();
     }
@@ -51,6 +51,12 @@ public class LoginPresenter implements LoginOutputBoundary {
     @Override
     public void switchToSignupView() {
         viewManagerModel.setState(SignupViewModel.VIEW_NAME);
+        viewManagerModel.notifyViewChanged();
+    }
+
+    @Override
+    public void switchToSearchMovieView() {
+        viewManagerModel.setState(SearchMovieViewModel.VIEW_NAME);
         viewManagerModel.notifyViewChanged();
     }
 }
