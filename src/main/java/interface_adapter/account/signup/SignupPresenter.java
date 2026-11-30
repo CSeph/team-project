@@ -23,7 +23,7 @@ public class SignupPresenter implements SignupOutputBoundary {
 
     @Override
     public void prepareSuccessView(SignupOutputData response) {
-        // On success, switch to the Profile Overview view.
+        signupViewModel.requestReset();
         viewManagerModel.setState(ProfileOverviewViewModel.VIEW_NAME);
         viewManagerModel.notifyViewChanged();
     }
