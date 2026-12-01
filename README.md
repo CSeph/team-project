@@ -542,14 +542,17 @@ flows together with live movie search and selected details. `AppBuilder.addSearc
 installs the movie feature through its separate composition facade. Teammates can use
 `MovieJsonOutput` for native-field JSON or embed `MovieMetadataPanel` for Swing details.
 
-Keep the API credential private. In IntelliJ, open **Run → Edit Configurations → Environment
-variables** and add `DDD_API_KEY` with your own value. Alternatively, keep
-`DDD_API_KEY=your-key` in `~/.trigger-warning/api.properties` on your device, or set the JVM
-property `ddd.api.key`. Resolution order is environment, JVM property, then that private file.
-Credentials are not bundled with the application; a clone needs its own local configuration.
-The former `src/main/resources/movie-api.properties` path is ignored and excluded from resource
-copying and JAR packaging. A credential already published in Git history should be replaced at
-the provider; deleting the current file does not remove historical copies.
+For local IntelliJ setup, copy `src/main/resources/movie-api.properties.example` to
+`src/main/resources/movie-api.properties` and fill in `DDD_API_KEY` with the team's key.
+The real properties file is ignored by Git and excluded from resource copying and JAR packaging.
+Each teammate creates their own local copy; Git shares only the blank example. Set the run
+configuration's **Working directory** to the project root so the app finds this file.
+
+Alternatively, open **Run → Edit Configurations → Environment variables** and set `DDD_API_KEY`,
+set the JVM property `ddd.api.key`, or use `~/.trigger-warning/api.properties` on your device.
+Resolution order is environment, JVM property, project-local file, then user-home file. Missing
+or blank file keys fall through to the next source. A packaged app uses the runtime settings or
+user-home file unless its working directory contains the project-local file.
 
 Run `mvn clean verify spotless:check` for
 project-wide Checkstyle, the tests, and scoped movie formatting. Protected main code

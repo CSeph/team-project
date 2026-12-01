@@ -42,7 +42,7 @@ build/
 .env
 .env.*
 
-# Private credentials stay in run settings or device-local properties, never in a resource JAR.
+# Project-local credentials stay on each developer's computer and out of Git and resource JARs.
 /src/main/resources/movie-api.properties
 
 /saved_movies.csv

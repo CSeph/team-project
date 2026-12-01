@@ -87,7 +87,7 @@ public final class MovieApiFactory {
    * Builds the configured live provider without a sample fallback.
    *
    * <ul>
-   *   <li>Input: environment, JVM settings, or the current user's private configuration file.
+   *   <li>Input: environment, JVM settings, or ignored project/user-home configuration files.
    *   <li>Action: builds the configured live provider without a sample fallback.
    *   <li>Output: the application composition root.
    * </ul>
@@ -120,11 +120,11 @@ public final class MovieApiFactory {
   }
 
   /**
-   * Resolves environment, JVM, then local-file settings.
+   * Resolves environment, JVM, project-local, then user-home settings.
    *
    * <ul>
-   *   <li>Input: run configuration and user-home properties.
-   *   <li>Action: resolves environment, JVM, then local-file settings.
+   *   <li>Input: run settings, project working directory, and user-home properties.
+   *   <li>Action: checks explicit overrides before project-local and user-home files.
    *   <li>Output: the factory key-resolution step.
    * </ul>
    *
@@ -145,11 +145,34 @@ public final class MovieApiFactory {
     if (propertyKey != null) {
       return propertyKey;
     }
-    final String home = nonblank(system.getProperty("user.home"));
-    if (home == null) {
-      return null;
+    final String directory = nonblank(system.getProperty("user.dir"));
+    if (directory != null) {
+      final String projectKey =
+          readKey(Path.of(directory, "src", "main", "resources", "movie-api.properties"));
+      if (projectKey != null) {
+        return projectKey;
+      }
     }
-    final Path file = Path.of(home, ".trigger-warning", "api.properties");
+    final String home = nonblank(system.getProperty("user.home"));
+    return home == null ? null : readKey(Path.of(home, ".trigger-warning", "api.properties"));
+  }
+
+  /**
+   * Reads one optional local properties file without loading credentials from the classpath.
+   *
+   * <ul>
+   *   <li>Input: configuration precedence supplies a project-local or user-home file path.
+   *   <li>Action: reads and trims DDD_API_KEY; translates unreadable or malformed file failures.
+   *   <li>Output: the resolver receives a key, null for missing/blank settings, or a safe failure.
+   * </ul>
+   *
+   * <p>SOLID: SRP shares file parsing without changing provider logic. Pattern: Factory helper.
+   * File-read IOExceptions remain configuration failures, distinct from an API HTTP rejection.
+   *
+   * @param file local configuration path supplied by the resolver
+   * @return trimmed credential or null when the file or its key is absent
+   */
+  private static String readKey(Path file) {
     if (!Files.exists(file)) {
       return null;
     }

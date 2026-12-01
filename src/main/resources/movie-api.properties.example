@@ -1,0 +1,3 @@
+# Copy this file to movie-api.properties beside it and enter the team's API key locally.
+# The real movie-api.properties is ignored by Git and excluded from application packaging.
+DDD_API_KEY=
