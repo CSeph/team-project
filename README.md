@@ -542,8 +542,6 @@ flows together with live movie search and selected details. `AppBuilder.addSearc
 installs the movie feature through its separate composition facade. Teammates can use
 `MovieJsonOutput` for native-field JSON or embed `MovieMetadataPanel` for Swing details.
 
-See [the movie integration guide](docs/api-csv/README.md),
-[design and SOLID notes](docs/api-csv/DESIGN.md), and
-[test instructions](docs/api-csv/TESTING.md). Run `mvn clean verify spotless:check` for
+Run `mvn clean verify spotless:check` for
 project-wide Checkstyle, the tests, and scoped movie formatting. Protected main code
 retains its existing formatting through an explicit Checkstyle legacy baseline.
