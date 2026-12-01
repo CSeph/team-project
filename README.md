@@ -542,6 +542,15 @@ flows together with live movie search and selected details. `AppBuilder.addSearc
 installs the movie feature through its separate composition facade. Teammates can use
 `MovieJsonOutput` for native-field JSON or embed `MovieMetadataPanel` for Swing details.
 
+Keep the API credential private. In IntelliJ, open **Run → Edit Configurations → Environment
+variables** and add `DDD_API_KEY` with your own value. Alternatively, keep
+`DDD_API_KEY=your-key` in `~/.trigger-warning/api.properties` on your device, or set the JVM
+property `ddd.api.key`. Resolution order is environment, JVM property, then that private file.
+Credentials are not bundled with the application; a clone needs its own local configuration.
+The former `src/main/resources/movie-api.properties` path is ignored and excluded from resource
+copying and JAR packaging. A credential already published in Git history should be replaced at
+the provider; deleting the current file does not remove historical copies.
+
 Run `mvn clean verify spotless:check` for
 project-wide Checkstyle, the tests, and scoped movie formatting. Protected main code
 retains its existing formatting through an explicit Checkstyle legacy baseline.

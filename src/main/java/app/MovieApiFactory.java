@@ -7,8 +7,6 @@ import entity.movie.Movie;
 import interface_adapter.movie_api.MovieJsonOutput;
 import interface_adapter.movie_api.MovieJsonService;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
@@ -89,7 +87,7 @@ public final class MovieApiFactory {
    * Builds the configured live provider without a sample fallback.
    *
    * <ul>
-   *   <li>Input: runtime overrides and the bundled configuration resource.
+   *   <li>Input: environment, JVM settings, or the current user's private configuration file.
    *   <li>Action: builds the configured live provider without a sample fallback.
    *   <li>Output: the application composition root.
    * </ul>
@@ -103,11 +101,11 @@ public final class MovieApiFactory {
   }
 
   /**
-   * Resolves the runtime key before the bundled fallback.
+   * Resolves only credentials supplied by this device's runtime configuration.
    *
    * <ul>
    *   <li>Input: environment and JVM settings supplied by the factory.
-   *   <li>Action: resolves the runtime key before the bundled fallback.
+   *   <li>Action: checks runtime settings without reading any classpath credential resource.
    *   <li>Output: live provider construction.
    * </ul>
    *
@@ -118,23 +116,7 @@ public final class MovieApiFactory {
    * @return result supplied to live provider construction
    */
   static String resolveKey(Map<String, String> environment, Properties system) {
-    final String runtimeKey = configuredKey(environment, system);
-    if (runtimeKey != null) {
-      return runtimeKey;
-    }
-    try (InputStream input = MovieApiFactory.class.getResourceAsStream("/movie-api.properties")) {
-      if (input == null) {
-        return null;
-      }
-      final Properties shared = new Properties();
-      try (Reader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
-        shared.load(reader);
-      }
-      return nonblank(shared.getProperty("DDD_API_KEY"));
-    } catch (IOException | IllegalArgumentException exception) {
-      throw new IllegalStateException(
-          "Cannot read the bundled movie API configuration.", exception);
-    }
+    return configuredKey(environment, system);
   }
 
   /**
@@ -146,7 +128,9 @@ public final class MovieApiFactory {
    *   <li>Output: the factory key-resolution step.
    * </ul>
    *
-   * <p>SOLID: DIP keeps transport selection outside application rules. Pattern: Factory.
+   * <p>SOLID: DIP keeps transport selection outside application rules. Pattern: Factory. Local
+   * file-read IOExceptions become an actionable configuration failure before any API call; they are
+   * distinct from an HTTP authentication rejection returned by the provider.
    *
    * @param environment environment supplied by the caller for this operation
    * @param system system supplied by the caller for this operation
