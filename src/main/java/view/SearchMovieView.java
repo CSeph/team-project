@@ -56,6 +56,8 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
     private SearchMovieController searchMovieController;
     private ProfileOverviewController profileOverviewController;
     private Consumer<String> movieSelectedAction = movieId -> { };
+    private Consumer<MovieResult> movieDetailsAction;
+    private Consumer<MovieResult> communityWarningsAction;
     private Runnable uploadAction = () -> { };
     private List<String> shownGenres = new ArrayList<>();
     private boolean updatingFilters;
@@ -216,7 +218,21 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
 
         resultsGrid.removeAll();
         for (MovieResult movie : state.getResults()) {
-            resultsGrid.add(new MovieCardPanel(movie, movieSelectedAction));
+            Consumer<String> openMovie = movieDetailsAction == null
+                    ? movieSelectedAction : movieId -> movieDetailsAction.accept(movie);
+            JPanel card = new MovieCardPanel(movie, openMovie);
+            if (communityWarningsAction != null) {
+                JPanel actions = new JPanel(new BorderLayout());
+                actions.add(card, BorderLayout.CENTER);
+                JButton warnings = new JButton("Community warnings");
+                warnings.getAccessibleContext().setAccessibleName("Community warnings for " + movie.getTitle());
+                warnings.addActionListener(event -> communityWarningsAction.accept(movie));
+                actions.add(warnings, BorderLayout.SOUTH);
+                resultsGrid.add(actions);
+            }
+            else {
+                resultsGrid.add(card);
+            }
         }
         if (state.getErrorMessage() != null) {
             showMessage(state.getErrorMessage(), true);
@@ -268,6 +284,14 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
 
     public void setMovieSelectedAction(Consumer<String> action) {
         this.movieSelectedAction = action;
+    }
+
+    public void setMovieDetailsAction(Consumer<MovieResult> action) {
+        this.movieDetailsAction = action;
+    }
+
+    public void setCommunityWarningsAction(Consumer<MovieResult> action) {
+        this.communityWarningsAction = action;
     }
 
     public void setUploadAction(Runnable action) {

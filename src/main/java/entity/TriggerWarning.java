@@ -12,22 +12,22 @@ public final class TriggerWarning {
     private final String mediaId;
     private final String authorId;
     private final TriggerCategory category;
-    private final int startSeconds;
-    private final int endSeconds;
+    private final Integer startSeconds;
+    private final Integer endSeconds;
     private final String description;
-    private final int severity;
+    private final SeverityThreshold severity;
 
     public TriggerWarning(
             String id,
             String mediaId,
             String authorId,
             TriggerCategory category,
-            int startSeconds,
-            int endSeconds,
+            Integer startSeconds,
+            Integer endSeconds,
             String description,
-            int severity) {
+            SeverityThreshold severity) {
 
-        if (startSeconds < 0 || endSeconds < startSeconds) {
+        if (!isValidTimeRange(startSeconds, endSeconds)) {
             throw new IllegalArgumentException(
                     "Invalid time range");
         }
@@ -39,7 +39,15 @@ public final class TriggerWarning {
         this.description = Objects.requireNonNull(description);
         this.startSeconds = startSeconds;
         this.endSeconds = endSeconds;
-        this.severity = severity;
+        this.severity = Objects.requireNonNull(severity);
+    }
+
+    /** Timestamps may both be absent for a warning about the entire movie. */
+    public static boolean isValidTimeRange(Integer startSeconds, Integer endSeconds) {
+        if (startSeconds == null || endSeconds == null) {
+            return startSeconds == null && endSeconds == null;
+        }
+        return startSeconds >= 0 && endSeconds >= startSeconds;
     }
 
     public String getId() {
@@ -58,11 +66,11 @@ public final class TriggerWarning {
         return category;
     }
 
-    public int getStartSeconds() {
+    public Integer getStartSeconds() {
         return startSeconds;
     }
 
-    public int getEndSeconds() {
+    public Integer getEndSeconds() {
         return endSeconds;
     }
 
@@ -70,7 +78,7 @@ public final class TriggerWarning {
         return description;
     }
 
-    public int getSeverity() {
+    public SeverityThreshold getSeverity() {
         return severity;
     }
 }

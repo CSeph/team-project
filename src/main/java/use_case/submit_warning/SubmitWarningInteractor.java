@@ -51,14 +51,18 @@ public final class SubmitWarningInteractor
             return;
         }
 
-        if (inputData.getStartSeconds() < 0
-                || inputData.getEndSeconds()
-                < inputData.getStartSeconds()) {
+        if (inputData.getSeverity() == null) {
+            outputBoundary.prepareFailView("Please select a severity level.");
+            return;
+        }
+
+        if (!TriggerWarning.isValidTimeRange(inputData.getStartSeconds(), inputData.getEndSeconds())) {
             outputBoundary.prepareFailView(
                     "Invalid time range.");
             return;
         }
 
+        final String warningId;
         try {
             // Step 2: Find the selected category.
             Optional<TriggerCategory> category =
@@ -72,7 +76,7 @@ public final class SubmitWarningInteractor
             }
 
             // Step 3: Generate an ID.
-            String warningId = UUID.randomUUID().toString();
+            warningId = UUID.randomUUID().toString();
 
             // Step 4: Create the entity.
             TriggerWarning warning = new TriggerWarning(
@@ -88,21 +92,16 @@ public final class SubmitWarningInteractor
 
             // Step 5: Save through the data access interface.
             dataAccess.saveWarning(warning);
-
-            // Step 6: Report success.
-            SubmitWarningOutputData outputData =
-                    new SubmitWarningOutputData(
-                            warningId,
-                            "Trigger warning submitted successfully."
-                    );
-
-            outputBoundary.prepareSuccessView(outputData);
-
         }
         catch (RuntimeException exception) {
             outputBoundary.prepareFailView(
                     "Unable to submit trigger warning.");
+            return;
         }
+
+        // Step 6: Report success after the warning has been saved.
+        outputBoundary.prepareSuccessView(new SubmitWarningOutputData(
+                warningId, "Trigger warning submitted successfully."));
     }
 
     private boolean isBlank(String value) {

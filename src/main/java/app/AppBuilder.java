@@ -2,6 +2,13 @@ package app;
 
 import data_access.account.FileUserDataAccessObject;
 import entity.account.UserFactory;
+import data_access.trigger_warning.FileCommunityWarningDataAccessObject;
+import detection.DefaultLexicon;
+import use_case.comment_on_warning.CommentOnWarningInteractor;
+import use_case.create_category.CreateCategoryInteractor;
+import use_case.search_movie.MovieResult;
+import use_case.submit_warning.SubmitWarningInteractor;
+import view.CommunityWarningsView;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.account.logged_in.ChangePasswordController;
 import interface_adapter.account.logged_in.ChangePasswordPresenter;
@@ -50,6 +57,7 @@ import view.SearchMovieView;
 
 import javax.swing.*;
 import java.awt.*;
+import java.nio.file.Path;
 
 public class AppBuilder {
     private final JPanel cardPanel = new JPanel();
@@ -63,6 +71,11 @@ public class AppBuilder {
 
     // DAO version using local file storage
     final FileUserDataAccessObject userDataAccessObject = new FileUserDataAccessObject("users.csv", userFactory);
+
+    private final FileCommunityWarningDataAccessObject communityWarnings =
+            new FileCommunityWarningDataAccessObject(
+                    Path.of(System.getProperty("user.home"), ".trigger-warnings", "community.tsv"),
+                    DefaultLexicon.create().keySet());
 
     private SignupView signupView;
     private SignupViewModel signupViewModel;
@@ -153,7 +166,8 @@ public class AppBuilder {
     public AppBuilder addSearchMovieView() {
         searchMovieViewModel = new SearchMovieViewModel();
         searchMovieView = new SearchMovieView(searchMovieViewModel);
-        searchMovieView.setMovieSelectedAction(movieId -> showComingSoon("Movie Details (Toby)"));
+        searchMovieView.setMovieDetailsAction(this::showMovieDetails);
+        searchMovieView.setCommunityWarningsAction(this::showCommunityWarnings);
         searchMovieView.setUploadAction(() -> showComingSoon("Upload Your Own Media (Emirhan)"));
         cardPanel.add(searchMovieView, SearchMovieViewModel.VIEW_NAME);
         return this;
@@ -193,6 +207,41 @@ public class AppBuilder {
         profileOverviewView.setProfileOverviewController(controller);
         searchMovieView.setProfileOverviewController(controller);
         return this;
+    }
+
+    private void showMovieDetails(MovieResult movie) {
+        JPanel details = new JPanel(new BorderLayout(0, 8));
+        String title = movie.getTitle();
+        if (movie.getReleaseYear() > 0) {
+            title += " (" + movie.getReleaseYear() + ")";
+        }
+        JLabel heading = new JLabel(title);
+        heading.putClientProperty("html.disable", Boolean.TRUE);
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 20f));
+        details.add(heading, BorderLayout.NORTH);
+
+        CommunityWarningsView warnings = createCommunityWarningsView(movie);
+        warnings.setBorder(BorderFactory.createTitledBorder("Community warnings"));
+        details.add(warnings, BorderLayout.CENTER);
+        showMovieDialog(details, title + " — Movie details");
+    }
+
+    private void showCommunityWarnings(MovieResult movie) {
+        showMovieDialog(createCommunityWarningsView(movie), movie.getTitle() + " — Community warnings");
+    }
+
+    private CommunityWarningsView createCommunityWarningsView(MovieResult movie) {
+        CommunityWarningsView view = new CommunityWarningsView(
+                movie.getId(), userDataAccessObject.getCurrentUsername(), communityWarnings);
+        view.setActions(new SubmitWarningInteractor(communityWarnings, view),
+                new CreateCategoryInteractor(communityWarnings, view),
+                new CommentOnWarningInteractor(communityWarnings, view));
+        return view;
+    }
+
+    private void showMovieDialog(JPanel view, String title) {
+        JOptionPane.showOptionDialog(cardPanel, view, title,
+                JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, new String[] {"Close"}, null);
     }
 
     private void showComingSoon(String screenName) {

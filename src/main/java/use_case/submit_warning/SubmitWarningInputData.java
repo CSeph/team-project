@@ -1,6 +1,8 @@
 
 package use_case.submit_warning;
 
+import entity.SeverityThreshold;
+
 /**
  * Input data for submitting a community trigger warning.
  */
@@ -9,19 +11,19 @@ public final class SubmitWarningInputData {
     private final String mediaId;
     private final String authorId;
     private final String categoryName;
-    private final int startSeconds;
-    private final int endSeconds;
+    private final Integer startSeconds;
+    private final Integer endSeconds;
     private final String description;
-    private final int severity;
+    private final SeverityThreshold severity;
 
     public SubmitWarningInputData(
             String mediaId,
             String authorId,
             String categoryName,
-            int startSeconds,
-            int endSeconds,
+            Integer startSeconds,
+            Integer endSeconds,
             String description,
-            int severity) {
+            SeverityThreshold severity) {
 
         this.mediaId = mediaId;
         this.authorId = authorId;
@@ -44,11 +46,11 @@ public final class SubmitWarningInputData {
         return categoryName;
     }
 
-    public int getStartSeconds() {
+    public Integer getStartSeconds() {
         return startSeconds;
     }
 
-    public int getEndSeconds() {
+    public Integer getEndSeconds() {
         return endSeconds;
     }
 
@@ -56,7 +58,7 @@ public final class SubmitWarningInputData {
         return description;
     }
 
-    public int getSeverity() {
+    public SeverityThreshold getSeverity() {
         return severity;
     }
 }
