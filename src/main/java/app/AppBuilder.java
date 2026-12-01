@@ -4,7 +4,6 @@ import data_access.account.FileUserDataAccessObject;
 import entity.account.UserFactory;
 import data_access.trigger_warning.FileCommunityWarningDataAccessObject;
 import detection.DefaultLexicon;
-import use_case.comment_on_warning.CommentOnWarningInteractor;
 import use_case.create_category.CreateCategoryInteractor;
 import use_case.search_movie.MovieResult;
 import use_case.submit_warning.SubmitWarningInteractor;
@@ -234,8 +233,7 @@ public class AppBuilder {
         CommunityWarningsView view = new CommunityWarningsView(
                 movie.getId(), userDataAccessObject.getCurrentUsername(), communityWarnings);
         view.setActions(new SubmitWarningInteractor(communityWarnings, view),
-                new CreateCategoryInteractor(communityWarnings, view),
-                new CommentOnWarningInteractor(communityWarnings, view));
+                new CreateCategoryInteractor(communityWarnings, view));
         return view;
     }
 

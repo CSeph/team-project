@@ -1,7 +1,6 @@
 package view;
 
 import entity.TriggerWarning;
-import entity.WarningComment;
 import view.CommunityWarningsView.AccuracyReview;
 import view.CommunityWarningsView.AccuracyReviewAction;
 import view.CommunityWarningsView.TimingReview;
@@ -10,24 +9,21 @@ import javax.swing.*;
 import java.awt.*;
 import java.util.List;
 import java.util.OptionalInt;
-import java.util.function.Consumer;
 
-/** Details, accuracy review and comments for a single trigger warning. */
-final class CommentReviewView extends JPanel {
-    private static final Color PAGE = new Color(0xF0F4F8);
-    private static final Color SURFACE = Color.WHITE;
-    private static final Color INK = new Color(0x15263C);
-    private static final Color MUTED = new Color(0x495C71);
-    private static final Color EDGE = new Color(0xD8E2ED);
-    private static final Color ACCENT = new Color(0x214DA0);
+import static view.SwingTheme.ACCENT;
+import static view.SwingTheme.EDGE;
+import static view.SwingTheme.INK;
+import static view.SwingTheme.MUTED;
+import static view.SwingTheme.PAGE;
+import static view.SwingTheme.SURFACE;
+import static view.SwingTheme.TINT;
 
+/** Details and accuracy review for a single trigger warning. */
+final class WarningDetailsView extends JPanel {
     private final JLabel category = label("", 20, Font.BOLD, INK);
     private final JLabel level = label("", 12, Font.BOLD, ACCENT);
     private final JLabel metadata = label("", 13, Font.PLAIN, MUTED);
     private final JTextArea scene = area(2, SURFACE);
-    private final JTextArea thread = area(5, PAGE);
-    private final JTextArea draft = area(2, SURFACE);
-    private final JLabel count = label("", 12, Font.BOLD, MUTED);
     private final JLabel confidence = label("", 13, Font.BOLD, ACCENT);
     private final ButtonGroup startTime = new ButtonGroup();
     private final ButtonGroup endTime = new ButtonGroup();
@@ -38,7 +34,7 @@ final class CommentReviewView extends JPanel {
     private final JButton submitReview = new JButton("Submit review");
     private String warningId;
 
-    CommentReviewView(Consumer<String> post, Runnable back, AccuracyReviewAction submitAccuracy) {
+    WarningDetailsView(Runnable back, AccuracyReviewAction submitAccuracy) {
         super(new BorderLayout(0, 10));
         setBackground(PAGE);
         setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
@@ -52,11 +48,10 @@ final class CommentReviewView extends JPanel {
 
         JPanel content = stack();
         append(content, summary(), 12);
-        append(content, accuracyForm(submitAccuracy), 12);
-        append(content, commentsPanel(post), 0);
+        append(content, accuracyForm(submitAccuracy), 0);
         page.setViewportView(content);
         page.setBorder(BorderFactory.createEmptyBorder());
-        page.setPreferredSize(new Dimension(540, 640));
+        page.setPreferredSize(new Dimension(540, 380));
         page.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         page.getVerticalScrollBar().setUnitIncrement(16);
         add(page, BorderLayout.CENTER);
@@ -72,7 +67,7 @@ final class CommentReviewView extends JPanel {
         }
         headline.add(category, BorderLayout.CENTER);
         level.setOpaque(true);
-        level.setBackground(new Color(0xE7EFFD));
+        level.setBackground(TINT);
         level.setBorder(BorderFactory.createEmptyBorder(4, 9, 4, 9));
         headline.add(level, BorderLayout.EAST);
         append(summary, headline, 6);
@@ -84,35 +79,6 @@ final class CommentReviewView extends JPanel {
         append(summary, descriptionPane, 6);
         append(summary, confidence, 0);
         return summary;
-    }
-
-    private JPanel commentsPanel(Consumer<String> post) {
-        JPanel comments = card();
-        JPanel heading = row(8);
-        heading.add(label("Community comments", 16, Font.BOLD, INK), BorderLayout.CENTER);
-        count.setLabelFor(thread);
-        heading.add(count, BorderLayout.EAST);
-        append(comments, heading, 6);
-
-        thread.setEditable(false);
-        JScrollPane discussion = new JScrollPane(thread);
-        discussion.setBorder(BorderFactory.createLineBorder(EDGE));
-        append(comments, discussion, 6);
-
-        JLabel prompt = label("Comment (" + WarningComment.MAX_TEXT_LENGTH + " characters maximum)",
-                12, Font.PLAIN, MUTED);
-        prompt.setLabelFor(draft);
-        append(comments, prompt, 6);
-        JScrollPane editor = new JScrollPane(draft);
-        editor.setBorder(BorderFactory.createLineBorder(EDGE));
-        append(comments, editor, 6);
-
-        JPanel actions = row(0);
-        JButton submit = new JButton("Post comment");
-        submit.addActionListener(event -> post.accept(draft.getText()));
-        actions.add(submit, BorderLayout.EAST);
-        append(comments, actions, 0);
-        return comments;
     }
 
     private JPanel accuracyForm(AccuracyReviewAction submitAccuracy) {
@@ -181,7 +147,7 @@ final class CommentReviewView extends JPanel {
         submitReview.setEnabled(false);
     }
 
-    void display(TriggerWarning warning, String range, List<WarningComment> comments, OptionalInt score) {
+    void display(TriggerWarning warning, String range, OptionalInt score) {
         warningId = warning.getId();
         timing.setVisible(warning.getStartSeconds() != null);
         category.setText(warning.getCategory().getDisplayName());
@@ -194,22 +160,7 @@ final class CommentReviewView extends JPanel {
         scene.setText(warning.getDescription());
         scene.setCaretPosition(0);
         resetReview();
-        displayComments(comments);
         page.getViewport().setViewPosition(new Point());
-    }
-
-    void displayComments(List<WarningComment> comments) {
-        count.setText(comments.size() == 1 ? "1 comment" : comments.size() + " comments");
-        StringBuilder entries = new StringBuilder();
-        for (WarningComment item : comments) {
-            if (entries.length() > 0) {
-                entries.append("\n\n");
-            }
-            entries.append(item.getAuthorId()).append("\n").append(item.getText());
-        }
-        thread.setText(comments.isEmpty() ? "No comments yet." : entries.toString());
-        thread.setCaretPosition(0);
-        draft.setText("");
     }
 
     private static JPanel stack() {

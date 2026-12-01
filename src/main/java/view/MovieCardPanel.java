@@ -1,7 +1,6 @@
 package view;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.util.function.Consumer;
@@ -22,20 +21,19 @@ public class MovieCardPanel extends JPanel {
     private static final int POSTER_HEIGHT = 110;
     private static final int PADDING = 8;
     private static final int TITLE_FONT_SIZE = 14;
-    private static final Color POSTER_COLOR = new Color(74, 85, 162);
-    private static final Color BORDER_COLOR = new Color(200, 200, 210);
 
     public MovieCardPanel(MovieResult movie, Consumer<String> onSelect) {
         setLayout(new BorderLayout(0, PADDING));
+        setBackground(SwingTheme.SURFACE);
         setPreferredSize(new Dimension(CARD_WIDTH, CARD_HEIGHT));
         setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(BORDER_COLOR),
+                BorderFactory.createLineBorder(SwingTheme.EDGE),
                 BorderFactory.createEmptyBorder(PADDING, PADDING, PADDING, PADDING)));
 
         final JLabel poster = new JLabel(initials(movie.getTitle()), SwingConstants.CENTER);
         poster.setOpaque(true);
-        poster.setBackground(POSTER_COLOR);
-        poster.setForeground(Color.WHITE);
+        poster.setBackground(SwingTheme.TINT);
+        poster.setForeground(SwingTheme.ACCENT);
         poster.setFont(poster.getFont().deriveFont(Font.BOLD, 28f));
         poster.setPreferredSize(new Dimension(CARD_WIDTH, POSTER_HEIGHT));
         add(poster, BorderLayout.NORTH);

@@ -3,10 +3,6 @@ package view;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
 import entity.TriggerWarning;
-import entity.WarningComment;
-import use_case.comment_on_warning.CommentOnWarningInputBoundary;
-import use_case.comment_on_warning.CommentOnWarningInputData;
-import use_case.comment_on_warning.CommentOnWarningOutputBoundary;
 import use_case.community.CommunityWarningQueries;
 import use_case.create_category.CreateCategoryInputBoundary;
 import use_case.create_category.CreateCategoryInputData;
@@ -42,11 +38,11 @@ import java.util.function.Function;
 
 /** Movie-specific community warning and review forms. */
 public final class CommunityWarningsView extends JPanel implements SubmitWarningOutputBoundary,
-        CreateCategoryOutputBoundary, CommentOnWarningOutputBoundary {
+        CreateCategoryOutputBoundary {
     private static final String REVIEW = "Review";
     private static final String WARNING = "Warning";
     private static final String CATEGORY = "Category";
-    private static final String COMMENT = "Comment";
+    private static final String DETAILS = "Details";
 
     private final String movieId;
     private final String authorId;
@@ -72,11 +68,10 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     private final JTextArea description = textArea(3);
     private final JTextField categoryName = new JTextField(24);
     private final JTextArea categoryDescription = textArea(3);
-    private final CommentReviewView commentReview;
+    private final WarningDetailsView warningDetails;
 
     private SubmitWarningInputBoundary submitWarning;
     private CreateCategoryInputBoundary createCategory;
-    private CommentOnWarningInputBoundary commentOnWarning;
 
     public enum TimingReview {
         GOOD, TOO_EARLY, TOO_LATE
@@ -111,22 +106,17 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         cards.add(reviewForm(), REVIEW);
         cards.add(warningForm(), WARNING);
         cards.add(categoryForm(), CATEGORY);
-        commentReview = new CommentReviewView(text -> {
-            TriggerWarning selected = warnings.getSelectedValue();
-            commentOnWarning.execute(new CommentOnWarningInputData(selected.getId(), authorId, text));
-        }, () -> showCard(REVIEW), submitAccuracy);
-        cards.add(commentReview, COMMENT);
+        warningDetails = new WarningDetailsView(() -> showCard(REVIEW), submitAccuracy);
+        cards.add(warningDetails, DETAILS);
         add(cards, BorderLayout.CENTER);
         add(status, BorderLayout.SOUTH);
         refreshCategories(null);
         refreshWarnings(null);
     }
 
-    public void setActions(SubmitWarningInputBoundary submitWarning, CreateCategoryInputBoundary createCategory,
-                           CommentOnWarningInputBoundary commentOnWarning) {
+    public void setActions(SubmitWarningInputBoundary submitWarning, CreateCategoryInputBoundary createCategory) {
         this.submitWarning = submitWarning;
         this.createCategory = createCategory;
-        this.commentOnWarning = commentOnWarning;
     }
 
     /** Opens the review form for a warning on this movie, using its stable ID. */
@@ -139,9 +129,8 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
             prepareFailView("This trigger warning is unavailable for this movie.");
             return;
         }
-        commentReview.display(selected, timeRange(selected), queries.findCommentsByWarningId(warningId),
-                confidenceScore.apply(warningId));
-        showCard(COMMENT);
+        warningDetails.display(selected, timeRange(selected), confidenceScore.apply(warningId));
+        showCard(DETAILS);
     }
 
     private JPanel reviewForm() {
@@ -245,13 +234,6 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     }
 
     @Override
-    public void prepareSuccessView(WarningComment saved) {
-        showSelectedWarning();
-        commentReview.displayComments(queries.findCommentsByWarningId(saved.getWarningId()));
-        status.setText("Comment posted.");
-    }
-
-    @Override
     public void prepareFailView(String message) {
         status.setText(message);
     }
@@ -283,16 +265,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
                     : "Select a trigger warning to view its details.");
             return;
         }
-        StringBuilder text = new StringBuilder(warning.getSeverity().name())
-                .append(" · ").append(warning.getDescription()).append("\n\nComments\n");
-        List<WarningComment> comments = queries.findCommentsByWarningId(warning.getId());
-        if (comments.isEmpty()) {
-            text.append("No comments yet.");
-        }
-        for (WarningComment item : comments) {
-            text.append(item.getAuthorId()).append(" — ").append(item.getText()).append("\n");
-        }
-        review.setText(text.toString());
+        review.setText(warning.getSeverity().name() + " · " + warning.getDescription());
         review.setCaretPosition(0);
     }
 

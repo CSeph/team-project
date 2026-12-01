@@ -6,7 +6,6 @@ import entity.TriggerCategory;
 import entity.TriggerWarning;
 import entity.WarningComment;
 import org.junit.jupiter.api.Test;
-import use_case.comment_on_warning.CommentOnWarningInteractor;
 import use_case.create_category.CreateCategoryInteractor;
 import use_case.submit_warning.SubmitWarningInteractor;
 
@@ -36,7 +35,7 @@ class CommunityWarningsViewTest {
     private final InMemoryWarningDataAccessObject store = new InMemoryWarningDataAccessObject(List.of());
 
     @Test
-    void usersCanCreateWarnAndCommentOnTheSameMovie() throws Exception {
+    void usersCanCreateCategoryAndWarningAndOpenDetails() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             CommunityWarningsView author = open("film-a", "Alice");
             button(author, "Add warning").doClick(0);
@@ -60,26 +59,10 @@ class CommunityWarningsViewTest {
             find(reviewer, JLabel.class, label -> label.getText().contains("Entire movie"));
             assertFalse(visible(reviewer).filter(JRadioButton.class::isInstance).map(JRadioButton.class::cast)
                     .anyMatch(option -> option.getAccessibleContext().getAccessibleName().startsWith("Start time:")));
-            JTextComponent draft = text(reviewer,
-                    "Comment (" + WarningComment.MAX_TEXT_LENGTH + " characters maximum)");
-            String tooLong = "x".repeat(WarningComment.MAX_TEXT_LENGTH + 1);
-            draft.setText(tooLong);
-            button(reviewer, "Post comment").doClick(0);
-            assertEquals(tooLong, draft.getText());
-            assertTrue(store.findCommentsByWarningId(saved.getId()).isEmpty());
-            draft.setText("The flashes begin before the credits.");
-            button(reviewer, "Post comment").doClick(0);
-
-            assertTrue(((JTextArea) field(reviewer, "1 comment")).getText().contains("The flashes begin before the credits."));
-            assertEquals("", draft.getText());
+            assertEquals("A sequence of flashing lights.",
+                    find(reviewer, JTextArea.class, area -> !area.isEditable()).getText());
             button(reviewer, "Back to warning").doClick(0);
             assertTrue(button(reviewer, "View warning details").isEnabled());
-
-            CommunityWarningsView reopened = open("film-a", "Alice");
-            String review = find(reopened, JTextArea.class, area -> !area.isEditable()).getText();
-            assertTrue(review.contains("A sequence of flashing lights."));
-            assertTrue(review.contains("Bob"));
-            assertTrue(review.contains("The flashes begin before the credits."));
 
             CommunityWarningsView otherMovie = open("film-b", "Bob");
             assertEquals(0, warnings(otherMovie).getModel().getSize());
@@ -122,36 +105,31 @@ class CommunityWarningsViewTest {
             assertFalse(button(view, "View warning details").isEnabled());
             view.openReviewForm("second");
             find(view, JLabel.class, label -> label.getText().contains("00:00:20 – 00:00:25"));
-            text(view, "Comment (" + WarningComment.MAX_TEXT_LENGTH + " characters maximum)")
-                    .setText("Review of the second scene");
-            button(view, "Post comment").doClick(0);
-            assertEquals("Review of the second scene", store.findCommentsByWarningId("second").get(0).getText());
-            assertTrue(store.findCommentsByWarningId("first").isEmpty());
-            assertTrue(store.findCommentsByWarningId("foreign").isEmpty());
+            assertEquals("Second scene", find(view, JTextArea.class, area -> !area.isEditable()).getText());
         });
     }
 
     @Test
-    void detailsAndAccuracyReviewAreIndependentOfPostingAComment() throws Exception {
+    void detailsOfferAccuracyReviewWithoutCommunityComments() throws Exception {
         TriggerCategory category = TriggerCategory.community("Flashes", "Flashing lights");
         store.saveWarning(new TriggerWarning("first", "film-a", "Alice", category,
                 10, 15, "First scene", SeverityThreshold.HIGH));
         SwingUtilities.invokeAndWait(() -> {
-            CommunityWarningsView commenter = open("film-a", "Alice");
-            commenter.openReviewForm("first");
-            String draftLabel = "Comment (" + WarningComment.MAX_TEXT_LENGTH + " characters maximum)";
-            text(commenter, draftLabel).setText("Existing comment");
-            button(commenter, "Post comment").doClick(0);
+            store.addCommentIfWarningExists(new WarningComment("first", "Alice", "Existing comment"));
 
             List<String> submitted = new ArrayList<>();
             CommunityWarningsView view = new CommunityWarningsView("film-a", "Bob", store,
                     id -> OptionalInt.of(87), (id, start, end, description, severity) ->
                             submitted.add(id + "/" + start + "/" + end + "/" + description + "/" + severity));
+            assertFalse(find(view, JTextArea.class, area -> !area.isEditable()).getText().contains("Existing comment"));
             button(view, "View warning details").doClick(0);
             find(view, JLabel.class, label -> "Community confidence score: 87%".equals(label.getText()));
             assertEquals("First scene", find(view, JTextArea.class, area -> !area.isEditable()).getText());
-            assertTrue(text(view, "1 comment").getText().contains("Existing comment"));
-            assertTrue(text(view, draftLabel).getText().isEmpty());
+            assertFalse(visible(view).filter(JButton.class::isInstance).map(JButton.class::cast)
+                    .anyMatch(button -> "Post comment".equals(button.getText())));
+            assertFalse(visible(view).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                    .anyMatch(label -> "Community comments".equals(label.getText())));
+            assertEquals(1, visible(view).filter(JTextArea.class::isInstance).count());
             assertFalse(button(view, "Submit review").isEnabled());
             radio(view, "Start time: Good").doClick(0);
             button(view, "Submit review").doClick(0);
@@ -165,21 +143,20 @@ class CommunityWarningsViewTest {
             assertTrue(radio(view, "Description: Inaccurate").isSelected());
             assertTrue(radio(view, "Severity: Accurate").isSelected());
             button(view, "Submit review").doClick(0);
-            text(view, draftLabel).setText("Draft comment");
             button(view, "Cancel review").doClick(0);
 
             assertFalse(visible(view).filter(JRadioButton.class::isInstance).map(JRadioButton.class::cast)
                     .anyMatch(JRadioButton::isSelected));
             assertFalse(button(view, "Submit review").isEnabled());
-            assertEquals("Draft comment", text(view, draftLabel).getText());
             assertEquals(List.of("first/GOOD/null/null/null", "first/TOO_EARLY/TOO_LATE/INACCURATE/ACCURATE"),
                     submitted);
             assertEquals(1, store.findCommentsByWarningId("first").size());
 
-            commenter.openReviewForm("first");
-            find(commenter, JLabel.class, label -> "Community confidence score: Unavailable".equals(label.getText()));
-            radio(commenter, "Description: Accurate").doClick(0);
-            assertFalse(button(commenter, "Submit review").isEnabled());
+            CommunityWarningsView unconnected = open("film-a", "Alice");
+            unconnected.openReviewForm("first");
+            find(unconnected, JLabel.class, label -> "Community confidence score: Unavailable".equals(label.getText()));
+            radio(unconnected, "Description: Accurate").doClick(0);
+            assertFalse(button(unconnected, "Submit review").isEnabled());
         });
     }
 
@@ -210,13 +187,12 @@ class CommunityWarningsViewTest {
     }
 
     @Test
-    void previousWarningsAndCommentsFromDifferentAuthorsRemainVisible() throws Exception {
+    void previousWarningsFromDifferentAuthorsRemainVisible() throws Exception {
         TriggerCategory category = TriggerCategory.community("Flashes", "Flashing lights");
         store.addCategoryIfAbsent(category);
         store.saveWarning(new TriggerWarning("first", "film-a", "Alice", category, null, null,
                 "First warning", SeverityThreshold.HIGH));
         SwingUtilities.invokeAndWait(() -> {
-            String draftLabel = "Comment (" + WarningComment.MAX_TEXT_LENGTH + " characters maximum)";
             CommunityWarningsView bob = open("film-a", "Bob");
             button(bob, "Add warning").doClick(0);
             combo(bob, "Category").setSelectedIndex(0);
@@ -230,24 +206,12 @@ class CommunityWarningsViewTest {
             entries.setSelectedIndex(0);
             assertEquals("Alice", ((TriggerWarning) entries.getSelectedValue()).getAuthorId());
             button(bob, "View warning details").doClick(0);
-            text(bob, draftLabel).setText("Bob's comment");
-            button(bob, "Post comment").doClick(0);
-
-            CommunityWarningsView carol = open("film-a", "Carol");
-            warnings(carol).setSelectedIndex(0);
-            button(carol, "View warning details").doClick(0);
-            assertTrue(text(carol, "1 comment").getText().contains("Bob's comment"));
-            text(carol, draftLabel).setText("Carol's comment");
-            button(carol, "Post comment").doClick(0);
-
-            String thread = text(carol, "2 comments").getText();
-            assertTrue(thread.contains("Bob\nBob's comment"));
-            assertTrue(thread.contains("Carol\nCarol's comment"));
-            button(carol, "Back to warning").doClick(0);
-            assertEquals(2, warnings(carol).getModel().getSize());
-            warnings(carol).setSelectedIndex(1);
-            button(carol, "View warning details").doClick(0);
-            assertEquals("No comments yet.", text(carol, "0 comments").getText());
+            assertEquals("First warning", find(bob, JTextArea.class, area -> !area.isEditable()).getText());
+            button(bob, "Back to warning").doClick(0);
+            assertEquals(2, warnings(bob).getModel().getSize());
+            warnings(bob).setSelectedIndex(1);
+            button(bob, "View warning details").doClick(0);
+            assertEquals("Second warning", find(bob, JTextArea.class, area -> !area.isEditable()).getText());
         });
     }
 
@@ -261,8 +225,7 @@ class CommunityWarningsViewTest {
 
     private CommunityWarningsView open(String movieId, String authorId) {
         CommunityWarningsView view = new CommunityWarningsView(movieId, authorId, store);
-        view.setActions(new SubmitWarningInteractor(store, view), new CreateCategoryInteractor(store, view),
-                new CommentOnWarningInteractor(store, view));
+        view.setActions(new SubmitWarningInteractor(store, view), new CreateCategoryInteractor(store, view));
         return view;
     }
 

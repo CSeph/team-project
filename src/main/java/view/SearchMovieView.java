@@ -267,7 +267,7 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
 
     private void showMessage(String message, boolean isError) {
         messageLabel.setText(message);
-        messageLabel.setForeground(isError ? ERROR_COLOR : Color.DARK_GRAY);
+        messageLabel.setForeground(isError ? ERROR_COLOR : SwingTheme.MUTED);
     }
 
     public String getViewName() {
