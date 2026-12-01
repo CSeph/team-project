@@ -46,6 +46,19 @@ import use_case.account.signup.SignupOutputData;
 class AccountCsvEndToEndTest {
   @TempDir Path directory;
 
+  /**
+   * Checks behavior with temporary shared account tables and the real signup, login, password, and
+   * logout interactors.
+   *
+   * <ul>
+   *   <li>Input: temporary shared account tables and the real signup, login, password, and logout
+   *       interactors.
+   *   <li>Action: create an account, reject duplicate and invalid login, edit preferences and
+   *       password, reload, and log out.
+   *   <li>Output: credentials and selections persist while old credentials and the ended session
+   *       are rejected.
+   * </ul>
+   */
   @Test
   void existingUseCasesPersistCredentialsAndEditablePreferencesAcrossReloads() throws Exception {
     final FileUserDataAccessObject initial = store();
@@ -100,6 +113,17 @@ class AccountCsvEndToEndTest {
     assertNull(loggedInStore.getCurrentUsername());
   }
 
+  /**
+   * Checks behavior with a signed-in account with a saved trigger preference.
+   *
+   * <ul>
+   *   <li>Input: a signed-in account with a saved trigger preference.
+   *   <li>Action: load settings, rename the account, edit its password and preferences, and reopen
+   *       storage.
+   *   <li>Output: the same account object is retained and the renamed credentials and selections
+   *       persist.
+   * </ul>
+   */
   @Test
   void mainSettingsRenameAndPasswordEditingReuseTheSameAccountAndPreferenceStorage() {
     final FileUserDataAccessObject accounts = store();
@@ -132,6 +156,18 @@ class AccountCsvEndToEndTest {
     assertNull(reopened.getCurrentUsername());
   }
 
+  /**
+   * Checks behavior with two existing accounts and settings requests with a stale owner, taken
+   * name, or missing image.
+   *
+   * <ul>
+   *   <li>Input: two existing accounts and settings requests with a stale owner, taken name, or
+   *       missing image.
+   *   <li>Action: submit each invalid settings update.
+   *   <li>Output: the original session, account names, passwords, and stored records remain
+   *       unchanged.
+   * </ul>
+   */
   @Test
   void mainSettingsRejectStaleSessionsDuplicateNamesAndUnavailablePictures() {
     final FileUserDataAccessObject accounts = store();
@@ -158,6 +194,16 @@ class AccountCsvEndToEndTest {
     assertEquals("other", store().get("Other").getPassword());
   }
 
+  /**
+   * Checks behavior with a selected temporary PNG and an account with edited trigger selections.
+   *
+   * <ul>
+   *   <li>Input: a selected temporary PNG and an account with edited trigger selections.
+   *   <li>Action: save settings with a new username, password, and picture.
+   *   <li>Output: the picture is copied into managed storage and reopened account details retain it
+   *       and the selections.
+   * </ul>
+   */
   @Test
   void mainSettingsCopyProfilePicturesAndKeepRenamedAccountSelections() throws Exception {
     final FileUserDataAccessObject accounts = store();

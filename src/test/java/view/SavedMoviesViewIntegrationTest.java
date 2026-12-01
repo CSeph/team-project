@@ -30,8 +30,26 @@ import use_case.saved_movies.SavedMoviesOutputBoundary;
 import use_case.saved_movies.SavedMoviesOutputData;
 import use_case.search_movie.MovieResult;
 
+/**
+ * Documents saved-movie scenarios through the application boundaries and presentation controls.
+ *
+ * <ul>
+ *   <li>Given: explicit account context and deterministic provider or UI fixtures.
+ *   <li>When: the tested operation or failure is submitted through the production boundary.
+ *   <li>Then: assertions verify account isolation, committed state, and safe presentation.
+ * </ul>
+ */
 @Tag("integration")
 class SavedMoviesViewIntegrationTest {
+  /**
+   * Scenario: an independently embedded metadata panel without a saved-movie controller.
+   *
+   * <ul>
+   *   <li>Given: an independently embedded metadata panel without a saved-movie controller.
+   *   <li>When: movie metadata is displayed.
+   *   <li>Then: account saving remains hidden and disabled.
+   * </ul>
+   */
   @Test
   void standaloneMetadataPanelKeepsAccountSavingHidden() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -45,6 +63,15 @@ class SavedMoviesViewIntegrationTest {
         });
   }
 
+  /**
+   * Scenario: a details panel connected to the saved-movie boundaries.
+   *
+   * <ul>
+   *   <li>Given: a details panel connected to the saved-movie boundaries.
+   *   <li>When: a selected movie is saved and then removed through its button.
+   *   <li>Then: the current immutable movie is submitted and the button label follows membership.
+   * </ul>
+   */
   @Test
   void detailsButtonLoadsStatusSavesAndRemovesTheDisplayedMovie() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -69,6 +96,15 @@ class SavedMoviesViewIntegrationTest {
         });
   }
 
+  /**
+   * Scenario: a selected movie with persistence work held in a worker queue.
+   *
+   * <ul>
+   *   <li>Given: a selected movie with persistence work held in a worker queue.
+   *   <li>When: Save is clicked repeatedly before the worker finishes.
+   *   <li>Then: the button disables immediately and only one save request is submitted.
+   * </ul>
+   */
   @Test
   void pendingWriteDisablesRepeatedClicksUntilTheOutcomeArrives() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -93,6 +129,15 @@ class SavedMoviesViewIntegrationTest {
         });
   }
 
+  /**
+   * Scenario: saved status belonging to a previous selection.
+   *
+   * <ul>
+   *   <li>Given: saved status belonging to a previous selection.
+   *   <li>When: different or failed metadata replaces the displayed movie.
+   *   <li>Then: saving stays disabled until membership matches valid current metadata.
+   * </ul>
+   */
   @Test
   void staleStatusCannotSaveAnotherMovieAndMissingDetailsDisableSaving() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -113,6 +158,15 @@ class SavedMoviesViewIntegrationTest {
         });
   }
 
+  /**
+   * Scenario: a membership lookup failure or a later write failure with known membership.
+   *
+   * <ul>
+   *   <li>Given: a membership lookup failure or a later write failure with known membership.
+   *   <li>When: the details panel receives the corresponding error.
+   *   <li>Then: unknown status stays disabled while a confirmed failed write can be retried.
+   * </ul>
+   */
   @Test
   void statusFailureStaysDisabledButFailedWriteCanBeRetried() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -136,6 +190,15 @@ class SavedMoviesViewIntegrationTest {
         });
   }
 
+  /**
+   * Scenario: a normal search card and an optionally removable saved card.
+   *
+   * <ul>
+   *   <li>Given: a normal search card and an optionally removable saved card.
+   *   <li>When: their action buttons are inspected and clicked.
+   *   <li>Then: search navigation stays unchanged and Remove follows View details on saved cards.
+   * </ul>
+   */
   @Test
   void searchCardsRemainUnchangedWhileSavedCardsPutRemoveBelowDetails() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -159,6 +222,15 @@ class SavedMoviesViewIntegrationTest {
         });
   }
 
+  /**
+   * Scenario: a profile view without the optional movie-removal callback.
+   *
+   * <ul>
+   *   <li>Given: a profile view without the optional movie-removal callback.
+   *   <li>When: saved cards are rendered.
+   *   <li>Then: the original details-only card controls remain unchanged.
+   * </ul>
+   */
   @Test
   void profileWithoutRemovalCallbackKeepsTheOriginalDetailsOnlyCards() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -172,6 +244,15 @@ class SavedMoviesViewIntegrationTest {
         });
   }
 
+  /**
+   * Scenario: a profile connected to selection and removal callbacks.
+   *
+   * <ul>
+   *   <li>Given: a profile connected to selection and removal callbacks.
+   *   <li>When: a card is selected, removed, and refreshed with an empty collection.
+   *   <li>Then: callbacks receive the provider identity and the removed card disappears.
+   * </ul>
+   */
   @Test
   void profileRemovalCallbackGetsMovieIdAndRefreshClearsTheRemovedCard() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -265,20 +346,20 @@ class SavedMoviesViewIntegrationTest {
     private SavedMoviesInputBoundary useCase(SavedMoviesOutputBoundary presenter) {
       return new SavedMoviesInputBoundary() {
         @Override
-        public void load(String id) {
+        public void load(String username, String id) {
           calls.add("load:" + id);
           presenter.prepareSuccessView(output(id, savedMovie != null));
         }
 
         @Override
-        public void save(Movie movie) {
+        public void save(String username, Movie movie) {
           calls.add("save:" + movie.getId());
           savedMovie = movie;
           presenter.prepareSuccessView(output(movie.getId(), true));
         }
 
         @Override
-        public void remove(String id) {
+        public void remove(String username, String id) {
           calls.add("remove:" + id);
           savedMovie = null;
           presenter.prepareSuccessView(output(id, false));

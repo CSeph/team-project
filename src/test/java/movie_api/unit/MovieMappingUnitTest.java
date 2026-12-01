@@ -19,6 +19,15 @@ import org.junit.jupiter.params.provider.ValueSource;
 class MovieMappingUnitTest {
   private static final String ITEM = "{\"id\":42,\"name\":\"A movie\",\"itemTypeId\":15}";
 
+  /**
+   * Checks behavior with a provider item containing only its required identity, name, and type.
+   *
+   * <ul>
+   *   <li>Input: a provider item containing only its required identity, name, and type.
+   *   <li>Action: map the search response.
+   *   <li>Output: optional metadata remains absent and reports are explicitly not requested.
+   * </ul>
+   */
   @Test
   void missingOptionalMetadataNeverInventsRatingYearOrDescription() {
     final Movie movie = MovieJsonMapper.fromSearchApi(new JSONObject(ITEM));
@@ -31,6 +40,17 @@ class MovieMappingUnitTest {
     assertFalse(movie.getApiData().containsKey("ratings"));
   }
 
+  /**
+   * Checks behavior with provider fixtures with invalid identity, title, genre, or year fields.
+   *
+   * <ul>
+   *   <li>Input: provider fixtures with invalid identity, title, genre, or year fields.
+   *   <li>Action: map each malformed item.
+   *   <li>Output: invalid required data is rejected before reaching the movie entity.
+   * </ul>
+   *
+   * @param json malformed provider item supplied by the fixture
+   */
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -50,6 +70,15 @@ class MovieMappingUnitTest {
     assertThrows(RuntimeException.class, () -> MovieJsonMapper.fromSearchApi(new JSONObject(json)));
   }
 
+  /**
+   * Checks behavior with a provider object with explicit null year, genre, and poster fields.
+   *
+   * <ul>
+   *   <li>Input: a provider object with explicit null year, genre, and poster fields.
+   *   <li>Action: map the search item.
+   *   <li>Output: native null fields are retained while typed optional values use unknown defaults.
+   * </ul>
+   */
   @Test
   void optionalExplicitNullsRemainInTheNativeSnapshot() {
     final JSONObject item =
@@ -63,6 +92,16 @@ class MovieMappingUnitTest {
     assertEquals(0, movie.getReleaseYear());
   }
 
+  /**
+   * Checks behavior with positive timed and untimed reports plus a negative vote.
+   *
+   * <ul>
+   *   <li>Input: positive timed and untimed reports plus a negative vote.
+   *   <li>Action: map details and community reports.
+   *   <li>Output: timed positive warnings are sorted first and native report data remains
+   *       available.
+   * </ul>
+   */
   @Test
   void validTimestampReportsAreSortedBeforeUnknownTimestamps() {
     final JSONObject item =
@@ -102,6 +141,17 @@ class MovieMappingUnitTest {
     assertEquals(4, ((List<?>) movie.getApiData().get("ratings")).size());
   }
 
+  /**
+   * Checks behavior with negative or out-of-range report time components.
+   *
+   * <ul>
+   *   <li>Input: negative or out-of-range report time components.
+   *   <li>Action: map each report timestamp.
+   *   <li>Output: invalid timing remains unknown rather than creating a false timeline position.
+   * </ul>
+   *
+   * @param component invalid report time component supplied by the fixture
+   */
   @ParameterizedTest
   @ValueSource(ints = {-1, 60, 100})
   void impossibleMinuteAndSecondValuesRemainUnknown(int component) {
@@ -114,6 +164,16 @@ class MovieMappingUnitTest {
     assertNull(movie.getWarnings().get(0).getStartMillis());
   }
 
+  /**
+   * Checks behavior with a report with safe-resume components but no trigger start.
+   *
+   * <ul>
+   *   <li>Input: a report with safe-resume components but no trigger start.
+   *   <li>Action: map the report.
+   *   <li>Output: safe resume remains unknown while available cue text and fallback topic name are
+   *       retained.
+   * </ul>
+   */
   @Test
   void missingStartNeverCreatesSafeResumeWithoutTriggerTime() {
     final JSONObject rating =
@@ -129,6 +189,15 @@ class MovieMappingUnitTest {
     assertEquals("Topic 153", movie.getWarnings().get(0).getTopicName());
   }
 
+  /**
+   * Checks behavior with a report whose safe-resume timestamp precedes its start.
+   *
+   * <ul>
+   *   <li>Input: a report whose safe-resume timestamp precedes its start.
+   *   <li>Action: map the report.
+   *   <li>Output: the impossible resume value is omitted.
+   * </ul>
+   */
   @Test
   void safeResumeBeforeStartIsDiscarded() {
     final JSONObject rating =
@@ -146,6 +215,15 @@ class MovieMappingUnitTest {
             .getEndMillis());
   }
 
+  /**
+   * Checks behavior with a foreign item report or repeated report identity.
+   *
+   * <ul>
+   *   <li>Input: a foreign item report or repeated report identity.
+   *   <li>Action: map each details response.
+   *   <li>Output: cross-item or duplicate reports are rejected.
+   * </ul>
+   */
   @Test
   void foreignReportsAndDuplicateReportIdsAreRejected() {
     assertThrows(
@@ -160,6 +238,17 @@ class MovieMappingUnitTest {
                 new JSONObject(ITEM), new JSONArray().put(report(1)).put(report(1)), null));
   }
 
+  /**
+   * Checks behavior with the same movie with either failed report retrieval or a successful empty
+   * array.
+   *
+   * <ul>
+   *   <li>Input: the same movie with either failed report retrieval or a successful empty array.
+   *   <li>Action: map both outcomes.
+   *   <li>Output: unavailable reports use null and a failure status while successful emptiness
+   *       remains an available empty list.
+   * </ul>
+   */
   @Test
   void unavailableReportsDifferFromAnEmptySuccessfulResponse() {
     final Movie unavailable =
@@ -173,6 +262,15 @@ class MovieMappingUnitTest {
     assertEquals("available", empty.getWarningFetchStatus());
   }
 
+  /**
+   * Checks behavior with malformed vote counts and a foreign negative report.
+   *
+   * <ul>
+   *   <li>Input: malformed vote counts and a foreign negative report.
+   *   <li>Action: map each ratings response.
+   *   <li>Output: invalid content raises an error instead of implying the movie has no triggers.
+   * </ul>
+   */
   @Test
   void malformedVotesAndForeignNoReportsCannotBeMistakenForNoTriggers() {
     for (Object vote : List.of("1", "bad", -1, 2)) {

@@ -83,6 +83,7 @@ public class AppBuilder {
     private EditTriggerProfileController editTriggerProfileController;
     private MovieApiFactory movieApi;
     private SavedMoviesDataAccessInterface savedMovies;
+    private interface_adapter.ViewManagerModelListener searchSessionObserver;
 
     public AppBuilder() {
         cardPanel.setLayout(cardLayout);
@@ -205,6 +206,34 @@ public class AppBuilder {
                 ? MovieApiFactory.fromConfiguration() : movieApi;
         new MovieFeature(movies).install(cardPanel, searchMovieView, searchMovieViewModel,
                 profileOverviewView, viewSwitcher, savedMovies(), profileOverviewViewModel);
+        if (searchSessionObserver == null) {
+            searchSessionObserver = new interface_adapter.ViewManagerModelListener() {
+                private String lastUsername = userDataAccessObject.getCurrentUsername();
+
+                /**
+                 * Clears search only when navigation observes a different account session.
+                 *
+                 * <ul>
+                 *   <li>Input: existing login, logout, signup, or settings navigation
+                 *       notifies.</li>
+                 *   <li>Action: compares account names and resets search before the next
+                 *       action.</li>
+                 *   <li>Output: another account cannot see or repopulate the previous search.</li>
+                 * </ul>
+                 *
+                 * <p>SOLID: OCP extends cleanup without account changes. Pattern: Observer.
+                 */
+                @Override
+                public void viewChanged() {
+                    final String username = userDataAccessObject.getCurrentUsername();
+                    if (!java.util.Objects.equals(lastUsername, username)) {
+                        lastUsername = username;
+                        searchMovieView.resetSearch();
+                    }
+                }
+            };
+            viewManagerModel.addListener(searchSessionObserver);
+        }
         return this;
     }
 

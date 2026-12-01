@@ -159,6 +159,24 @@ public class SearchMovieController {
   }
 
   /**
+   * Invalidates unfinished search work when the application changes account sessions.
+   *
+   * <ul>
+   *   <li>Input: the search view receives a synchronous session-reset notification.
+   *   <li>Action: advances the asynchronous decorator's revision without sending another query.
+   *   <li>Output: queued work and already queued responses from the previous session are ignored.
+   * </ul>
+   *
+   * <p>SOLID: SRP leaves control clearing to the view and retrieval to the use case. Pattern:
+   * Decorator adds cancellation to the asynchronous input boundary.
+   */
+  public void cancelPendingSearch() {
+    if (searchMovieInteractor instanceof AsyncSearch) {
+      ((AsyncSearch) searchMovieInteractor).cancel();
+    }
+  }
+
+  /**
    * Decorates the input port with worker dispatch and stale-response suppression.
    *
    * <ul>
@@ -231,6 +249,9 @@ public class SearchMovieController {
       final long request = revision.incrementAndGet();
       worker.execute(
           () -> {
+            if (revision.get() != request) {
+              return;
+            }
             final SearchMovieInputBoundary useCase = useCases.apply(output(request));
             useCase.execute(input);
             if (revision.get() == request) {
@@ -255,7 +276,27 @@ public class SearchMovieController {
     @Override
     public void loadFilterOptions() {
       final long request = revision.get();
-      worker.execute(() -> useCases.apply(output(request)).loadFilterOptions());
+      worker.execute(
+          () -> {
+            if (revision.get() == request) {
+              useCases.apply(output(request)).loadFilterOptions();
+            }
+          });
+    }
+
+    /**
+     * Cancels the previous session's pending retrieval and presentation callbacks.
+     *
+     * <ul>
+     *   <li>Input: the outer controller reports an account-session reset.
+     *   <li>Action: advances the same revision checked by workers and UI callbacks.
+     *   <li>Output: no cancelled query, failure, or filter response can repopulate search state.
+     * </ul>
+     *
+     * <p>SOLID: OCP adds cancellation without changing search business rules. Pattern: Decorator.
+     */
+    private void cancel() {
+      revision.incrementAndGet();
     }
 
     /**

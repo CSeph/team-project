@@ -16,6 +16,15 @@ import org.junit.jupiter.api.Test;
 
 /** Guards the dependency boundaries exposed to teammates' future UI implementations. */
 class ApiCsvArchitectureTest {
+  /**
+   * Checks behavior with movie entities and application-boundary source files.
+   *
+   * <ul>
+   *   <li>Input: movie entities and application-boundary source files.
+   *   <li>Action: inspect every imported dependency.
+   *   <li>Output: business rules depend only on inner-layer types and standard collection values.
+   * </ul>
+   */
   @Test
   void businessRulesDoNotImportHttpJsonCsvOrSwingDetails() throws IOException {
     final List<Path> sources = new ArrayList<>();
@@ -52,6 +61,15 @@ class ApiCsvArchitectureTest {
     }
   }
 
+  /**
+   * Checks behavior with search, details, and saved-movie control-adapter source files.
+   *
+   * <ul>
+   *   <li>Input: search, details, and saved-movie control-adapter source files.
+   *   <li>Action: scan imports for concrete UI, transport, JSON, or persistence dependencies.
+   *   <li>Output: the control adapters retain their inward-facing dependency boundaries.
+   * </ul>
+   */
   @Test
   void movieControlAdaptersDoNotDependOnSwingHttpOrConcreteDaos() throws IOException {
     for (String directory : List.of("search_movie", "movie_details", "saved_movies")) {

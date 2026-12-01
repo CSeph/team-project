@@ -36,6 +36,16 @@ class FileSavedMoviesDataAccessObjectTest {
     accounts.save(new User("Sarina", "other password"));
   }
 
+  /**
+   * Checks behavior with existing accounts but no saved-movie CSV.
+   *
+   * <ul>
+   *   <li>Input: existing accounts but no saved-movie CSV.
+   *   <li>Action: read both collections, remove an absent movie, and change the shared session.
+   *   <li>Output: empty collections do not create a file and session reads follow the account
+   *       provider.
+   * </ul>
+   */
   @Test
   void missingCollectionStartsEmptyWithoutCreatingStorage() {
     final FileSavedMoviesDataAccessObject data = store();
@@ -52,6 +62,16 @@ class FileSavedMoviesDataAccessObjectTest {
     assertNull(data.getCurrentUsername());
   }
 
+  /**
+   * Checks behavior with two accounts saving some of the same movie IDs.
+   *
+   * <ul>
+   *   <li>Input: two accounts saving some of the same movie IDs.
+   *   <li>Action: save, replace, remove repeatedly, and reopen their collections.
+   *   <li>Output: IDs are unique per account, removals are idempotent, and other users retain their
+   *       movies.
+   * </ul>
+   */
   @Test
   void saveReplaceRemoveAndReopenKeepPerAccountCollectionsSeparate() {
     final FileSavedMoviesDataAccessObject data = store();
@@ -71,6 +91,15 @@ class FileSavedMoviesDataAccessObjectTest {
     assertEquals(HEADER, read(data.getSavedMoviesPath()));
   }
 
+  /**
+   * Checks behavior with a valid CSV row whose account is currently absent.
+   *
+   * <ul>
+   *   <li>Input: a valid CSV row whose account is currently absent.
+   *   <li>Action: open storage and attempt missing-account reads and mutations.
+   *   <li>Output: startup succeeds while access is rejected and the orphan row is left unchanged.
+   * </ul>
+   */
   @Test
   void missingAccountsDoNotPreventLoadingOrPermitAccessToTheirSavedMovies() throws Exception {
     final Path file = directory.resolve("saved_movies.csv");
@@ -88,6 +117,16 @@ class FileSavedMoviesDataAccessObjectTest {
     assertEquals(original, Files.readString(file));
   }
 
+  /**
+   * Checks behavior with an orphan saved row alongside another existing account.
+   *
+   * <ul>
+   *   <li>Input: an orphan saved row alongside another existing account.
+   *   <li>Action: edit the existing account's collection, reload, and restore the absent account.
+   *   <li>Output: the orphan metadata survives unrelated edits and remains available to the
+   *       restored account.
+   * </ul>
+   */
   @Test
   void existingAccountEditsRetainMissingAccountsMoviesAcrossReloads() throws Exception {
     final Path file = directory.resolve("saved_movies.csv");
@@ -112,6 +151,16 @@ class FileSavedMoviesDataAccessObjectTest {
     assertTrue(store().getSavedMovies("Toby").isEmpty());
   }
 
+  /**
+   * Checks behavior with a saved collection cached before the real account-settings rename.
+   *
+   * <ul>
+   *   <li>Input: a saved collection cached before the real account-settings rename.
+   *   <li>Action: rename that same account, access its new collection, and reopen both tables.
+   *   <li>Output: the saved movie follows the renamed owner and remains separate from the other
+   *       account.
+   * </ul>
+   */
   @Test
   void usernameEditingMovesTheExistingAccountsSavedMoviesOnNextAccess() throws Exception {
     store().saveMovie("Toby", movie("42", "Minions"));
@@ -134,6 +183,16 @@ class FileSavedMoviesDataAccessObjectTest {
     assertNull(reopenedAccounts.get("Toby"));
   }
 
+  /**
+   * Checks behavior with a renamed account whose movie CSV has been replaced by a directory.
+   *
+   * <ul>
+   *   <li>Input: a renamed account whose movie CSV has been replaced by a directory.
+   *   <li>Action: attempt owner migration, restore the file, and retry.
+   *   <li>Output: the failed write loses no movies and the subsequent migration persists
+   *       successfully.
+   * </ul>
+   */
   @Test
   void failedOwnerRenameRetainsTheCollectionAndCanBeRetried() throws Exception {
     final FileSavedMoviesDataAccessObject data = store();
@@ -153,6 +212,17 @@ class FileSavedMoviesDataAccessObjectTest {
     assertTrue(data.getSavedMovies("Sarina").isEmpty());
   }
 
+  /**
+   * Checks behavior with movie fields and an in-memory account name containing quotes, commas,
+   * Unicode, and line breaks.
+   *
+   * <ul>
+   *   <li>Input: movie fields and an in-memory account name containing quotes, commas, Unicode, and
+   *       line breaks.
+   *   <li>Action: save the movie and reopen only its saved-movie table.
+   *   <li>Output: all metadata is preserved through quoted UTF-8 CSV encoding.
+   * </ul>
+   */
   @Test
   void quotesCommasUnicodeAndNewlinesInMovieFieldsAndUsernamesRoundTrip() {
     final String username = "To,by\n名字 \"A\"";
@@ -179,6 +249,15 @@ class FileSavedMoviesDataAccessObjectTest {
     assertTrue(read(data.getSavedMoviesPath()).contains("\"\"映画\"\""));
   }
 
+  /**
+   * Checks behavior with a movie without poster, genres, overview, known year, or rating.
+   *
+   * <ul>
+   *   <li>Input: a movie without poster, genres, overview, known year, or rating.
+   *   <li>Action: save, reopen, and attempt to mutate the returned list.
+   *   <li>Output: unknown values remain honest placeholders and collection snapshots are immutable.
+   * </ul>
+   */
   @Test
   void absentOptionalMetadataAndUnknownYearAndRatingRoundTrip() {
     final FileSavedMoviesDataAccessObject data = store();
@@ -192,6 +271,17 @@ class FileSavedMoviesDataAccessObjectTest {
     assertThrows(UnsupportedOperationException.class, () -> data.getSavedMovies("Toby").clear());
   }
 
+  /**
+   * Checks behavior with an existing saved movie plus invalid users, IDs, null movies, years, and
+   * ratings.
+   *
+   * <ul>
+   *   <li>Input: an existing saved movie plus invalid users, IDs, null movies, years, and ratings.
+   *   <li>Action: attempt each invalid storage operation.
+   *   <li>Output: validation rejects the requests without changing committed bytes or the current
+   *       collection.
+   * </ul>
+   */
   @Test
   void invalidMutationsLeaveStoredCollectionUnchanged() {
     final FileSavedMoviesDataAccessObject data = store();
@@ -218,6 +308,18 @@ class FileSavedMoviesDataAccessObjectTest {
     assertEquals("42", data.getSavedMovies("Toby").get(0).getId());
   }
 
+  /**
+   * Checks behavior with an existing collection with an oversized replacement or directory blocking
+   * the file.
+   *
+   * <ul>
+   *   <li>Input: an existing collection with an oversized replacement or directory blocking the
+   *       file.
+   *   <li>Action: attempt the unsupported write and removal.
+   *   <li>Output: IO-related failures preserve committed data and memory without leaving temporary
+   *       files.
+   * </ul>
+   */
   @Test
   void failedWritesLeaveDiskAndMemoryIntactAndRemoveTemporaryFiles() throws Exception {
     final FileSavedMoviesDataAccessObject data = store();
@@ -237,6 +339,15 @@ class FileSavedMoviesDataAccessObjectTest {
     assertEquals(1, data.getSavedMovies("Toby").size());
   }
 
+  /**
+   * Checks behavior with sixteen distinct movies submitted through one shared store.
+   *
+   * <ul>
+   *   <li>Input: sixteen distinct movies submitted through one shared store.
+   *   <li>Action: run concurrent save tasks and reopen the CSV.
+   *   <li>Output: all sixteen movies survive both in memory and on disk.
+   * </ul>
+   */
   @Test
   void concurrentSavesThroughOneSharedInstanceDoNotLoseMovies() throws Exception {
     final FileSavedMoviesDataAccessObject data = store();
@@ -257,6 +368,18 @@ class FileSavedMoviesDataAccessObjectTest {
     assertEquals(16, store().getSavedMovies("Toby").size());
   }
 
+  /**
+   * Checks behavior with malformed headers, missing identities, invalid metadata, or duplicate CSV
+   * rows.
+   *
+   * <ul>
+   *   <li>Input: malformed headers, missing identities, invalid metadata, or duplicate CSV rows.
+   *   <li>Action: open each damaged saved-movie table.
+   *   <li>Output: validation fails without overwriting the original file.
+   * </ul>
+   *
+   * @param malformed malformed CSV content supplied by the fixture
+   */
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -285,6 +408,15 @@ class FileSavedMoviesDataAccessObjectTest {
     assertEquals(text, Files.readString(file));
   }
 
+  /**
+   * Checks behavior with a saved-movie path occupied by a directory or symbolic link.
+   *
+   * <ul>
+   *   <li>Input: a saved-movie path occupied by a directory or symbolic link.
+   *   <li>Action: attempt to open either unsupported storage location.
+   *   <li>Output: the store rejects it and leaves the linked target unchanged.
+   * </ul>
+   */
   @Test
   void rejectsDirectoryOrSymbolicLinkWithoutChangingItsTarget() throws Exception {
     final Path file = directory.resolve("saved_movies.csv");

@@ -27,6 +27,17 @@ import org.junit.jupiter.api.Test;
 
 @Tag("integration")
 class MovieMetadataPanelIntegrationTest {
+  /**
+   * Checks behavior with movie metadata with raw provider IDs, HTML-like text, and timed/untimed
+   * warnings.
+   *
+   * <ul>
+   *   <li>Input: movie metadata with raw provider IDs, HTML-like text, and timed/untimed warnings.
+   *   <li>Action: publish the movie to a Swing panel and render it offscreen.
+   *   <li>Output: friendly labels and escaped text appear, technical IDs remain hidden, and unknown
+   *       report values use dashes.
+   * </ul>
+   */
   @Test
   void panelRendersFriendlyDetailsAndKnownAndMissingReportTimes() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -107,6 +118,16 @@ class MovieMetadataPanelIntegrationTest {
         });
   }
 
+  /**
+   * Checks behavior with unknown year/genres/category plus valid seconds and invalid count values.
+   *
+   * <ul>
+   *   <li>Input: unknown year/genres/category plus valid seconds and invalid count values.
+   *   <li>Action: publish the partial metadata to the panel.
+   *   <li>Output: missing fields use dashes, seconds display correctly, and invalid counts or raw
+   *       IDs are omitted.
+   * </ul>
+   */
   @Test
   void missingDetailsUseDashesAndRuntimeSecondsWithoutShowingInvalidCounts() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -145,6 +166,15 @@ class MovieMetadataPanelIntegrationTest {
         });
   }
 
+  /**
+   * Checks behavior with a panel already showing an old movie.
+   *
+   * <ul>
+   *   <li>Input: a panel already showing an old movie.
+   *   <li>Action: publish a new loading state followed by not-found failure.
+   *   <li>Output: old description and report rows clear while the current status is displayed.
+   * </ul>
+   */
   @Test
   void loadingAndFailureRemovePriorMovieAndReports() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -161,6 +191,15 @@ class MovieMetadataPanelIntegrationTest {
         });
   }
 
+  /**
+   * Checks behavior with a successfully loaded movie whose community reports were unavailable.
+   *
+   * <ul>
+   *   <li>Input: a successfully loaded movie whose community reports were unavailable.
+   *   <li>Action: publish the partial result to the panel.
+   *   <li>Output: the status identifies unavailable reports rather than claiming zero triggers.
+   * </ul>
+   */
   @Test
   void partialReportFailureDoesNotLookLikeZeroTriggers() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -185,6 +224,16 @@ class MovieMetadataPanelIntegrationTest {
         });
   }
 
+  /**
+   * Checks behavior with an injected details input boundary and a caller-provided Back action.
+   *
+   * <ul>
+   *   <li>Input: an injected details input boundary and a caller-provided Back action.
+   *   <li>Action: select a sample movie and click Back.
+   *   <li>Output: metadata arrives through the boundary and navigation reaches the caller's
+   *       callback.
+   * </ul>
+   */
   @Test
   void reusablePanelUsesInputPortAndCallerOwnedBackNavigation() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -203,6 +252,16 @@ class MovieMetadataPanelIntegrationTest {
         });
   }
 
+  /**
+   * Checks behavior with a result card with unknown rating and an HTML-like title.
+   *
+   * <ul>
+   *   <li>Input: a result card with unknown rating and an HTML-like title.
+   *   <li>Action: render the card and click View details.
+   *   <li>Output: the correct ID is selected while unavailable ratings and escaped labels remain
+   *       safe to display.
+   * </ul>
+   */
   @Test
   void searchCardPreservesSelectionAndDoesNotDisplayNanOrHtmlFromApi() throws Exception {
     SwingUtilities.invokeAndWait(

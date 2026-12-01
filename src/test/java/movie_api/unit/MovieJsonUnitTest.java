@@ -21,6 +21,17 @@ import use_case.search_movie.SearchMovieDataAccessInterface;
 
 /** Unit tests for the native JSON output contract and immutable business data. */
 class MovieJsonUnitTest {
+  /**
+   * Checks behavior with native provider metadata with explicit nulls, nested arrays, and an
+   * unrecognized future field.
+   *
+   * <ul>
+   *   <li>Input: native provider metadata with explicit nulls, nested arrays, and an unrecognized
+   *       future field.
+   *   <li>Action: export selected details and search JSON.
+   *   <li>Output: native names and complete nested values survive without invented aliases.
+   * </ul>
+   */
   @Test
   void nativeNamesNullsNestedArraysAndUnknownProviderFieldsSurvive() {
     final Map<String, Object> source = new LinkedHashMap<>();
@@ -53,6 +64,15 @@ class MovieJsonUnitTest {
         "A movie", json.search("movie").getJSONArray("items").getJSONObject(0).getString("name"));
   }
 
+  /**
+   * Checks behavior with mutable source maps/lists and a previously exported JSON object.
+   *
+   * <ul>
+   *   <li>Input: mutable source maps/lists and a previously exported JSON object.
+   *   <li>Action: mutate both the source and first exported result.
+   *   <li>Output: later exports and immutable movie snapshots retain their original values.
+   * </ul>
+   */
   @Test
   void mutationsOfSourceOrExportedJsonCannotChangeFutureResponses() {
     final List<Object> nested = new ArrayList<>(List.of("drama"));
@@ -73,6 +93,15 @@ class MovieJsonUnitTest {
         () -> ((List<?>) movie.getApiData().get("genres")).clear());
   }
 
+  /**
+   * Checks behavior with empty search results and no selected details.
+   *
+   * <ul>
+   *   <li>Input: empty search results and no selected details.
+   *   <li>Action: call both JSON output operations.
+   *   <li>Output: each missing movie raises the agreed not-found exception.
+   * </ul>
+   */
   @Test
   void emptySearchThrowsTheAgreedMovieNotFoundException() {
     final MovieJsonOutput json = new MovieApiFactory(search(List.of()), id -> null).jsonOutput();
@@ -82,6 +111,16 @@ class MovieJsonUnitTest {
     assertThrows(MovieNotFoundException.class, () -> json.details("42"));
   }
 
+  /**
+   * Checks behavior with blank search, null selection, and an offline details provider.
+   *
+   * <ul>
+   *   <li>Input: blank search, null selection, and an offline details provider.
+   *   <li>Action: invoke each JSON operation.
+   *   <li>Output: validation or service failures remain exceptions rather than fabricated success
+   *       objects.
+   * </ul>
+   */
   @Test
   void invalidAndServiceFailuresDoNotBecomeSuccessJson() {
     final MovieJsonOutput json = factory(movie(Map.of("id", 42, "name", "A movie"))).jsonOutput();
@@ -99,6 +138,15 @@ class MovieJsonUnitTest {
         assertThrows(MovieDataAccessException.class, () -> failing.details("42")).getMessage());
   }
 
+  /**
+   * Checks behavior with input boundaries that never call an output method.
+   *
+   * <ul>
+   *   <li>Input: input boundaries that never call an output method.
+   *   <li>Action: invoke synchronous JSON search and details.
+   *   <li>Output: a clear composition error reports the missing callback.
+   * </ul>
+   */
   @Test
   void missingSynchronousCallbackIsAnExplicitCompositionError() {
     final MovieJsonService json =
@@ -116,6 +164,16 @@ class MovieJsonUnitTest {
     assertThrows(IllegalStateException.class, () -> json.search("movie"));
   }
 
+  /**
+   * Checks behavior with a movie built with the existing seven-argument constructor.
+   *
+   * <ul>
+   *   <li>Input: a movie built with the existing seven-argument constructor.
+   *   <li>Action: export details through an injected provider.
+   *   <li>Output: legacy metadata and unavailable report state remain compatible with the JSON
+   *       output.
+   * </ul>
+   */
   @Test
   void legacyMovieConstructorRemainsUsableForBothOfflineOutputs() {
     final Movie movie =

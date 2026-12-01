@@ -248,15 +248,21 @@ public final class DoesTheDogDieMovieDataAccessObject
    *
    * <ul>
    *   <li>Input: a relative endpoint from search or details retrieval.
-   *   <li>Action: executes a bounded request and translates service failures.
+   *   <li>Action: checks HTTP status and the API's JSON error envelope before parsing movie data.
    *   <li>Output: validated response text for the JSON mapper.
    * </ul>
    *
    * <p>SOLID: DIP implements application-owned ports without leaking HTTP into business rules.
    * Pattern: Adapter.
    *
+   * <p>API failure contract: DoesTheDogDie returns a JSON object containing {@code error} and
+   * {@code message} with HTTP 401, 403, 404, or 429. This method translates that envelope and
+   * {@code Retry-After}; it also rejects an error envelope incorrectly returned with HTTP 200.
+   * Network {@link IOException}s have no API response and remain distinct transport failures.
+   *
    * @param path path supplied by the caller for this operation
    * @return result supplied to validated response text for the JSON mapper
+   * @see <a href="https://www.doesthedogdie.com/api/3.0#errors">Provider error contract</a>
    */
   private String request(String path) {
     if (apiKey == null || apiKey.isBlank()) {
@@ -277,21 +283,9 @@ public final class DoesTheDogDieMovieDataAccessObject
     try {
       final HttpResponse<String> response =
           client.send(request, info -> new BoundedBodySubscriber());
-      final int status = response.statusCode();
-      if (status == 404) {
-        throw new MovieNotFoundException();
-      }
-      if (status == 401) {
-        throw new MovieServiceException("The movie service rejected DDD_API_KEY.");
-      }
-      if (status == 403) {
-        throw new MovieServiceException("The API account cannot access this movie information.");
-      }
-      if (status == 429) {
-        throw new MovieServiceException("Movie service rate limit reached. Please retry later.");
-      }
-      if (status != 200) {
-        throw new MovieServiceException("Movie service unavailable (HTTP " + status + ").");
+      final String errorCode = errorCode(response.body());
+      if (response.statusCode() != 200 || errorCode != null) {
+        throw serviceFailure(response, errorCode);
       }
       return response.body();
     } catch (HttpTimeoutException exception) {
@@ -303,6 +297,107 @@ public final class DoesTheDogDieMovieDataAccessObject
       throw new MovieServiceException(
           "The movie service could not be reached. Please retry.", exception);
     }
+  }
+
+  /**
+   * Reads the machine-readable part of the provider's failure envelope.
+   *
+   * <ul>
+   *   <li>Input: bounded response text supplied by the HTTP request.
+   *   <li>Action: recognizes a top-level JSON {@code error} without displaying response content.
+   *   <li>Output: its code selects a safe application explanation, or null denotes no envelope.
+   * </ul>
+   *
+   * <p>SOLID: SRP confines protocol interpretation to the HTTP adapter. Pattern: Adapter. The API
+   * requires errors in {@code {"error":"code","message":"description"}} form; the untrusted
+   * human-readable message is deliberately not echoed or logged.
+   *
+   * @param body provider response text, which may be malformed or missing
+   * @return an error code, an empty marker for a malformed error field, or null without an error
+   */
+  private static String errorCode(String body) {
+    if (body == null || !body.stripLeading().startsWith("{")) {
+      return null;
+    }
+    try {
+      final JSONObject value = new JSONObject(body);
+      if (!value.has("error")) {
+        return null;
+      }
+      final Object code = value.opt("error");
+      return code instanceof String ? (String) code : "";
+    } catch (JSONException exception) {
+      // The caller's ordinary movie parser reports malformed non-envelope JSON safely.
+      return null;
+    }
+  }
+
+  /**
+   * Translates documented HTTP statuses and JSON codes into the existing failure boundary.
+   *
+   * <ul>
+   *   <li>Input: a response and its optional machine-readable error code.
+   *   <li>Action: distinguishes authentication, tier, not-found, minute, and monthly limits.
+   *   <li>Output: the movie use case receives a controlled exception suitable for presentation.
+   * </ul>
+   *
+   * <p>SOLID: SRP keeps provider error conventions outside business rules. Pattern: Adapter. These
+   * branches implement DoesTheDogDie's {@code missing_api_key}, {@code invalid_api_key}, {@code
+   * upgrade_required}, {@code not_found}, {@code rate_limit_exceeded}, and {@code
+   * monthly_limit_exceeded} JSON codes. HTTP status takes precedence if the two disagree. No
+   * automatic retry is scheduled, avoiding additional rate-limited requests.
+   *
+   * @param response bounded HTTP response returned by the provider
+   * @param code top-level JSON error code, or null without a usable envelope
+   * @return application failure matching the provider's documented response form
+   * @see <a href="https://www.doesthedogdie.com/api/3.0#errors">Provider error contract</a>
+   */
+  private static MovieDataAccessException serviceFailure(
+      HttpResponse<String> response, String code) {
+    int status = response.statusCode();
+    if (status == 200) {
+      // Defensive handling only: documented provider failures use non-success HTTP statuses.
+      if ("missing_api_key".equals(code) || "invalid_api_key".equals(code)) {
+        status = 401;
+      } else if ("upgrade_required".equals(code)) {
+        status = 403;
+      } else if ("not_found".equals(code)) {
+        status = 404;
+      } else if ("rate_limit_exceeded".equals(code) || "monthly_limit_exceeded".equals(code)) {
+        status = 429;
+      }
+    }
+    if (status == 404) {
+      return new MovieNotFoundException();
+    }
+    if (status == 401) {
+      return new MovieServiceException(
+          "missing_api_key".equals(code)
+              ? "The movie service requires DDD_API_KEY. Check your local run configuration."
+              : "The movie service rejected DDD_API_KEY.");
+    }
+    if (status == 403) {
+      return new MovieServiceException(
+          "upgrade_required".equals(code)
+              ? "This movie endpoint requires a higher API tier."
+              : "The API account cannot access this movie information.");
+    }
+    if (status == 429) {
+      if ("monthly_limit_exceeded".equals(code)) {
+        return new MovieServiceException(
+            "Monthly movie API request limit reached. Check your API account quota.");
+      }
+      final String retry = response.headers().firstValue("Retry-After").orElse("").trim();
+      return new MovieServiceException(
+          "Movie service rate limit reached. "
+              + (retry.matches("[0-9]{1,9}")
+                  ? "Retry after " + retry + " seconds."
+                  : "Please retry later."));
+    }
+    return new MovieServiceException(
+        status == 200
+            ? "The movie service returned an error instead of movie information."
+            : "Movie service unavailable (HTTP " + status + ").");
   }
 
   /**

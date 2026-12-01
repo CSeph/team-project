@@ -53,6 +53,18 @@ import view.MovieMetadataPanel;
 class MovieApiLiveEndToEndTest {
   @TempDir Path directory;
 
+  /**
+   * Checks behavior with explicit live-test opt-in, a private API credential, and temporary account
+   * files.
+   *
+   * <ul>
+   *   <li>Input: explicit live-test opt-in, a private API credential, and temporary account files.
+   *   <li>Action: search the real provider, display details, and persist/reload login, password,
+   *       and preference edits.
+   *   <li>Output: native API output matches the panel and account data survives reloads without
+   *       affecting another user.
+   * </ul>
+   */
   @Test
   void realApiSelectionAndLoginPreferencePasswordPersistenceWorkTogether() throws Exception {
     assumeTrue(

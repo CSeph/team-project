@@ -34,6 +34,16 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("integration")
 class MovieReportDescriptionTest {
+  /**
+   * Checks behavior with a long Unicode report description containing newlines, quotes, and
+   * HTML-like text.
+   *
+   * <ul>
+   *   <li>Input: a long Unicode report description containing newlines, quotes, and HTML-like text.
+   *   <li>Action: left-double-click its description cell.
+   *   <li>Output: the injected viewer receives the full original text and matching trigger label.
+   * </ul>
+   */
   @Test
   void leftDoubleClickPassesTheCompleteDescriptionAndTriggerToTheInjectedViewer() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -59,6 +69,16 @@ class MovieReportDescriptionTest {
         });
   }
 
+  /**
+   * Checks behavior with one report row and an observed description-viewer callback.
+   *
+   * <ul>
+   *   <li>Input: one report row and an observed description-viewer callback.
+   *   <li>Action: single-click, use other mouse buttons, or double-click other columns before a
+   *       valid click.
+   *   <li>Output: only a left double-click in the description column opens the viewer.
+   * </ul>
+   */
   @Test
   void singleRightAndOtherColumnClicksDoNotOpenDescriptions() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -81,6 +101,15 @@ class MovieReportDescriptionTest {
         });
   }
 
+  /**
+   * Checks behavior with an empty report table and clicks outside populated cells.
+   *
+   * <ul>
+   *   <li>Input: an empty report table and clicks outside populated cells.
+   *   <li>Action: dispatch left double-clicks in blank rows and beyond table bounds.
+   *   <li>Output: no viewer opens and no exception is thrown.
+   * </ul>
+   */
   @Test
   void emptyTableAndBlankAreasDoNotOpenOrThrow() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -107,6 +136,16 @@ class MovieReportDescriptionTest {
         });
   }
 
+  /**
+   * Checks behavior with two reports with sorted rows and the description column moved.
+   *
+   * <ul>
+   *   <li>Input: two reports with sorted rows and the description column moved.
+   *   <li>Action: double-click visible descriptions and then a non-description cell.
+   *   <li>Output: view coordinates resolve to the correct model text and other columns remain
+   *       ignored.
+   * </ul>
+   */
   @Test
   void sortedRowsAndReorderedColumnsResolveTheCorrectModelDescription() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -139,6 +178,18 @@ class MovieReportDescriptionTest {
         });
   }
 
+  /**
+   * Checks behavior with null, blank, multiline Unicode, short, and HTML-like descriptions.
+   *
+   * <ul>
+   *   <li>Input: null, blank, multiline Unicode, short, and HTML-like descriptions.
+   *   <li>Action: construct the reusable full-description content.
+   *   <li>Output: text or the empty placeholder appears in a read-only wrapped area without
+   *       horizontal scrolling.
+   * </ul>
+   *
+   * @param text description value supplied by the fixture
+   */
   @ParameterizedTest
   @NullSource
   @ValueSource(
@@ -171,6 +222,16 @@ class MovieReportDescriptionTest {
         });
   }
 
+  /**
+   * Checks behavior with a description consisting of hundreds of repeated sentences and a final
+   * marker.
+   *
+   * <ul>
+   *   <li>Input: a description consisting of hundreds of repeated sentences and a final marker.
+   *   <li>Action: lay out the full-description panel in a narrow viewport.
+   *   <li>Output: the complete document and ending remain available without horizontal scrolling.
+   * </ul>
+   */
   @Test
   void longDescriptionRemainsFullyAvailableInTheWrappedViewerContent() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -190,6 +251,18 @@ class MovieReportDescriptionTest {
         });
   }
 
+  /**
+   * Checks behavior with small and large table fonts with long time/severity values.
+   *
+   * <ul>
+   *   <li>Input: small and large table fonts with long time/severity values.
+   *   <li>Action: render reports and measure header/cell widths.
+   *   <li>Output: short columns retain padded fitting widths while the description column receives
+   *       more room.
+   * </ul>
+   *
+   * @param fontSize table font size supplied by the fixture
+   */
   @ParameterizedTest
   @ValueSource(ints = {12, 24})
   void shortColumnsFitHeadersAndContentWithPaddingAndLeaveRoomForDescriptions(int fontSize)

@@ -81,9 +81,27 @@ public class SavedMoviesController implements SavedMoviesInputBoundary {
    *
    * @param movieId provider identity selected by the metadata panel
    */
-  @Override
   public void load(String movieId) {
-    submit(movieId, true, input -> input.load(movieId));
+    load(currentUsername.get(), movieId);
+  }
+
+  /**
+   * Schedules membership retrieval for the account captured when a selection was made.
+   *
+   * <ul>
+   *   <li>Input: a caller supplies the immutable request owner and selected provider ID.
+   *   <li>Action: keeps that owner attached to queued application work and presentation guards.
+   *   <li>Output: only the matching account and latest selection receive membership state.
+   * </ul>
+   *
+   * <p>SOLID: DIP forwards account context through the input port. Pattern: Decorator.
+   *
+   * @param username account captured when the selection was submitted
+   * @param movieId provider identity selected by the metadata panel
+   */
+  @Override
+  public void load(String username, String movieId) {
+    submit(username, movieId, true, input -> input.load(username, movieId));
   }
 
   /**
@@ -99,9 +117,31 @@ public class SavedMoviesController implements SavedMoviesInputBoundary {
    *
    * @param movie immutable metadata currently displayed by the selected-movie panel
    */
-  @Override
   public void save(Movie movie) {
-    submit(movie == null ? null : movie.getId(), false, input -> input.save(movie));
+    save(currentUsername.get(), movie);
+  }
+
+  /**
+   * Schedules a save without resolving a different owner when its worker eventually runs.
+   *
+   * <ul>
+   *   <li>Input: a caller supplies the account captured at Save and its already-loaded movie.
+   *   <li>Action: forwards that account unchanged through validation, persistence and output.
+   *   <li>Output: the submitted account alone can receive the saved movie.
+   * </ul>
+   *
+   * <p>SOLID: SRP adds scheduling without choosing persistence ownership. Pattern: Decorator.
+   *
+   * @param username account captured when Save was clicked
+   * @param movie selected immutable metadata
+   */
+  @Override
+  public void save(String username, Movie movie) {
+    submit(
+        username,
+        movie == null ? null : movie.getId(),
+        false,
+        input -> input.save(username, movie));
   }
 
   /**
@@ -117,30 +157,48 @@ public class SavedMoviesController implements SavedMoviesInputBoundary {
    *
    * @param movieId provider identity supplied by the selected movie or a saved profile card
    */
-  @Override
   public void remove(String movieId) {
-    submit(movieId, false, input -> input.remove(movieId));
+    remove(currentUsername.get(), movieId);
+  }
+
+  /**
+   * Schedules removal for the account captured when the button was clicked.
+   *
+   * <ul>
+   *   <li>Input: a caller supplies the captured account and a saved provider identity.
+   *   <li>Action: forwards the original owner instead of using a later login session.
+   *   <li>Output: only that account's collection can be edited and presented.
+   * </ul>
+   *
+   * <p>SOLID: DIP preserves explicit ownership across the application boundary. Pattern: Decorator.
+   *
+   * @param username account captured when Remove was clicked
+   * @param movieId selected provider identity
+   */
+  @Override
+  public void remove(String username, String movieId) {
+    submit(username, movieId, false, input -> input.remove(username, movieId));
   }
 
   /**
    * Queues an operation behind previous persistence work while capturing its presentation context.
    *
    * <ul>
-   *   <li>Input: a public input operation supplies its ID, lookup flag, and application invocation.
-   *   <li>Action: marks progress, captures the account, and serializes persistence work.
+   *   <li>Input: a public input operation supplies its captured owner, ID, flag and invocation.
+   *   <li>Action: marks progress and serializes work without resolving ownership a second time.
    *   <li>Output: a request-specific output boundary forwards valid results to the UI executor.
    * </ul>
    *
    * <p>SOLID: SRP centralizes scheduling without implementing collection rules. Pattern: Decorator.
    *
+   * @param username account already captured when the UI action was submitted
    * @param movieId provider identity associated with this operation
    * @param lookup whether membership must be cleared before a lookup
    * @param action invocation of the application input boundary supplied by the public operation
    */
   private synchronized void submit(
-      String movieId, boolean lookup, Consumer<SavedMoviesInputBoundary> action) {
+      String username, String movieId, boolean lookup, Consumer<SavedMoviesInputBoundary> action) {
     final long request = revision.incrementAndGet();
-    final String username = currentUsername.get();
     // Entry points are invoked on the UI executor, just like the existing Swing controllers.
     if (lookup) {
       viewModel.beginLoading(movieId);

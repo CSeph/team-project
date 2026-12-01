@@ -46,6 +46,8 @@ class MovieHttpIntegrationTest {
   private volatile int status = 200;
   private volatile int ratingsStatus = 200;
   private volatile long delayMillis;
+  private volatile String retryAfter;
+  private volatile boolean disconnectRatings;
   private final List<URI> requests = new CopyOnWriteArrayList<>();
   private final AtomicReference<String> keyHeader = new AtomicReference<>();
 
@@ -61,6 +63,10 @@ class MovieHttpIntegrationTest {
           keyHeader.set(exchange.getRequestHeaders().getFirst("X-API-KEY"));
           final String path = exchange.getRequestURI().getPath();
           final boolean isRatings = path.endsWith("/ratings");
+          if (isRatings && disconnectRatings) {
+            exchange.close();
+            return;
+          }
           final String body = isRatings ? ratings : path.equals("/api/v3/items") ? search : details;
           final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
           try {
@@ -69,6 +75,9 @@ class MovieHttpIntegrationTest {
             }
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.getResponseHeaders().set("Location", "/redirect-target");
+            if (retryAfter != null) {
+              exchange.getResponseHeaders().set("Retry-After", retryAfter);
+            }
             exchange.sendResponseHeaders(isRatings ? ratingsStatus : status, bytes.length);
             exchange.getResponseBody().write(bytes);
           } catch (InterruptedException exception) {
@@ -87,6 +96,15 @@ class MovieHttpIntegrationTest {
     executor.shutdownNow();
   }
 
+  /**
+   * Scenario: A title with Unicode, spaces and query delimiters plus mixed media.
+   *
+   * <ul>
+   *   <li>Given: a title with Unicode, spaces and query delimiters plus mixed media.
+   *   <li>When: search sends the title to the loopback provider.
+   *   <li>Then: only movies are returned and the key stays in its header, never the URL.
+   * </ul>
+   */
   @Test
   void encodesUnicodeAndQueryDelimitersWithoutPuttingKeyInUrl() {
     search = "[" + ITEM + ",{\"id\":7,\"name\":\"A book\",\"itemTypeId\":14}]";
@@ -98,6 +116,15 @@ class MovieHttpIntegrationTest {
     assertEquals(List.of("Mystery"), api.getAvailableGenres());
   }
 
+  /**
+   * Scenario: A search item and a rating with native provider fields.
+   *
+   * <ul>
+   *   <li>Given: a search item and a rating with native provider fields.
+   *   <li>When: search and selected details pass through both use cases to JSON.
+   *   <li>Then: IDs, metadata and ratings survive exactly three HTTP requests.
+   * </ul>
+   */
   @Test
   void selectedMovieFlowsThroughBothUseCasesToNativeJson() {
     ratings = "[{\"id\":1,\"itemId\":42,\"topicId\":153,\"yes\":1,\"cueDescription\":\"A cue\"}]";
@@ -112,6 +139,17 @@ class MovieHttpIntegrationTest {
     assertEquals(3, requests.size());
   }
 
+  /**
+   * Scenario: A non-success HTTP status, including a redirect.
+   *
+   * <ul>
+   *   <li>Given: a non-success HTTP status, including a redirect.
+   *   <li>When: the adapter requests movie search.
+   *   <li>Then: a service failure is reported without following redirects or claiming no match.
+   * </ul>
+   *
+   * @param responseStatus non-success HTTP status supplied by the fixture
+   */
   @ParameterizedTest
   @ValueSource(ints = {401, 403, 429, 500, 503, 302})
   void statusErrorsAreDistinctFromNotFoundAndNeverRedirect(int responseStatus) {
@@ -122,6 +160,15 @@ class MovieHttpIntegrationTest {
     assertEquals(1, requests.size());
   }
 
+  /**
+   * Scenario: HTTP 404, an empty search and a search containing only books.
+   *
+   * <ul>
+   *   <li>Given: HTTP 404, an empty search and a search containing only books.
+   *   <li>When: movie retrieval evaluates each missing-movie case.
+   *   <li>Then: each produces the agreed MovieNotFoundException.
+   * </ul>
+   */
   @Test
   void notFoundHttpAndEmptySearchHaveTheAgreedErrorType() {
     status = 404;
@@ -133,6 +180,17 @@ class MovieHttpIntegrationTest {
     assertThrows(MovieNotFoundException.class, () -> gateway().searchByTitle("book"));
   }
 
+  /**
+   * Scenario: Malformed JSON, invalid item shapes or duplicate movie identities.
+   *
+   * <ul>
+   *   <li>Given: malformed JSON, invalid item shapes or duplicate movie identities.
+   *   <li>When: search decodes the provider response.
+   *   <li>Then: invalid data fails instead of being published as movie results.
+   * </ul>
+   *
+   * @param response invalid response body supplied by the fixture
+   */
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -149,6 +207,17 @@ class MovieHttpIntegrationTest {
     assertThrows(MovieDataAccessException.class, () -> gateway().searchByTitle("Test"));
   }
 
+  /**
+   * Scenario: A null, blank, negative, overflowing or path-like movie ID.
+   *
+   * <ul>
+   *   <li>Given: a null, blank, negative, overflowing or path-like movie ID.
+   *   <li>When: selected details validate the input.
+   *   <li>Then: the request fails before any HTTP call is made.
+   * </ul>
+   *
+   * @param id untrusted movie identity supplied by the caller
+   */
   @ParameterizedTest
   @NullAndEmptySource
   @ValueSource(
@@ -158,6 +227,15 @@ class MovieHttpIntegrationTest {
     assertTrue(requests.isEmpty());
   }
 
+  /**
+   * Scenario: A missing credential or null/overlong title.
+   *
+   * <ul>
+   *   <li>Given: a missing credential or null/overlong title.
+   *   <li>When: the adapter validates the request.
+   *   <li>Then: invalid input is rejected without contacting the provider.
+   * </ul>
+   */
   @Test
   void missingKeyAndOverlongQueriesAreRejectedBeforeHttp() {
     final DoesTheDogDieMovieDataAccessObject noKey =
@@ -169,6 +247,15 @@ class MovieHttpIntegrationTest {
     assertTrue(requests.isEmpty());
   }
 
+  /**
+   * Scenario: An item whose ID differs from the selection or whose category is not Movie.
+   *
+   * <ul>
+   *   <li>Given: an item whose ID differs from the selection or whose category is not Movie.
+   *   <li>When: the details endpoint returns that item.
+   *   <li>Then: incorrect metadata is rejected before presentation.
+   * </ul>
+   */
   @Test
   void mismatchedDetailIdentityAndWrongMediaAreNotPublished() {
     details = ITEM.replace("\"id\":42", "\"id\":43");
@@ -177,6 +264,17 @@ class MovieHttpIntegrationTest {
     assertThrows(MovieNotFoundException.class, () -> gateway().getMovie("42"));
   }
 
+  /**
+   * Scenario: Invalid report JSON, report identities or duplicate report IDs.
+   *
+   * <ul>
+   *   <li>Given: invalid report JSON, report identities or duplicate report IDs.
+   *   <li>When: details retrieve optional community reports.
+   *   <li>Then: metadata remains usable and report availability is explicitly unknown.
+   * </ul>
+   *
+   * @param response invalid response body supplied by the fixture
+   */
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -195,6 +293,15 @@ class MovieHttpIntegrationTest {
     assertFalse(movie.getWarningFetchMessage().isBlank());
   }
 
+  /**
+   * Scenario: Valid metadata but an HTTP 403 response for reports.
+   *
+   * <ul>
+   *   <li>Given: valid metadata but an HTTP 403 response for reports.
+   *   <li>When: selected details combine the independent endpoints.
+   *   <li>Then: reports are marked unavailable rather than falsely shown as an empty safe list.
+   * </ul>
+   */
   @Test
   void reportAccessFailureDoesNotPretendThereAreNoWarnings() {
     ratingsStatus = 403;
@@ -204,6 +311,15 @@ class MovieHttpIntegrationTest {
     assertNull(movie.getApiData().get("ratings"));
   }
 
+  /**
+   * Scenario: A response slower than the configured request timeout.
+   *
+   * <ul>
+   *   <li>Given: a response slower than the configured request timeout.
+   *   <li>When: movie search waits for the loopback provider.
+   *   <li>Then: the bounded request produces an actionable timeout failure.
+   * </ul>
+   */
   @Test
   void slowResponsesTimeOut() {
     delayMillis = 250;
@@ -216,12 +332,30 @@ class MovieHttpIntegrationTest {
             .contains("timed out"));
   }
 
+  /**
+   * Scenario: A response exceeding the two-million-byte transport limit.
+   *
+   * <ul>
+   *   <li>Given: a response exceeding the two-million-byte transport limit.
+   *   <li>When: the HTTP body subscriber receives it.
+   *   <li>Then: retrieval fails before oversized JSON can be parsed.
+   * </ul>
+   */
   @Test
   void responseSizeIsBoundedBeforeParsing() {
     search = "[\"" + "x".repeat(2_000_001) + "\"]";
     assertThrows(MovieDataAccessException.class, () -> gateway().searchByTitle("Test"));
   }
 
+  /**
+   * Scenario: An insecure endpoint, redirecting client, invalid timeout or embedded query.
+   *
+   * <ul>
+   *   <li>Given: an insecure endpoint, redirecting client, invalid timeout or embedded query.
+   *   <li>When: the movie adapter is constructed.
+   *   <li>Then: unsafe transport configuration is rejected before HTTP access.
+   * </ul>
+   */
   @Test
   void unsafeEndpointAndRedirectConfigurationsAreRejected() {
     assertThrows(
@@ -260,6 +394,17 @@ class MovieHttpIntegrationTest {
         HttpClient.newHttpClient(), "test-key", base, Duration.ofSeconds(2));
   }
 
+  /**
+   * Scenario: A credential containing prohibited whitespace, controls or non-ASCII text.
+   *
+   * <ul>
+   *   <li>Given: a credential containing prohibited whitespace, controls or non-ASCII text.
+   *   <li>When: the adapter validates the header credential.
+   *   <li>Then: no request is sent and the failure never echoes the malformed value.
+   * </ul>
+   *
+   * @param malformed invalid synthetic credential supplied by the fixture
+   */
   @ParameterizedTest
   @ValueSource(strings = {"bad\nkey", "bad\rkey", "bad key", "bad\tkey", "bad\u0000key", "badékey"})
   void malformedKeysFailBeforeHttpWithoutExposingTheirValues(String malformed) {
@@ -272,5 +417,195 @@ class MovieHttpIntegrationTest {
     assertFalse(failure.getMessage().contains(malformed));
     assertNull(failure.getCause());
     assertTrue(requests.isEmpty());
+  }
+
+  /**
+   * Scenario: documented authentication JSON is returned with HTTP 401.
+   *
+   * <ul>
+   *   <li>Given: missing or revoked key codes and a deliberately private server explanation.
+   *   <li>When: search receives the provider's error/message envelope.
+   *   <li>Then: the key setting is identified without exposing server text or treating it as a
+   *       movie.
+   * </ul>
+   *
+   * @param code provider authentication error code
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"missing_api_key", "invalid_api_key"})
+  void authenticationErrorEnvelopesDoNotExposeServerDescriptions(String code) {
+    status = 401;
+    search = new JSONObject().put("error", code).put("message", "private test-key").toString();
+    final MovieDataAccessException error =
+        assertThrows(MovieDataAccessException.class, () -> gateway().searchByTitle("Test"));
+    assertTrue(error.getMessage().contains("DDD_API_KEY"));
+    assertFalse(error.getMessage().contains("private"));
+    assertFalse(error.getMessage().contains("test-key"));
+    assertNull(error.getCause());
+  }
+
+  /**
+   * Scenario: the provider rejects a higher-tier endpoint and a monthly quota separately.
+   *
+   * <ul>
+   *   <li>Given: the documented upgrade_required and monthly_limit_exceeded responses.
+   *   <li>When: each status and JSON code reaches the movie adapter.
+   *   <li>Then: actionable explanations distinguish an upgrade from a short retryable limit.
+   * </ul>
+   */
+  @Test
+  void tierAndMonthlyQuotaErrorsHaveDifferentRecoveryExplanations() {
+    status = 403;
+    search = "{\"error\":\"upgrade_required\",\"message\":\"Upgrade\"}";
+    assertTrue(
+        assertThrows(MovieDataAccessException.class, () -> gateway().searchByTitle("Test"))
+            .getMessage()
+            .contains("higher API tier"));
+    status = 429;
+    retryAfter = "60";
+    search = "{\"error\":\"monthly_limit_exceeded\",\"message\":\"Quota\"}";
+    final String message =
+        assertThrows(MovieDataAccessException.class, () -> gateway().searchByTitle("Test"))
+            .getMessage();
+    assertTrue(message.contains("Monthly"));
+    assertFalse(message.contains("Retry after"));
+    assertEquals(2, requests.size());
+  }
+
+  /**
+   * Scenario: a per-minute limit includes Retry-After, which may be absent or invalid.
+   *
+   * <ul>
+   *   <li>Given: HTTP 429 and a valid numeric or untrusted retry-header value.
+   *   <li>When: search translates the provider's JSON rate-limit failure.
+   *   <li>Then: numeric advice is shown safely and no automatic retry makes another request.
+   * </ul>
+   *
+   * @param value retry header supplied by the fixture
+   */
+  @ParameterizedTest
+  @NullAndEmptySource
+  @ValueSource(strings = {"17", "-1", "not-a-delay", "test-key", "99999999999999999999"})
+  void perMinuteLimitUsesOnlySafeRetryAdviceWithoutRetrying(String value) {
+    status = 429;
+    retryAfter = value;
+    search = "{\"error\":\"rate_limit_exceeded\",\"message\":\"Slow down\"}";
+    final String message =
+        assertThrows(MovieDataAccessException.class, () -> gateway().searchByTitle("Test"))
+            .getMessage();
+    assertTrue(message.contains("rate limit"));
+    assertEquals("17".equals(value), message.contains("Retry after 17 seconds"));
+    assertFalse(message.contains("test-key"));
+    assertEquals(1, requests.size());
+  }
+
+  /**
+   * Scenario: a proxy incorrectly delivers an API error envelope with HTTP 200.
+   *
+   * <ul>
+   *   <li>Given: a documented code, unknown code, or malformed error field in successful HTTP.
+   *   <li>When: the adapter receives an object instead of successful movie data.
+   *   <li>Then: search fails safely without publishing the envelope or echoing its message.
+   * </ul>
+   *
+   * @param envelope error response delivered with the deliberately inconsistent HTTP status
+   */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{\"error\":\"invalid_api_key\",\"message\":\"private test-key\"}",
+        "{\"message\":\"private test-key\",\"error\":\"monthly_limit_exceeded\"}",
+        "{\"error\":\"unknown_code\",\"message\":\"private test-key\"}",
+        "{\"error\":null,\"message\":\"private test-key\"}",
+        "{\"error\":false,\"message\":\"private test-key\"}"
+      })
+  void errorEnvelopesNeverBecomeSuccessfulSearchResults(String envelope) {
+    search = envelope;
+    final MovieDataAccessException error =
+        assertThrows(MovieDataAccessException.class, () -> gateway().searchByTitle("Test"));
+    assertFalse(error.getMessage().contains("private"));
+    assertFalse(error.getMessage().contains("test-key"));
+    assertNull(error.getCause());
+  }
+
+  /**
+   * Scenario: an authentication status conflicts with a JSON not-found code.
+   *
+   * <ul>
+   *   <li>Given: HTTP 401 carrying an inconsistent not_found envelope.
+   *   <li>When: search interprets the provider response.
+   *   <li>Then: HTTP authentication failure takes precedence over an absent movie.
+   * </ul>
+   */
+  @Test
+  void httpFailureStatusTakesPrecedenceOverConflictingJsonCode() {
+    status = 401;
+    search = "{\"error\":\"not_found\",\"message\":\"Not found\"}";
+    assertFalse(
+        assertThrows(MovieDataAccessException.class, () -> gateway().searchByTitle("Test"))
+            instanceof MovieNotFoundException);
+  }
+
+  /**
+   * Scenario: required metadata succeeds but the optional report request cannot produce data.
+   *
+   * <ul>
+   *   <li>Given: a report error envelope or an abruptly disconnected report connection.
+   *   <li>When: selected details retrieve their optional reports.
+   *   <li>Then: metadata stays usable and unknown reports are marked unavailable, never empty-safe.
+   * </ul>
+   */
+  @Test
+  void optionalReportEnvelopeAndIoFailurePreserveKnownMetadata() {
+    ratings = "{\"error\":\"rate_limit_exceeded\",\"message\":\"Slow down\"}";
+    assertEquals("unavailable", gateway().getMovie("42").getWarningFetchStatus());
+    disconnectRatings = true;
+    final Movie movie = gateway().getMovie("42");
+    assertEquals("Test Movie", movie.getTitle());
+    assertEquals("unavailable", movie.getWarningFetchStatus());
+    assertNull(movie.getApiData().get("ratings"));
+  }
+
+  /**
+   * Scenario: the server closes before a required request, producing a real IOException.
+   *
+   * <ul>
+   *   <li>Given: a previously bound loopback server that is now stopped.
+   *   <li>When: movie search tries to connect to its unavailable endpoint.
+   *   <li>Then: a controlled transport failure retains IOException and is not misreported as no
+   *       match.
+   * </ul>
+   */
+  @Test
+  void networkConnectionFailureRetainsItsIoCause() {
+    server.stop(0);
+    final MovieDataAccessException error =
+        assertThrows(MovieDataAccessException.class, () -> gateway().searchByTitle("Test"));
+    assertTrue(error.getCause() instanceof IOException);
+    assertTrue(error.getMessage().contains("could not be reached"));
+    assertFalse(error instanceof MovieNotFoundException);
+  }
+
+  /**
+   * Scenario: an interrupted blocking request must not consume the caller's interrupt signal.
+   *
+   * <ul>
+   *   <li>Given: the calling test thread is interrupted before sending a request.
+   *   <li>When: the movie adapter translates the InterruptedException.
+   *   <li>Then: the public failure is actionable and the interrupt flag remains set.
+   * </ul>
+   */
+  @Test
+  void interruptedRequestRestoresTheThreadInterruptFlag() {
+    final DoesTheDogDieMovieDataAccessObject api = gateway();
+    Thread.currentThread().interrupt();
+    try {
+      final MovieDataAccessException error =
+          assertThrows(MovieDataAccessException.class, () -> api.searchByTitle("Test"));
+      assertTrue(error.getCause() instanceof InterruptedException);
+      assertTrue(Thread.currentThread().isInterrupted());
+    } finally {
+      Thread.interrupted();
+    }
   }
 }

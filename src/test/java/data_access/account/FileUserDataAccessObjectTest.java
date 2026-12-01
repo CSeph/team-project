@@ -37,6 +37,15 @@ class FileUserDataAccessObjectTest {
     preferences = new TriggerPreferencesAdapter(accounts);
   }
 
+  /**
+   * Checks behavior with a new temporary account store and the shared preference adapter.
+   *
+   * <ul>
+   *   <li>Input: a new temporary account store and the shared preference adapter.
+   *   <li>Action: inspect created headers, set a session, and reopen storage.
+   *   <li>Output: the team's schemas and picture directory exist while sessions remain memory-only.
+   * </ul>
+   */
   @Test
   void initializesTheTeamsExistingTablesAndReopensAccountsLoggedOut() throws Exception {
     assertEquals(
@@ -53,6 +62,15 @@ class FileUserDataAccessObjectTest {
     assertTrue(preferences.getPreferences("Toby").isEmpty());
   }
 
+  /**
+   * Checks behavior with a legacy username/password file and an existing picture path.
+   *
+   * <ul>
+   *   <li>Input: a legacy username/password file and an existing picture path.
+   *   <li>Action: change the account password and reopen the shared store.
+   *   <li>Output: legacy accounts load and their picture path survives the password update.
+   * </ul>
+   */
   @Test
   void acceptsLegacyTwoColumnAccountsAndKeepsProfilePicturesOnPasswordChanges() throws Exception {
     final Path legacy = directory.resolve("legacy/users.csv");
@@ -68,6 +86,16 @@ class FileUserDataAccessObjectTest {
     assertEquals("existing-picture.png", reopened.get("Legacy").getProfilePicturePath());
   }
 
+  /**
+   * Checks behavior with every severity and warning-response combination for one supported
+   * category.
+   *
+   * <ul>
+   *   <li>Input: every severity and warning-response combination for one supported category.
+   *   <li>Action: save and reload each combination for one of two accounts.
+   *   <li>Output: enum settings and selection persist without appearing in the other account.
+   * </ul>
+   */
   @Test
   void selectedPreferencesRoundTripEverySeverityAndResponseWithoutCrossUserLeakage() {
     for (SeverityThreshold severity : SeverityThreshold.values()) {
@@ -85,6 +113,15 @@ class FileUserDataAccessObjectTest {
     }
   }
 
+  /**
+   * Checks behavior with selected and deselected preference objects in a caller-owned mutable list.
+   *
+   * <ul>
+   *   <li>Input: selected and deselected preference objects in a caller-owned mutable list.
+   *   <li>Action: save, mutate caller and returned snapshots, then reload storage.
+   *   <li>Output: copies are independent and only selected preferences survive on disk.
+   * </ul>
+   */
   @Test
   void replacementAndReadsAreIndependentWhileOnlySelectedRowsPersist() {
     final TriggerPreference selected = preference("blood", true);
@@ -103,6 +140,17 @@ class FileUserDataAccessObjectTest {
     assertEquals("blood", persisted.get(0).getCategory().getName());
   }
 
+  /**
+   * Checks behavior with an existing selection plus null, duplicate, unsupported-category, and
+   * missing-user requests.
+   *
+   * <ul>
+   *   <li>Input: an existing selection plus null, duplicate, unsupported-category, and missing-user
+   *       requests.
+   *   <li>Action: attempt each invalid replacement or edit.
+   *   <li>Output: validation leaves the prior preference file and in-memory selection unchanged.
+   * </ul>
+   */
   @Test
   void duplicateUnsupportedOrMissingSelectionsAreRejectedBeforeChangingStorage() throws Exception {
     preferences.addPreference("Toby", preference("blood", true));
@@ -134,6 +182,15 @@ class FileUserDataAccessObjectTest {
     assertEquals(1, preferences.getPreferences("Toby").size());
   }
 
+  /**
+   * Checks behavior with two users with multiple supported trigger categories.
+   *
+   * <ul>
+   *   <li>Input: two users with multiple supported trigger categories.
+   *   <li>Action: insert, update, remove twice, and clear one user's preferences.
+   *   <li>Output: unrelated categories and the other user's selections remain intact.
+   * </ul>
+   */
   @Test
   void insertUpdateRemoveAndClearPreserveOtherAccountsAndCategories() {
     preferences.addPreference("Toby", preference("blood", true));
@@ -154,6 +211,15 @@ class FileUserDataAccessObjectTest {
     assertEquals(1, adaptedStore().getPreferences("Other").size());
   }
 
+  /**
+   * Checks behavior with a saved preference and a directory blocking the account CSV path.
+   *
+   * <ul>
+   *   <li>Input: a saved preference and a directory blocking the account CSV path.
+   *   <li>Action: attempt to remove the preference through the compatibility adapter.
+   *   <li>Output: the write failure retains the original profile and preference bytes.
+   * </ul>
+   */
   @Test
   void failureFromTheSharedProviderDoesNotMutateItsOriginalInMemoryProfile() throws Exception {
     preferences.addPreference("Toby", preference("blood", true));

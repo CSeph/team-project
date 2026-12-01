@@ -55,6 +55,9 @@ public class FileSavedMoviesDataAccessObject implements SavedMoviesDataAccessInt
    * <p>SOLID: DIP implements the saved-movie port and reuses the existing login port. Pattern:
    * Adapter.
    *
+   * <p>Storage failure: an IOException while opening the CSV becomes IllegalStateException; no
+   * replacement or account-file change is attempted.
+   *
    * @param csvPath separate saved-movie table location supplied by composition
    * @param accounts existing application login provider
    */
@@ -257,6 +260,9 @@ public class FileSavedMoviesDataAccessObject implements SavedMoviesDataAccessInt
    *
    * <p>SOLID: DIP implements the saved-movie port and reuses the existing login port. Pattern:
    * Adapter.
+   *
+   * <p>Storage failure: IOException is translated to IllegalStateException for the use-case failure
+   * boundary. Memory is published only after the atomic file replacement succeeds.
    *
    * @param replacement independent replacement indexes for all accounts
    */

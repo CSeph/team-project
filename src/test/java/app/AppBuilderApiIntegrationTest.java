@@ -104,6 +104,18 @@ class AppBuilderApiIntegrationTest {
     server.stop(0);
   }
 
+  /**
+   * Scenario: a registered account signs in, retrieves API metadata, visits settings, cancels, and
+   * logs out through the unchanged existing controls.
+   *
+   * <ul>
+   *   <li>Input: A synthetic registered account, the existing Swing controls, and a loopback movie
+   *       API.
+   *   <li>Action: Log in, search Minions, open details, visit and cancel settings, then sign out.
+   *   <li>Output: Assertions verify metadata, navigation, cleared login controls, and exactly three
+   *       API calls.
+   * </ul>
+   */
   @Test
   void mainLoginSearchDetailsSettingsCancelAndLogoutPreserveAccountFlows() throws Exception {
     runScenario("account");
@@ -113,12 +125,34 @@ class AppBuilderApiIntegrationTest {
     assertEquals("/api/v3/items/13605/ratings", requests.get(2).getPath());
   }
 
+  /**
+   * Scenario: a guest explores search and movie details without creating a session, then profile
+   * access returns to login.
+   *
+   * <ul>
+   *   <li>Input: A guest without a login session and the loopback provider fixture.
+   *   <li>Action: Use Explore, search and open details, then request the profile.
+   *   <li>Output: Assertions verify movie access without an account and profile navigation back to
+   *       login.
+   * </ul>
+   */
   @Test
   void guestsCanExploreSearchAndReadDetailsWithoutCreatingAnAccount() throws Exception {
     runScenario("guest");
     assertEquals(3, requests.size());
   }
 
+  /**
+   * Scenario: signup creates and authenticates a new account, opens the existing profile, and
+   * persists the account for reload.
+   *
+   * <ul>
+   *   <li>Input: An isolated application directory and new username/password entries.
+   *   <li>Action: Submit the original signup screen and reopen the shared account CSV.
+   *   <li>Output: Assertions verify automatic login, the visible profile, and persisted
+   *       credentials.
+   * </ul>
+   */
   @Test
   void signupStillCreatesTheAccountSessionAndOpensTheProfile() throws Exception {
     runScenario("signup");
@@ -129,6 +163,17 @@ class AppBuilderApiIntegrationTest {
     assertEquals("registered-password", reopened.get("registered-user").getPassword());
   }
 
+  /**
+   * Scenario: the provider rejects authentication with HTTP 401; the existing search panel displays
+   * a safe actionable error and no sample results.
+   *
+   * <ul>
+   *   <li>Input: A loopback search endpoint returning HTTP 401 with an invalid-key error object.
+   *   <li>Action: Submit a search through the existing login and search controls.
+   *   <li>Output: Assertions verify a safe authentication error, an empty result grid, and one API
+   *       request.
+   * </ul>
+   */
   @Test
   void apiKeyRejectionReachesTheExistingSearchPanel() throws Exception {
     searchStatus = 401;
@@ -137,6 +182,17 @@ class AppBuilderApiIntegrationTest {
     assertEquals(1, requests.size());
   }
 
+  /**
+   * Scenario: the API successfully returns an empty search array; the UI reports no matching movies
+   * instead of substituting samples.
+   *
+   * <ul>
+   *   <li>Input: A successful search response containing an empty JSON array.
+   *   <li>Action: Submit the query through the composed application search screen.
+   *   <li>Output: Assertions verify the not-found message, no substitute sample cards, and one
+   *       request.
+   * </ul>
+   */
   @Test
   void emptyApiSearchShowsNotFoundWithoutUsingTheSampleCatalogue() throws Exception {
     searchResponse = "[]";
@@ -144,6 +200,18 @@ class AppBuilderApiIntegrationTest {
     assertEquals(1, requests.size());
   }
 
+  /**
+   * Scenario: the account saves a loaded movie and removes it through both detail and profile
+   * controls; disk state follows the UI without extra save requests.
+   *
+   * <ul>
+   *   <li>Input: One logged-in synthetic account, a loaded API movie, and temporary saved- movie
+   *       storage.
+   *   <li>Action: Save the movie and remove it through both the details page and the profile card.
+   *   <li>Output: Assertions verify button order, synchronized membership, empty disk state, and
+   *       request counts.
+   * </ul>
+   */
   @Test
   void savedMovieControlsRemoveFromDetailsAndFromTheExistingProfile() throws Exception {
     runScenario("saved-controls");
@@ -151,6 +219,17 @@ class AppBuilderApiIntegrationTest {
     assertTrue(savedMovies("main-test-user").isEmpty());
   }
 
+  /**
+   * Scenario: one application session saves a movie and a fresh child JVM reloads and removes it,
+   * demonstrating persistent membership without redundant API fetches.
+   *
+   * <ul>
+   *   <li>Input: An account and temporary files shared by two otherwise separate child JVMs.
+   *   <li>Action: Save in the first application process, then reload and remove in the second.
+   *   <li>Output: Assertions verify persistent membership and that saving adds no metadata API
+   *       requests.
+   * </ul>
+   */
   @Test
   void savedMembershipSurvivesAnApplicationRestartWithoutAdditionalSaveRequests() throws Exception {
     runScenario("saved-create");
@@ -161,6 +240,18 @@ class AppBuilderApiIntegrationTest {
     assertTrue(savedMovies("main-test-user").isEmpty());
   }
 
+  /**
+   * Scenario: one account saves a movie and another signs in; the second collection remains empty
+   * and cannot remove the first account’s entry.
+   *
+   * <ul>
+   *   <li>Input: Two existing synthetic accounts and one movie saved only by the first account.
+   *   <li>Action: Switch accounts through the existing logout/login controls and inspect both
+   *       collections.
+   *   <li>Output: Assertions verify that the second account remains empty and the first saved entry
+   *       survives.
+   * </ul>
+   */
   @Test
   void savedCollectionsRemainSeparateWhenAnotherAccountLogsIn() throws Exception {
     runScenario("saved-isolation");
@@ -169,6 +260,18 @@ class AppBuilderApiIntegrationTest {
     assertTrue(savedMovies("other-test-user").isEmpty());
   }
 
+  /**
+   * Scenario: the real settings UI renames an account with saved movies; profile refresh migrates
+   * ownership and a new application process retains the collection.
+   *
+   * <ul>
+   *   <li>Input: An account with a saved movie and the original account-settings screen.
+   *   <li>Action: Edit the username, save settings, refresh the profile, and restart the child
+   *       application.
+   *   <li>Output: Assertions verify that the movie follows the new username and remains available
+   *       after reload.
+   * </ul>
+   */
   @Test
   void editingTheUsernameThroughSettingsKeepsSavedMoviesAfterRestart() throws Exception {
     runScenario("saved-rename");
@@ -182,6 +285,43 @@ class AppBuilderApiIntegrationTest {
     assertEquals("13605", savedMovies("renamed-user").get(0).getId());
   }
 
+  /**
+   * Scenario: Alice searches, navigates within her account, and logs out before Bob logs in;
+   * same-account navigation retains her work, while logout/login resets search without API calls.
+   *
+   * <ul>
+   *   <li>Input: Alice and Bob sessions plus an existing query, draft text, and visible result
+   *       cards.
+   *   <li>Action: Navigate within Alice's account, sign out, sign Bob in, then submit Bob's own
+   *       query.
+   *   <li>Output: Assertions verify same-account retention, session cleanup, and only two submitted
+   *       API requests.
+   * </ul>
+   */
+  @Test
+  void switchingFromAliceToBobResetsSearchBeforeBobSubmitsHisOwnQuery() throws Exception {
+    runScenario("search-users");
+    assertEquals(2, requests.size(), "Only Alice's and Bob's submitted searches call the API.");
+  }
+
+  /**
+   * Scenario: a guest searches and then signs in; the authenticated account receives an empty
+   * search field and grid before starting its own request.
+   *
+   * <ul>
+   *   <li>Input: A guest search with visible results followed by valid account credentials.
+   *   <li>Action: Open login from the guest profile action, sign in, then start an authenticated
+   *       search.
+   *   <li>Output: Assertions verify an empty field/grid before the new query and no API request
+   *       caused by reset.
+   * </ul>
+   */
+  @Test
+  void signingInAfterGuestExplorationClearsTheGuestsSearch() throws Exception {
+    runScenario("search-guest");
+    assertEquals(2, requests.size(), "Resetting after sign-in does not issue another request.");
+  }
+
   private List<Movie> savedMovies(String username) {
     final FileUserDataAccessObject accounts =
         new FileUserDataAccessObject(directory.resolve("users.csv").toString(), new UserFactory());
@@ -189,6 +329,18 @@ class AppBuilderApiIntegrationTest {
         .getSavedMovies(username);
   }
 
+  /**
+   * Scenario: an explicitly enabled live test searches the actual provider and saves/removes the
+   * returned movie using isolated local storage.
+   *
+   * <ul>
+   *   <li>Input: Explicitly enabled live API configuration and an isolated child application
+   *       directory.
+   *   <li>Action: Search the real provider, open its result, and save/remove the loaded movie.
+   *   <li>Output: Assertions verify actual metadata and temporary CSV changes without using the
+   *       loopback fixture.
+   * </ul>
+   */
   @Test
   void liveConfiguredApiFindsMinionsThroughTheSameMainComposition() throws Exception {
     assumeTrue(
@@ -305,7 +457,7 @@ class AppBuilderApiIntegrationTest {
         } else {
           enterSearch(
               application,
-              "guest".equals(args[0]),
+              "guest".equals(args[0]) || "search-guest".equals(args[0]),
               "saved-renamed-restart".equals(args[0]) ? "renamed-user" : "main-test-user");
           if ("rejected".equals(args[0]) || "empty".equals(args[0])) {
             final String expected =
@@ -316,6 +468,8 @@ class AppBuilderApiIntegrationTest {
                         .anyMatch(text -> text.contains(expected)));
             SwingUtilities.invokeAndWait(
                 () -> assertEquals(0, results(application).getComponentCount()));
+          } else if (args[0].startsWith("search-")) {
+            searchSessionScenario(application, builder, args[0]);
           } else if (args[0].startsWith("saved-")) {
             savedScenario(application, builder, args[0]);
           } else {
@@ -345,6 +499,65 @@ class AppBuilderApiIntegrationTest {
           new DoesTheDogDieMovieDataAccessObject(
               HttpClient.newHttpClient(), "test-key", URI.create(address), Duration.ofSeconds(2));
       return new MovieApiFactory(api, api);
+    }
+
+    /** Exercises session-driven search cleanup through the original login/logout controls. */
+    private static void searchSessionScenario(
+        JPanel application, AppBuilder builder, String scenario) throws Exception {
+      await(() -> results(application).getComponentCount() == 1);
+      final boolean guest = "search-guest".equals(scenario);
+      SwingUtilities.invokeAndWait(
+          () -> {
+            final SearchMovieView search = first(application, SearchMovieView.class);
+            named(search, "movieSearchQuery", JTextField.class).setText("Alice private draft");
+            button(search, "My Profile").doClick();
+            if (guest) {
+              assertTrue(first(application, LoginView.class).isVisible());
+              assertNull(builder.userDataAccessObject.getCurrentUsername());
+            } else {
+              final ProfileOverviewView profile = first(application, ProfileOverviewView.class);
+              assertTrue(profile.isVisible());
+              assertEquals(
+                  "Alice private draft",
+                  named(search, "movieSearchQuery", JTextField.class).getText());
+              button(profile, "← Back to search").doClick();
+              assertTrue(search.isVisible());
+              assertEquals(
+                  "Alice private draft",
+                  named(search, "movieSearchQuery", JTextField.class).getText());
+              assertEquals(1, results(application).getComponentCount());
+              button(search, "My Profile").doClick();
+              button(profile, "Sign Out").doClick();
+              assertNull(builder.userDataAccessObject.getCurrentUsername());
+              assertEmptySearch(application);
+            }
+            final LoginView login = first(application, LoginView.class);
+            assertTrue(login.isVisible());
+            first(login, JTextField.class).setText(guest ? "main-test-user" : "other-test-user");
+            first(login, JPasswordField.class).setText("test-password");
+            button(login, "Log In").doClick();
+            assertTrue(search.isVisible());
+            assertEmptySearch(application);
+            named(search, "movieSearchQuery", JTextField.class).setText("Minions");
+            named(search, "movieSearchButton", JButton.class).doClick();
+          });
+      await(() -> results(application).getComponentCount() == 1);
+      SwingUtilities.invokeAndWait(
+          () -> {
+            assertEquals(
+                guest ? "main-test-user" : "other-test-user",
+                builder.userDataAccessObject.getCurrentUsername());
+            assertEquals(
+                "Minions", named(application, "movieSearchQuery", JTextField.class).getText());
+          });
+    }
+
+    private static void assertEmptySearch(JPanel application) {
+      final SearchMovieView search = first(application, SearchMovieView.class);
+      assertEquals("", named(search, "movieSearchQuery", JTextField.class).getText());
+      assertEquals(0, results(application).getComponentCount());
+      assertTrue(labels(search).contains("Type a movie title and press Search."));
+      assertTrue(labels(search).stream().noneMatch(text -> text.contains("Alice private draft")));
     }
 
     private static void enterSearch(JPanel application, boolean guest) throws Exception {

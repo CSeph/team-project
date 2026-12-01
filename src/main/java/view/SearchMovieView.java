@@ -509,6 +509,39 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
   }
 
   /**
+   * Clears the previous account's search without triggering another provider request.
+   *
+   * <ul>
+   *   <li>Input: movie composition observes a changed account on the Swing event thread.
+   *   <li>Action: cancels stale work, clears controls and state, and restores the initial prompt.
+   *   <li>Output: the next account receives an empty search field and results grid.
+   * </ul>
+   *
+   * <p>SOLID: SRP confines this operation to search presentation. Pattern: Observer responds to
+   * session changes while the controller's Decorator invalidates previous callbacks.
+   */
+  public void resetSearch() {
+    if (searchMovieController != null) {
+      searchMovieController.cancelPendingSearch();
+    }
+    updatingFilters = true;
+    try {
+      searchField.setText("");
+      for (JCheckBox check : genreChecks) {
+        check.setSelected(false);
+      }
+      yearBox.setSelectedItem(ANY);
+      ratingBox.setSelectedItem(ANY);
+      updateGenreButtonText();
+      viewModel.setState(new SearchMovieState());
+      viewModel.notifyStateChanged();
+      showMessage("Type a movie title and press Search.", false);
+    } finally {
+      updatingFilters = false;
+    }
+  }
+
+  /**
    * Installs the existing account-profile navigation controller.
    *
    * <ul>

@@ -30,6 +30,15 @@ class SavedMoviesControllerTest {
   private final QueueExecutor worker = new QueueExecutor();
   private final Movie movie = new Movie("13605", "Minions", 2015, null, List.of(), Double.NaN, "");
 
+  /**
+   * Scenario: a matching account profile and queued worker executor.
+   *
+   * <ul>
+   *   <li>Given: a matching account profile and queued worker executor.
+   *   <li>When: membership, save, and removal are released one operation at a time.
+   *   <li>Then: storage runs off the caller and both view models reflect committed outcomes.
+   * </ul>
+   */
   @Test
   void loadIsOffloadedAndSavePublishesBothExistingViewsWithoutNavigation() {
     profile.getState().setUsername("Toby");
@@ -55,6 +64,15 @@ class SavedMoviesControllerTest {
     assertNull(profile.getState().getErrorMessage());
   }
 
+  /**
+   * Scenario: save and remove requests followed by another selected movie.
+   *
+   * <ul>
+   *   <li>Given: save and remove requests followed by another selected movie.
+   *   <li>When: the serialized worker queue is drained.
+   *   <li>Then: mutations keep submission order and only the newest selection is presented.
+   * </ul>
+   */
   @Test
   void queuedMutationsExecuteInOrderAndOnlyLatestSelectionIsPresented() {
     final SavedMoviesController controller = controller(Runnable::run);
@@ -74,6 +92,15 @@ class SavedMoviesControllerTest {
     assertFalse(model.isBusy());
   }
 
+  /**
+   * Scenario: a save queued for the currently signed-in account.
+   *
+   * <ul>
+   *   <li>Given: a save queued for the currently signed-in account.
+   *   <li>When: another account becomes active before the worker runs.
+   *   <li>Then: no mutation occurs and stale saved membership is cleared.
+   * </ul>
+   */
   @Test
   void accountChangedBeforeWorkerRunsRejectsQueuedMutation() {
     final SavedMoviesController controller = controller(Runnable::run);
@@ -86,6 +113,15 @@ class SavedMoviesControllerTest {
     assertTrue(model.getErrorMessage().contains("session changed"));
   }
 
+  /**
+   * Scenario: a completed save whose presentation callback is still queued.
+   *
+   * <ul>
+   *   <li>Given: a completed save whose presentation callback is still queued.
+   *   <li>When: the active account changes before that callback runs.
+   *   <li>Then: the prior account retains its write but the new account receives no stale state.
+   * </ul>
+   */
   @Test
   void accountChangedBeforePresentationDoesNotPublishAnotherUsersMembership() {
     final QueueExecutor ui = new QueueExecutor();
@@ -101,6 +137,15 @@ class SavedMoviesControllerTest {
     assertTrue(profile.getState().getSavedMovies().isEmpty());
   }
 
+  /**
+   * Scenario: a saved movie and then a different signed-in account.
+   *
+   * <ul>
+   *   <li>Given: a saved movie and then a different signed-in account.
+   *   <li>When: the new account opens the same provider identity.
+   *   <li>Then: the prior account membership is cleared before the new lookup completes.
+   * </ul>
+   */
   @Test
   void lookupClearsMembershipEvenWhenAnotherAccountOpensTheSameMovie() {
     final SavedMoviesController controller = controller(Runnable::run);
@@ -115,6 +160,15 @@ class SavedMoviesControllerTest {
     assertTrue(model.isLoaded());
   }
 
+  /**
+   * Scenario: confirmed saved membership followed by a failing removal write.
+   *
+   * <ul>
+   *   <li>Given: confirmed saved membership followed by a failing removal write.
+   *   <li>When: the error is presented and the operation is retried after recovery.
+   *   <li>Then: the confirmed state survives failure and a successful retry updates both views.
+   * </ul>
+   */
   @Test
   void storageFailureKeepsConfirmedMembershipAndAllowsAnotherAttempt() {
     profile.getState().setUsername("Toby");
@@ -137,6 +191,15 @@ class SavedMoviesControllerTest {
     assertTrue(profile.getState().getSavedMovies().isEmpty());
   }
 
+  /**
+   * Scenario: a presenter for one account and a profile model for another.
+   *
+   * <ul>
+   *   <li>Given: a presenter for one account and a profile model for another.
+   *   <li>When: success and failure are presented.
+   *   <li>Then: selected-movie observers are notified without modifying the other profile.
+   * </ul>
+   */
   @Test
   void presenterPreservesOtherProfilesAndNotifiesObservers() {
     profile.getState().setUsername("Sarina");
@@ -152,6 +215,15 @@ class SavedMoviesControllerTest {
     assertEquals("Unable to save.", model.getErrorMessage());
   }
 
+  /**
+   * Scenario: two selections with delayed UI callbacks.
+   *
+   * <ul>
+   *   <li>Given: two selections with delayed UI callbacks.
+   *   <li>When: the older callback runs after the newer request has begun.
+   *   <li>Then: the old outcome cannot replace the new selection or end its progress state.
+   * </ul>
+   */
   @Test
   void delayedUiCallbacksCannotReplaceTheNewerSelectedMovie() {
     final QueueExecutor ui = new QueueExecutor();
@@ -170,6 +242,15 @@ class SavedMoviesControllerTest {
     assertTrue(model.isLoaded());
   }
 
+  /**
+   * Scenario: a use case returning output for an account other than the captured owner.
+   *
+   * <ul>
+   *   <li>Given: a use case returning output for an account other than the captured owner.
+   *   <li>When: the controller receives that mismatched snapshot.
+   *   <li>Then: neither saved membership nor profile movies receive another account data.
+   * </ul>
+   */
   @Test
   void outputForAnotherAccountCannotReachEitherPresentationDestination() {
     profile.getState().setUsername("Toby");
@@ -178,19 +259,19 @@ class SavedMoviesControllerTest {
             output ->
                 new SavedMoviesInputBoundary() {
                   @Override
-                  public void load(String id) {
+                  public void load(String username, String id) {
                     output.prepareSuccessView(
                         new SavedMoviesOutputData("Other", id, true, List.of(movie)));
                   }
 
                   @Override
-                  public void save(Movie value) {
-                    load(value.getId());
+                  public void save(String username, Movie value) {
+                    load(username, value.getId());
                   }
 
                   @Override
-                  public void remove(String id) {
-                    load(id);
+                  public void remove(String username, String id) {
+                    load(username, id);
                   }
                 },
             model,
@@ -207,6 +288,15 @@ class SavedMoviesControllerTest {
     assertNull(profile.getState().getErrorMessage());
   }
 
+  /**
+   * Scenario: logged-out profile state and an independently embedded saved view.
+   *
+   * <ul>
+   *   <li>Given: logged-out profile state and an independently embedded saved view.
+   *   <li>When: guest errors and a standalone success are presented.
+   *   <li>Then: guest errors do not alter the cleared profile and standalone presentation succeeds.
+   * </ul>
+   */
   @Test
   void guestFailureDoesNotModifyTheResetProfileAndStandaloneSuccessNeedsNoProfile() {
     for (String guest : new String[] {null, "", "  "}) {
@@ -221,6 +311,15 @@ class SavedMoviesControllerTest {
     assertNull(model.getErrorMessage());
   }
 
+  /**
+   * Scenario: a signed-in account with no selected movie.
+   *
+   * <ul>
+   *   <li>Given: a signed-in account with no selected movie.
+   *   <li>When: null lookup, save, and removal requests run.
+   *   <li>Then: validation finishes progress without storage reads or mutations.
+   * </ul>
+   */
   @Test
   void nullSelectionsBecomeValidationFailuresWithoutStartingStorageMutations() {
     final SavedMoviesController controller = controller(Runnable::run);
@@ -241,6 +340,15 @@ class SavedMoviesControllerTest {
     assertTrue(store.mutations.isEmpty());
   }
 
+  /**
+   * Scenario: a broken use-case factory or an executor that rejects work.
+   *
+   * <ul>
+   *   <li>Given: a broken use-case factory or an executor that rejects work.
+   *   <li>When: a membership request is submitted.
+   *   <li>Then: progress ends with a safe error rather than leaking internal diagnostics.
+   * </ul>
+   */
   @Test
   void failedControllerFactoryAndRejectedWorkerBecomeActionableErrors() {
     final SavedMoviesController broken =

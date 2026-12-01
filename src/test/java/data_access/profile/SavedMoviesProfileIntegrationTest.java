@@ -53,6 +53,16 @@ class SavedMoviesProfileIntegrationTest {
     profile = new SavedMoviesProfileDataAccessObject(original, movies);
   }
 
+  /**
+   * Checks behavior with the existing profile provider decorated with a separate saved-movie store.
+   *
+   * <ul>
+   *   <li>Input: the existing profile provider decorated with a separate saved-movie store.
+   *   <li>Action: save a real movie and switch the account session.
+   *   <li>Output: only saved cards change while session, preferences, reviews, and the original
+   *       provider retain their contracts.
+   * </ul>
+   */
   @Test
   void savedMoviesReplaceOnlyTheSampleCardsWhileSessionPreferencesAndReviewsAreDelegated() {
     final List<Movie> sampleMovies = original.getSavedMovies("Toby");
@@ -80,6 +90,16 @@ class SavedMoviesProfileIntegrationTest {
     assertEquals("fixture-session", sample.getCurrentUsername());
   }
 
+  /**
+   * Checks behavior with two accounts with different persisted saved movies.
+   *
+   * <ul>
+   *   <li>Input: two accounts with different persisted saved movies.
+   *   <li>Action: reopen the store and remove one account's movie.
+   *   <li>Output: the correct collection becomes empty while the other account and sample provider
+   *       remain unchanged.
+   * </ul>
+   */
   @Test
   void accountCollectionsRemainSeparateAfterReloadAndRemoval() {
     movies.saveMovie("Toby", movie("13605", "Minions"));
@@ -101,6 +121,16 @@ class SavedMoviesProfileIntegrationTest {
     assertEquals(SampleMovies.all().size(), original.getSavedMovies("Toby").size());
   }
 
+  /**
+   * Checks behavior with a signed-in account with a saved movie and existing profile fields.
+   *
+   * <ul>
+   *   <li>Input: a signed-in account with a saved movie and existing profile fields.
+   *   <li>Action: rename the account through the settings provider and reopen storage.
+   *   <li>Output: saved ownership follows the new name while preferences and reviews still delegate
+   *       unchanged.
+   * </ul>
+   */
   @Test
   void existingAccountRenameRetainsItsSavedCollectionAndOtherProfileFields() throws Exception {
     accounts.setCurrentUsername("Toby");
@@ -125,6 +155,15 @@ class SavedMoviesProfileIntegrationTest {
     assertNull(reopenedAccounts.get("Toby"));
   }
 
+  /**
+   * Checks behavior with a valid profile session and null, blank, or absent account names.
+   *
+   * <ul>
+   *   <li>Input: a valid profile session and null, blank, or absent account names.
+   *   <li>Action: request each invalid account's saved collection.
+   *   <li>Output: safe profile errors are returned without altering session, sample data, or files.
+   * </ul>
+   */
   @Test
   void missingAccountsBecomeProfileFailuresWithoutChangingTheOriginalProvider() {
     accounts.setCurrentUsername("Toby");
@@ -139,6 +178,18 @@ class SavedMoviesProfileIntegrationTest {
     assertFalse(Files.exists(directory.resolve("saved_movies.csv")));
   }
 
+  /**
+   * Checks behavior with a saved-movie port throwing private storage or account diagnostics.
+   *
+   * <ul>
+   *   <li>Input: a saved-movie port throwing private storage or account diagnostics.
+   *   <li>Action: retrieve its collection through the profile decorator.
+   *   <li>Output: the failure is translated to a safe message without writes or changes to other
+   *       profile fields.
+   * </ul>
+   *
+   * @param cause simulated storage failure supplied by the fixture
+   */
   @ParameterizedTest
   @MethodSource("storageFailures")
   void retrievalFailuresAreTranslatedWithoutAffectingSessionPreferencesOrReviews(

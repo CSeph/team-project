@@ -18,6 +18,16 @@ import org.junit.jupiter.api.Test;
 
 @Tag("integration")
 class MovieFeatureIntegrationTest {
+  /**
+   * Checks behavior with the production movie facade with deterministic sample providers and Swing
+   * panels.
+   *
+   * <ul>
+   *   <li>Input: the production movie facade with deterministic sample providers and Swing panels.
+   *   <li>Action: search Inception, open its details, return, then search a missing title.
+   *   <li>Output: the details card and Back action work and stale result cards disappear.
+   * </ul>
+   */
   @Test
   void existingSearchPanelOpensReusableDetailsPanelAndNavigatesBack() throws Exception {
     final AtomicReference<JPanel> root = new AtomicReference<>();
@@ -60,7 +70,7 @@ class MovieFeatureIntegrationTest {
       }
       Thread.sleep(10);
     }
-    fail("The demo did not publish the expected UI state within 8 seconds");
+    fail("The movie feature did not publish the expected UI state within 8 seconds");
   }
 
   private static Component named(Container root, String name) {

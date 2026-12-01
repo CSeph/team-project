@@ -23,6 +23,16 @@ import org.junit.jupiter.api.io.TempDir;
 class ProfileCsvIntegrationTest {
   @TempDir Path directory;
 
+  /**
+   * Checks behavior with two temporary accounts and a selected supported trigger.
+   *
+   * <ul>
+   *   <li>Input: two temporary accounts and a selected supported trigger.
+   *   <li>Action: write through the compatibility adapter, reopen, then clear through the settings
+   *       port.
+   *   <li>Output: both ports observe the same persisted selections without cross-user leakage.
+   * </ul>
+   */
   @Test
   void compatibilitySelectionsReloadFromTheSameAccountSettingsTable() throws Exception {
     final UserFactory factory = new UserFactory();
@@ -52,6 +62,16 @@ class ProfileCsvIntegrationTest {
             .isEmpty());
   }
 
+  /**
+   * Checks behavior with an account provider and a separate injected profile-content provider.
+   *
+   * <ul>
+   *   <li>Input: an account provider and a separate injected profile-content provider.
+   *   <li>Action: sign in and out while reading preferences, reviews, and saved movies.
+   *   <li>Output: session identity comes from accounts and existing profile contents still delegate
+   *       unchanged.
+   * </ul>
+   */
   @Test
   void existingProfileAdapterRetainsItsSessionAndInjectedProviderContract() {
     final UserFactory factory = new UserFactory();

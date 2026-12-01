@@ -17,6 +17,16 @@ import use_case.movie_details.MovieDetailsOutputData;
 
 @Tag("unit")
 class MovieMetadataControllerTest {
+  /**
+   * Checks behavior with separate queued worker and UI executors.
+   *
+   * <ul>
+   *   <li>Input: separate queued worker and UI executors.
+   *   <li>Action: request details and drain each executor in order.
+   *   <li>Output: retrieval runs in worker work and presentation changes occur only through UI
+   *       work.
+   * </ul>
+   */
   @Test
   void retrievalAndNotificationsUseTheirInjectedExecutors() {
     final Queue worker = new Queue();
@@ -36,6 +46,15 @@ class MovieMetadataControllerTest {
     assertFalse(model.isLoading());
   }
 
+  /**
+   * Checks behavior with two selected movies whose worker tasks finish out of order.
+   *
+   * <ul>
+   *   <li>Input: two selected movies whose worker tasks finish out of order.
+   *   <li>Action: complete the newer request before the older successful request.
+   *   <li>Output: the newer movie remains displayed.
+   * </ul>
+   */
   @Test
   void slowEarlierSuccessCannotOverwriteNewerSelection() {
     final Queue worker = new Queue();
@@ -53,6 +72,15 @@ class MovieMetadataControllerTest {
     assertEquals("Interstellar", model.getMovie().getTitle());
   }
 
+  /**
+   * Checks behavior with an earlier missing movie and a newer valid selection.
+   *
+   * <ul>
+   *   <li>Input: an earlier missing movie and a newer valid selection.
+   *   <li>Action: complete the newer request before delivering the old failure.
+   *   <li>Output: the old error cannot clear the newer successful details.
+   * </ul>
+   */
   @Test
   void slowEarlierFailureCannotClearNewerSuccess() {
     final Queue worker = new Queue();
@@ -69,6 +97,15 @@ class MovieMetadataControllerTest {
     assertNull(model.getErrorMessage());
   }
 
+  /**
+   * Checks behavior with a previously loaded movie followed by null or unknown IDs.
+   *
+   * <ul>
+   *   <li>Input: a previously loaded movie followed by null or unknown IDs.
+   *   <li>Action: execute each invalid selection after a success.
+   *   <li>Output: stale details clear and an appropriate failure replaces the loading state.
+   * </ul>
+   */
   @Test
   void nullAndMissingSelectionsClearOldDetails() {
     final MovieMetadataViewModel model = new MovieMetadataViewModel();
@@ -86,6 +123,15 @@ class MovieMetadataControllerTest {
     assertFalse(model.isLoading());
   }
 
+  /**
+   * Checks behavior with an observed metadata model and the real presenter.
+   *
+   * <ul>
+   *   <li>Input: an observed metadata model and the real presenter.
+   *   <li>Action: publish loading, success, then error outcomes.
+   *   <li>Output: observers receive each transition and final errors clear prior movie data.
+   * </ul>
+   */
   @Test
   void presenterAndViewModelNotifyEveryStateTransition() {
     final MovieMetadataViewModel model = new MovieMetadataViewModel();
