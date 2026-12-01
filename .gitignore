@@ -42,7 +42,7 @@ build/
 .env
 .env.*
 
-# Project-local credentials stay on each developer's computer and out of Git and resource JARs.
+# Build-time credential input stays out of Git; it is bundled in distributable applications.
 /src/main/resources/movie-api.properties
 
 /saved_movies.csv

@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -17,7 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Private runtime credential resolution without publishing or packaging a shared API key. */
+/** Credential precedence using temporary local files and isolated synthetic bundled resources. */
 class MovieApiConfigurationTest {
   @TempDir Path home;
 
@@ -378,63 +381,181 @@ class MovieApiConfigurationTest {
   }
 
   /**
-   * Checks behavior with no runtime key and no private properties file.
+   * Checks behavior with no runtime key, local properties file, or packaged credential.
    *
    * <ul>
-   *   <li>Input: no runtime key and no private properties file.
-   *   <li>Action: resolve with and without a home and inspect the application classpath.
-   *   <li>Output: no shared key is returned or packaged as an application resource.
+   *   <li>Input: empty runtime settings and an isolated classloader with no credential resource.
+   *   <li>Action: resolve with and without temporary home and working-directory properties.
+   *   <li>Output: no key is returned and no local configuration directory is created.
    * </ul>
    */
   @Test
-  void missingRuntimeCredentialsNeverUsePackagedCredentials() {
-    assertNull(MovieApiFactory.resolveKey(Map.of(), new Properties()));
-    assertNull(MovieApiFactory.resolveKey(Map.of(), settings()));
-    assertNull(
-        MovieApiFactory.class.getResource("/movie-api.properties"),
-        "Private credential resources must not be copied onto the application classpath.");
+  void missingRuntimeAndBundledCredentialsReturnNoKey() throws Exception {
+    try (URLClassLoader loader = bundle(null)) {
+      assertNull(MovieApiFactory.resolveKey(Map.of(), new Properties(), loader));
+      assertNull(MovieApiFactory.resolveKey(Map.of(), settings(), loader));
+    }
     assertFalse(Files.exists(home.resolve(".trigger-warning")));
+    assertFalse(Files.exists(home.resolve("project")));
   }
 
   /**
-   * Checks behavior with environment, JVM, project, and home credentials available in precedence
-   * order.
+   * Checks behavior with different credentials in every runtime, local, and bundled source.
    *
    * <ul>
-   *   <li>Input: four different credentials supplied through every supported private source.
+   *   <li>Input: environment, JVM, project-file, home-file, and synthetic packaged credentials.
    *   <li>Action: resolve after removing each higher-priority source.
-   *   <li>Output: only explicit private sources supply the resulting credential.
+   *   <li>Output: explicit overrides win before the bundled value supplies the final fallback.
    * </ul>
    */
   @Test
-  void runtimeCredentialsResolveFromPrivateSourcesOnly() throws Exception {
+  void runtimeAndLocalCredentialsOverrideBundledCredentialsInOrder() throws Exception {
     final Properties system = settings();
     system.setProperty("ddd.api.key", "property-key");
     projectFile("DDD_API_KEY=project-key\n");
     localFile("DDD_API_KEY=home-key\n");
-    assertEquals(
-        "environment-key",
-        MovieApiFactory.resolveKey(Map.of("DDD_API_KEY", "environment-key"), system));
-    assertEquals("property-key", MovieApiFactory.resolveKey(Map.of(), system));
-    system.remove("ddd.api.key");
-    assertEquals("project-key", MovieApiFactory.resolveKey(Map.of(), system));
-    Files.delete(projectFile());
-    assertEquals("home-key", MovieApiFactory.resolveKey(Map.of(), system));
+    try (URLClassLoader loader = bundle("DDD_API_KEY=bundled-test-key\n")) {
+      assertEquals(
+          "environment-key",
+          MovieApiFactory.resolveKey(Map.of("DDD_API_KEY", "environment-key"), system, loader));
+      assertEquals("property-key", MovieApiFactory.resolveKey(Map.of(), system, loader));
+      system.remove("ddd.api.key");
+      assertEquals("project-key", MovieApiFactory.resolveKey(Map.of(), system, loader));
+      Files.delete(projectFile());
+      assertEquals("home-key", MovieApiFactory.resolveKey(Map.of(), system, loader));
+      Files.delete(home.resolve(".trigger-warning/api.properties"));
+      assertEquals("bundled-test-key", MovieApiFactory.resolveKey(Map.of(), system, loader));
+    }
   }
 
   /**
-   * Checks behavior with a private properties file with an empty credential.
+   * Checks behavior with empty local credentials and a packaged fallback.
    *
    * <ul>
-   *   <li>Input: a private properties file with an empty credential.
+   *   <li>Input: project and home files with empty keys plus a synthetic bundled credential.
    *   <li>Action: resolve without environment or JVM overrides.
-   *   <li>Output: the API remains unconfigured instead of using a bundled fallback.
+   *   <li>Output: blank local values allow the packaged key to configure the application.
    * </ul>
    */
   @Test
-  void emptyLocalConfigurationDoesNotEnableTheApi() throws Exception {
+  void emptyLocalConfigurationUsesBundledFallback() throws Exception {
     localFile("DDD_API_KEY=   \n");
-    assertNull(MovieApiFactory.resolveKey(Map.of(), settings()));
+    projectFile("DDD_API_KEY=\n");
+    try (URLClassLoader loader = bundle("DDD_API_KEY=bundled-test-key\n")) {
+      assertEquals("bundled-test-key", MovieApiFactory.resolveKey(Map.of(), settings(), loader));
+    }
+  }
+
+  /**
+   * Checks behavior when a recipient has a packaged credential and no local setup.
+   *
+   * <ul>
+   *   <li>Input: a synthetic UTF-8 resource with a padded key and no runtime location properties.
+   *   <li>Action: resolve with no environment, JVM, project, or home configuration.
+   *   <li>Output: the trimmed bundled key is available without creating any local settings.
+   * </ul>
+   */
+  @Test
+  void bundledCredentialWorksWithoutHomeOrWorkingDirectory() throws Exception {
+    try (URLClassLoader loader = bundle("# Clé locale 用户\nDDD_API_KEY=  bundled-test-key  \n")) {
+      assertEquals(
+          "bundled-test-key", MovieApiFactory.resolveKey(Map.of(), new Properties(), loader));
+    }
+    assertFalse(Files.exists(home.resolve(".trigger-warning")));
+    assertFalse(Files.exists(home.resolve("project")));
+  }
+
+  /**
+   * Checks behavior with an empty or unrelated packaged configuration resource.
+   *
+   * <ul>
+   *   <li>Input: an isolated resource containing no nonblank DDD_API_KEY value.
+   *   <li>Action: resolve with no runtime or local credentials.
+   *   <li>Output: blank text and unrelated properties do not become an API credential.
+   * </ul>
+   *
+   * @param contents empty, unrelated, or blank-key bundled properties supplied by the fixture
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"", "unrelated=value\n", "DDD_API_KEY=\n", "DDD_API_KEY=   \n"})
+  void blankOrMissingBundledKeyReturnsNoCredential(String contents) throws Exception {
+    try (URLClassLoader loader = bundle(contents)) {
+      assertNull(MovieApiFactory.resolveKey(Map.of(), new Properties(), loader));
+    }
+  }
+
+  /**
+   * Checks behavior with malformed packaged properties.
+   *
+   * <ul>
+   *   <li>Input: an isolated bundled key containing an invalid Unicode escape.
+   *   <li>Action: resolve after finding no runtime or local credential.
+   *   <li>Output: the configuration failure does not expose the resource's synthetic key text.
+   * </ul>
+   */
+  @Test
+  void malformedBundledPropertiesFailWithoutExposingTheirContents() throws Exception {
+    try (URLClassLoader loader = bundle("DDD_API_KEY=private-bundle-key-\\uZZZZ\n")) {
+      final IllegalStateException failure =
+          assertThrows(
+              IllegalStateException.class,
+              () -> MovieApiFactory.resolveKey(Map.of(), new Properties(), loader));
+      assertTrue(failure.getCause() instanceof IllegalArgumentException);
+      assertFalse(failure.getMessage().contains("private-bundle-key"));
+    }
+  }
+
+  /**
+   * Checks behavior when a packaged resource cannot be read.
+   *
+   * <ul>
+   *   <li>Input: an isolated classloader whose resource stream throws IOException.
+   *   <li>Action: resolve without higher-priority credentials.
+   *   <li>Output: a controlled configuration failure retains its IO cause without echoing it.
+   * </ul>
+   */
+  @Test
+  void unreadableBundledResourceReportsConfigurationFailure() {
+    final IllegalStateException failure =
+        assertThrows(
+            IllegalStateException.class,
+            () -> MovieApiFactory.resolveKey(Map.of(), new Properties(), unreadableBundle()));
+    assertTrue(failure.getCause() instanceof IOException);
+    assertFalse(failure.getMessage().contains("synthetic-read-failure"));
+  }
+
+  /**
+   * Checks behavior with an explicit credential and an unreadable packaged fallback.
+   *
+   * <ul>
+   *   <li>Input: one runtime or local override and a resource stream that cannot be read.
+   *   <li>Action: resolve through each supported override source.
+   *   <li>Output: the override wins without opening or reading the bundled configuration.
+   * </ul>
+   *
+   * @param source environment, JVM, project, or home override supplied by the fixture
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"environment", "jvm", "project", "home"})
+  void runtimeAndLocalOverridesBypassUnreadableBundledConfiguration(String source)
+      throws Exception {
+    final Properties system = settings();
+    Map<String, String> environment = Map.of();
+    switch (source) {
+      case "environment":
+        environment = Map.of("DDD_API_KEY", "override-key");
+        break;
+      case "jvm":
+        system.setProperty("ddd.api.key", "override-key");
+        break;
+      case "project":
+        projectFile("DDD_API_KEY=override-key\n");
+        break;
+      default:
+        localFile("DDD_API_KEY=override-key\n");
+    }
+    assertEquals(
+        "override-key", MovieApiFactory.resolveKey(environment, system, unreadableBundle()));
   }
 
   private Properties settings() {
@@ -456,5 +577,27 @@ class MovieApiConfigurationTest {
   private void localFile(String contents) throws IOException {
     Files.createDirectories(home.resolve(".trigger-warning"));
     Files.writeString(home.resolve(".trigger-warning/api.properties"), contents);
+  }
+
+  private URLClassLoader bundle(String contents) throws IOException {
+    final Path directory = Files.createTempDirectory(home, "bundled-resources-");
+    if (contents != null) {
+      Files.writeString(directory.resolve("movie-api.properties"), contents);
+    }
+    return new URLClassLoader(new URL[] {directory.toUri().toURL()}, null);
+  }
+
+  private ClassLoader unreadableBundle() {
+    return new ClassLoader(null) {
+      @Override
+      public InputStream getResourceAsStream(String name) {
+        return new InputStream() {
+          @Override
+          public int read() throws IOException {
+            throw new IOException("synthetic-read-failure");
+          }
+        };
+      }
+    };
   }
 }

@@ -542,17 +542,26 @@ flows together with live movie search and selected details. `AppBuilder.addSearc
 installs the movie feature through its separate composition facade. Teammates can use
 `MovieJsonOutput` for native-field JSON or embed `MovieMetadataPanel` for Swing details.
 
-For local IntelliJ setup, copy `src/main/resources/movie-api.properties.example` to
-`src/main/resources/movie-api.properties` and fill in `DDD_API_KEY` with the team's key.
-The real properties file is ignored by Git and excluded from resource copying and JAR packaging.
-Each teammate creates their own local copy; Git shares only the blank example. Set the run
-configuration's **Working directory** to the project root so the app finds this file.
+Application users need no API key file, IntelliJ settings, or dependency downloads. The maintainer
+builds once with `mvn clean verify`, then distributes `target/TeamProject-1.0-SNAPSHOT.jar`.
+Recipients with Java 11 or newer run `java -jar TeamProject-1.0-SNAPSHOT.jar`. This opens the
+existing Swing application; internet access is required for live movie searches.
 
-Alternatively, open **Run → Edit Configurations → Environment variables** and set `DDD_API_KEY`,
-set the JVM property `ddd.api.key`, or use `~/.trigger-warning/api.properties` on your device.
-Resolution order is environment, JVM property, project-local file, then user-home file. Missing
-or blank file keys fall through to the next source. A packaged app uses the runtime settings or
-user-home file unless its working directory contains the project-local file.
+For a source checkout, the maintainer copies `src/main/resources/movie-api.properties.example`
+to `src/main/resources/movie-api.properties` and supplies the existing team key before building.
+Git ignores the real file, while Maven includes it and the runtime libraries inside the JAR.
+Recipients receive this single application file and do not create or download configuration files.
+Recipients can inspect the JAR and extract its bundled key.
+
+Optional maintainer overrides remain available: `DDD_API_KEY` in the environment, the JVM property
+`ddd.api.key`, `src/main/resources/movie-api.properties` under the working directory, then
+`~/.trigger-warning/api.properties`. When none provides a key, the bundled resource is used.
+Blank file keys fall through. For a future hosted webpage, configure the key once on the server
+and keep API requests there; visitors would not need a key or local configuration. No web hosting
+or webpage is implemented here.
+
+`PackagedMovieApplicationIntegrationTest` checks the distribution after packaging. Set `DDD_LIVE_TEST=true`
+when running `mvn verify` to include live API checks from an isolated recipient environment.
 
 Run `mvn clean verify spotless:check` for
 project-wide Checkstyle, the tests, and scoped movie formatting. Protected main code

@@ -7,6 +7,8 @@ import entity.movie.Movie;
 import interface_adapter.movie_api.MovieJsonOutput;
 import interface_adapter.movie_api.MovieJsonService;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
@@ -87,8 +89,8 @@ public final class MovieApiFactory {
    * Builds the configured live provider without a sample fallback.
    *
    * <ul>
-   *   <li>Input: environment, JVM settings, or ignored project/user-home configuration files.
-   *   <li>Action: builds the configured live provider without a sample fallback.
+   *   <li>Input: optional runtime overrides and the credential supplied with the application.
+   *   <li>Action: builds the live provider without requiring recipient-side configuration.
    *   <li>Output: the application composition root.
    * </ul>
    *
@@ -101,11 +103,11 @@ public final class MovieApiFactory {
   }
 
   /**
-   * Resolves only credentials supplied by this device's runtime configuration.
+   * Resolves optional runtime overrides before the application's bundled credential.
    *
    * <ul>
-   *   <li>Input: environment and JVM settings supplied by the factory.
-   *   <li>Action: checks runtime settings without reading any classpath credential resource.
+   *   <li>Input: environment, JVM, local files, and the packaged application resource.
+   *   <li>Action: uses explicit settings first and the bundled key when none are supplied.
    *   <li>Output: live provider construction.
    * </ul>
    *
@@ -116,7 +118,48 @@ public final class MovieApiFactory {
    * @return result supplied to live provider construction
    */
   static String resolveKey(Map<String, String> environment, Properties system) {
-    return configuredKey(environment, system);
+    return resolveKey(environment, system, MovieApiFactory.class.getClassLoader());
+  }
+
+  /**
+   * Selects a credential using an explicit application-resource loader.
+   *
+   * <ul>
+   *   <li>Input: the factory supplies runtime settings and its application class loader.
+   *   <li>Action: honors overrides before reading the build-time key from the application JAR.
+   *   <li>Output: provider construction receives a key without requiring files on a user's device.
+   * </ul>
+   *
+   * <p>SOLID: SRP keeps deployment configuration outside movie business rules. Pattern: Factory.
+   * Resource IOExceptions and malformed properties become configuration failures; these are
+   * distinct from provider HTTP errors. A separate loader permits isolated credential tests.
+   *
+   * @param environment environment supplied by application composition
+   * @param system JVM and local-path settings supplied by application composition
+   * @param resources class loader containing the packaged configuration resource
+   * @return trimmed runtime or bundled key, or null when neither is supplied
+   */
+  static String resolveKey(
+      Map<String, String> environment, Properties system, ClassLoader resources) {
+    final String configured = configuredKey(environment, system);
+    if (configured != null) {
+      return configured;
+    }
+    try (InputStream input = resources.getResourceAsStream("movie-api.properties")) {
+      if (input == null) {
+        return null;
+      }
+      final Properties bundled = new Properties();
+      try (Reader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+        bundled.load(reader);
+      }
+      return nonblank(bundled.getProperty("DDD_API_KEY"));
+    } catch (IOException | IllegalArgumentException exception) {
+      throw new IllegalStateException(
+          "Cannot read the bundled movie API configuration. "
+              + "Set DDD_API_KEY or rebuild the application.",
+          exception);
+    }
   }
 
   /**
