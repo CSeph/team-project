@@ -30,15 +30,14 @@ The readme should include information such as:
 - As a user, I want to hide search results that contain triggers above my chosen thresholds so that I only see movies I am comfortable watching.
 ### _Wenxiao_
 - As a user, I want to submit a trigger warning for a selected piece of media so that I can help other users know when potentially difficult content occurs.
-- As a user, I want to create a community trigger category when none of the existing categories accurately describe the content I want to report, so that I can submit a more accurate trigger warning.
+- As a user, I want to submit a review on an individual user's trigger warning so that I can help make the single consolidated trigger warning for that event more accurate.
 ### _Catherine_
-- As a user, I want to see a single consolidated warning for each trigger event so that I can understand what happens without having to read multiple reports of the same event.
-- As a user, I want to see a confidence score for each trigger warning so that I can judge how reliable the warning is.
-- As a user, I want to submit feedback on the accuracy of a trigger warning so that I can help improve the reliability of warnings for other users.
+- As a user, I want to see a timeline of consolidated trigger warnings on a piece of media's page, with each triggering event shown only once so that I can understand when triggers occur without reading multiple duplicate warnings.
+- As a user, I want to be able to look at the individual trigger warnings that make up a consolidated warning, so that I can judge how reliable it is and learn more detail about what others have said happens.
 ### _Emirhan_
-- As a user, I want to upload subtitle files for my movies so that the app can find the trigger warnings I selected.
-- As a user, I want to be able to see when each trigger warning start and end, so that i can skip or prepare myself.
-- As a user, I want to be able to see a confidence score for thr trigger warnings, to see how reliable each of them is.
+- As a user, I want to upload subtitle files for my movies so that the app can create the trigger warnings I need.
+- As a user, I want to be able to see when each trigger warning start and end, so that I can skip or prepare myself.
+- As a user, I want to be able to see a confidence score for the trigger warnings, to see how reliable each of them is.
 - As a user, I want to select which trigger warning that I want to accept or reject.
 ### _Toby_
 - As a user, I want to choose from a spectrum of existing trigger warnings to create personalized content safety
