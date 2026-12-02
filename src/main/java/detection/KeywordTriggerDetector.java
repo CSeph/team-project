@@ -38,6 +38,7 @@ public class KeywordTriggerDetector implements TriggerDetector {
 
                     if (containsWholeWord(text, word.toLowerCase(Locale.ROOT))) {
                         detections.add(new TriggerDetection(category, segment, word, KEYWORD_CONFIDENCE));
+                        break;
                     }
                 }
 
