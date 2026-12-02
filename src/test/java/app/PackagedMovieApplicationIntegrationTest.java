@@ -64,16 +64,16 @@ class PackagedMovieApplicationIntegrationTest {
    * Covers a recipient who has neither API environment variables nor local credential files.
    *
    * <ul>
-   *   <li>Input: a copied JAR containing the maintainer's optional bundled credential.
+   *   <li>Input: a copied JAR containing public Supabase settings or a development credential.
    *   <li>Action: launches a child with a temporary home/workdir and no credential overrides.
-   *   <li>Output: only the copied artifact supplies the credential and production classes.
+   *   <li>Output: only the artifact supplies configuration; Supabase builds contain no DTDD key.
    * </ul>
    */
   @Test
-  void copiedJarResolvesItsBundledCredentialWithoutLocalRunSettings() throws Exception {
+  void copiedJarResolvesItsMovieBackendWithoutLocalRunSettings() throws Exception {
     assumeTrue(
-        containsBundledCredential(applicationJar()),
-        "This build has no bundled credential; structural packaging checks still apply.");
+        containsMovieConfiguration(applicationJar()),
+        "This build has no movie configuration; structural packaging checks still apply.");
     runPackagedProbe("configuration");
   }
 
@@ -81,7 +81,7 @@ class PackagedMovieApplicationIntegrationTest {
    * Covers the explicitly enabled real API workflow on a recipient-style copied artifact.
    *
    * <ul>
-   *   <li>Input: DDD_LIVE_TEST=true and a packaged maintainer credential.
+   *   <li>Input: DDD_LIVE_TEST=true and packaged public backend or development settings.
    *   <li>Action: the isolated child searches Minions and requests a selected item's details.
    *   <li>Output: valid matching native JSON proves the JAR works without local key settings.
    * </ul>
@@ -92,8 +92,8 @@ class PackagedMovieApplicationIntegrationTest {
         "true".equalsIgnoreCase(System.getenv("DDD_LIVE_TEST")),
         "Set DDD_LIVE_TEST=true to enable external API verification.");
     assumeTrue(
-        containsBundledCredential(applicationJar()),
-        "The recipient-style live check requires a bundled maintainer credential.");
+        containsMovieConfiguration(applicationJar()),
+        "The recipient-style live check requires packaged movie configuration.");
     runPackagedProbe("live");
   }
 
@@ -118,20 +118,35 @@ class PackagedMovieApplicationIntegrationTest {
   }
 
   /**
-   * Tests only whether the optional packaged credential is present, without reporting its value.
+   * Checks whether public backend or development configuration is packaged without logging values.
    *
    * <ul>
    *   <li>Input: the packaged artifact selected by the build.
-   *   <li>Action: reads the optional properties resource and checks for a nonblank credential.
+   *   <li>Action: checks public Supabase settings before the legacy development resource.
    *   <li>Output: a boolean enables relevant checks without leaking a secret into test messages.
    * </ul>
    *
    * @param artifact packaged application path
-   * @return whether the artifact contains a nonblank maintainer credential
+   * @return whether the artifact contains a usable movie backend configuration
    * @throws Exception if the artifact cannot be inspected
    */
-  private boolean containsBundledCredential(Path artifact) throws Exception {
+  private boolean containsMovieConfiguration(Path artifact) throws Exception {
     try (JarFile jar = new JarFile(artifact.toFile())) {
+      final JarEntry publicSettings = jar.getJarEntry("movie-supabase.properties");
+      if (publicSettings != null) {
+        try (Reader input =
+            new InputStreamReader(jar.getInputStream(publicSettings), StandardCharsets.UTF_8)) {
+          final Properties settings = new Properties();
+          settings.load(input);
+          if (!settings.getProperty("SUPABASE_URL", "").isBlank()
+              && !settings.getProperty("SUPABASE_PUBLISHABLE_KEY", "").isBlank()) {
+            assertTrue(
+                jar.getJarEntry("movie-api.properties") == null,
+                "A Supabase distribution must not include the provider credential resource.");
+            return true;
+          }
+        }
+      }
       final JarEntry resource = jar.getJarEntry("movie-api.properties");
       if (resource == null) {
         return false;
@@ -190,7 +205,14 @@ class PackagedMovieApplicationIntegrationTest {
     process.redirectOutput(output.toFile());
     for (String override :
         List.of(
-            "DDD_API_KEY", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "CLASSPATH")) {
+            "DDD_API_KEY",
+            "SUPABASE_URL",
+            "SUPABASE_PUBLISHABLE_KEY",
+            "SUPABASE_MOVIE_FUNCTION",
+            "JAVA_TOOL_OPTIONS",
+            "JDK_JAVA_OPTIONS",
+            "_JAVA_OPTIONS",
+            "CLASSPATH")) {
       process.environment().remove(override);
     }
     final Process child = process.start();
@@ -265,19 +287,26 @@ class PackagedMovieApplicationIntegrationTest {
             MovieApiFactory.configuredKey(System.getenv(), System.getProperties()) == null,
             "Runtime-only credential resolution must be empty.");
         stage = "bundled configuration";
-        final Properties bundled = new Properties();
-        try (InputStream resource =
-            MovieApiFactory.class.getResourceAsStream("/movie-api.properties")) {
-          check(resource != null, "Missing bundled credential resource.");
-          try (Reader input = new InputStreamReader(resource, StandardCharsets.UTF_8)) {
-            bundled.load(input);
+        if (MovieSupabaseBackend.fromConfiguration().isPresent()) {
+          check(
+              MovieApiFactory.class.getResource("/movie-api.properties") == null,
+              "A Supabase distribution must not contain a provider credential.");
+        } else {
+          final Properties bundled = new Properties();
+          try (InputStream resource =
+              MovieApiFactory.class.getResourceAsStream("/movie-api.properties")) {
+            check(resource != null, "Missing movie configuration.");
+            try (Reader input = new InputStreamReader(resource, StandardCharsets.UTF_8)) {
+              bundled.load(input);
+            }
           }
+          final String key = bundled.getProperty("DDD_API_KEY");
+          check(key != null && !key.isBlank(), "Missing development credential value.");
+          check(
+              key.trim()
+                  .equals(MovieApiFactory.resolveKey(System.getenv(), System.getProperties())),
+              "The development artifact did not resolve its movie configuration.");
         }
-        final String key = bundled.getProperty("DDD_API_KEY");
-        check(key != null && !key.isBlank(), "Missing bundled credential value.");
-        check(
-            key.trim().equals(MovieApiFactory.resolveKey(System.getenv(), System.getProperties())),
-            "The artifact did not resolve its bundled credential.");
         if ("live".equals(args[0])) {
           stage = "official API search";
           final interface_adapter.movie_api.MovieJsonOutput output =

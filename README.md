@@ -566,3 +566,68 @@ when running `mvn verify` to include live API checks from an isolated recipient 
 Run `mvn clean verify spotless:check` for
 project-wide Checkstyle, the tests, and scoped movie formatting. Protected main code
 retains its existing formatting through an explicit Checkstyle legacy baseline.
+
+## Supabase movie backend
+
+This integration is limited to movie search/details and a saved-movie persistence adapter. Existing
+account login, passwords, trigger preferences, and teammates' Swing layouts keep their current
+implementations. The default saved-movie store remains CSV until the account team supplies a real
+Supabase session. No local account or preference data is uploaded automatically.
+
+The deployment sources are `supabase/functions/movie-api/` and
+`supabase/migrations/20261202190000_movie_backend.sql`. The migration creates only
+`movie_saved_items`, owner policies, and a private movie-proxy quota counter. Apply this migration
+to the intended project before deploying the function. The function reads the existing Edge secret
+`DTDD`, accepts the project's default publishable key, and allowlists search, details, and ratings.
+It never accepts an arbitrary upstream URL or returns the provider key. Guest movie searching
+remains available; private saved rows require an authenticated user token and owner RLS.
+
+The proxy reserves a project-wide request budget transactionally before calling the provider.
+Defaults are 30 upstream requests per minute and 5,000 per month; the maintainer can set
+`MOVIE_PROXY_MINUTE_LIMIT` and `MOVIE_PROXY_MONTH_LIMIT` in Edge secrets for the subscribed tier.
+Quota-service failure stops the upstream request. Provider failures use sanitized error codes and
+numeric Retry-After; failed community reports remain explicitly unavailable in the Java output.
+
+After the project/function is ready, copy `src/main/resources/movie-supabase.properties.example`
+to `src/main/resources/movie-supabase.properties` and fill in the project URL and publishable key.
+These are public connection settings and can be committed for app recipients. Never place `DTDD`,
+a Supabase secret key, or a service-role key in that file. Runtime overrides are `SUPABASE_URL`,
+`SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_MOVIE_FUNCTION`; JVM equivalents are
+`movie.supabase.url`, `movie.supabase.key`, and `movie.supabase.function`.
+
+`MovieApiFactory.fromConfiguration()` selects the proxy whenever those public settings are
+configured. A proxy failure does not fall back to direct DTDD requests. Without Supabase settings,
+the existing direct development setup above remains available. Supplying the actual public settings
+file automatically activates the Maven `supabase` profile, which excludes `movie-api.properties`
+from the distributable JAR, including stale compiler output. `mvn -Psupabase clean verify` also
+selects that packaging profile explicitly; provide the public settings before distributing it.
+
+For the account team's future login, `MovieSupabaseBackend.savedMovies(currentUsername, sessions)`
+returns the existing `SavedMoviesDataAccessInterface`. `MovieSessionSource` supplies an immutable
+snapshot of the app username, Supabase user UUID, bearer token, and expiry from that login result.
+Missing, expired, or mismatched sessions fail before HTTP. Each request captures one owner/token
+pair so Alice's pending request cannot be reassigned to Bob. No cloud accounts are fabricated.
+
+Supply that port to the existing `MovieFeature.install(...)` saved-movie argument and the
+`SavedMoviesProfileDataAccessObject` decorator when the team wires its login. Cloud calls belong on
+a worker thread; the saved-movie controller already provides that dispatch. The account team can
+choose its own profile-loading dispatch when it connects the cloud store. Metadata JSON remains
+available through `MovieJsonOutput`, and the reusable movie panel remains `MovieMetadataPanel`.
+
+Java tests under `src/test/java/data_access/supabase/`,
+`src/test/java/data_access/account/SupabaseSavedMoviesDataAccessObjectTest.java`,
+`src/test/java/interface_adapter/movie_api/MovieSessionSourceTest.java`, and
+`src/test/java/app/MovieSupabaseBackendTest.java` exercise transport, proxy, session, and saved-row
+contracts using local HTTP fixtures. No project account files or real credentials are used.
+
+Backend tests use Node 24+, a development-only PostgreSQL/WASM engine, and the pinned Edge SDK:
+
+```sh
+npm --prefix supabase/tests ci --ignore-scripts
+npm --prefix supabase/tests test
+```
+
+They execute the migration and owner policies in PostgreSQL, validate quota permissions and
+constraints, and test Edge Function HTTP behavior and the actual SDK wrapper with synthetic
+credentials. They do not prove
+hosted multi-instance concurrency or replace a final deployed-project smoke test.

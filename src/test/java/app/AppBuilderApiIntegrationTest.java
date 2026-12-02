@@ -346,7 +346,10 @@ class AppBuilderApiIntegrationTest {
     assumeTrue(
         "true".equalsIgnoreCase(System.getenv("DDD_LIVE_TEST")),
         "Set DDD_LIVE_TEST=true to run the explicitly configured live API regression.");
-    assertNotNull(MovieApiFactory.resolveKey(System.getenv(), System.getProperties()));
+    assertTrue(
+        MovieSupabaseBackend.fromConfiguration().isPresent()
+            || MovieApiFactory.resolveKey(System.getenv(), System.getProperties()) != null,
+        "Configure a public Supabase backend or an explicit development credential.");
     runScenario("live");
     assertTrue(requests.isEmpty(), "The live scenario must not use the loopback fixture.");
   }

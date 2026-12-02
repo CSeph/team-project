@@ -1,0 +1,6 @@
+# Maintainer setup only: copy beside this file as movie-supabase.properties.
+# These are public application connection settings; never enter DTDD or a Supabase secret key.
+# The actual public settings can be committed and bundled so app recipients configure nothing.
+SUPABASE_URL=
+SUPABASE_PUBLISHABLE_KEY=
+SUPABASE_MOVIE_FUNCTION=movie-api

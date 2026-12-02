@@ -46,3 +46,8 @@ build/
 /src/main/resources/movie-api.properties
 
 /saved_movies.csv
+
+# Local Supabase CLI state and optional PostgreSQL test runtime.
+/supabase/.temp/
+/supabase/.branches/
+/supabase/tests/node_modules/
