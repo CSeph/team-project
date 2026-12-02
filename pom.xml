@@ -148,6 +148,8 @@
                             <exclude>src/test/java/use_case/profile_overview/ProfileOverviewInteractorTest.java</exclude>
                             <exclude>src/test/java/use_case/search_movie/SearchMovieInteractorTest.java</exclude>
                             <exclude>src/test/java/use_case/search_movie/filter/MovieFilterTest.java</exclude>
+                            <exclude>src/test/java/data_access/profile/LoggedInUserProfileDataAccessObjectTest.java</exclude>
+                            <exclude>src/test/java/view/ProfileOverviewViewTest.java</exclude>
                         </excludes>
                     </java>
                 </configuration>

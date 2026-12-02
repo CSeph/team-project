@@ -278,26 +278,8 @@ public class AppBuilder {
                         savedMovies()), presenter);
 
         final ProfileOverviewController controller = new ProfileOverviewController(interactor);
-            /**
-             * Refreshes saved cards after returning from account settings.
-             *
-             * <ul>
-             *   <li>Input: Swing reports that the existing profile card is now visible.</li>
-             *   <li>Action: invokes the existing overview controller.</li>
-             *   <li>Output: saved cards and owner updates reach the profile model.</li>
-             * </ul>
-             *
-             * <p>SOLID: DIP reuses the profile input boundary. Pattern: Observer.
-             *
-             * @param event Swing component-visibility notification
-             */
-            @Override
-            public void componentShown(java.awt.event.ComponentEvent event) {
-                if (profileOverviewView.isVisible()) {
-                    controller.execute();
-                }
-            }
-        });
+        profileOverviewView.setProfileOverviewController(controller);
+        searchMovieView.setProfileOverviewController(controller);
         return this;
     }
 
