@@ -5,6 +5,8 @@ import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -81,6 +83,14 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
         signOutButton.addActionListener(event -> {
             if (logoutController != null) {
                 logoutController.execute();
+            }
+        });
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentShown(ComponentEvent event) {
+                if (profileOverviewController != null) {
+                    profileOverviewController.execute();
+                }
             }
         });
     }
