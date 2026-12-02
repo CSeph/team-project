@@ -1,5 +1,6 @@
 package app;
 
+import data_access.account.FileSavedMoviesDataAccessObject;
 import data_access.account.FileUserDataAccessObject;
 import entity.account.UserFactory;
 import interface_adapter.ViewManagerModel;
@@ -39,6 +40,7 @@ import data_access.movie.InMemoryMovieDataAccessObject;
 import data_access.movie.SampleMovies;
 import data_access.profile.InMemoryProfileDataAccessObject;
 import data_access.profile.LoggedInUserProfileDataAccessObject;
+import data_access.profile.SavedMoviesProfileDataAccessObject;
 import interface_adapter.navigation.ViewManagerSwitcher;
 import interface_adapter.navigation.ViewSwitcher;
 import interface_adapter.profile_overview.ProfileOverviewController;
@@ -48,6 +50,7 @@ import interface_adapter.search_movie.SearchMovieController;
 import interface_adapter.search_movie.SearchMoviePresenter;
 import interface_adapter.search_movie.SearchMovieViewModel;
 import use_case.mainpage_overview.OverviewInteractor;
+import use_case.saved_movies.SavedMoviesDataAccessInterface;
 import use_case.search_movie.SearchMovieInteractor;
 
 import javax.swing.*;
@@ -78,9 +81,30 @@ public class AppBuilder {
     private EditTriggerProfileViewModel editTriggerProfileViewModel;
     private EditTriggerProfileView editTriggerProfileView;
     private EditTriggerProfileController editTriggerProfileController;
+    private MovieApiFactory movieApi;
+    private SavedMoviesDataAccessInterface savedMovies;
+    private interface_adapter.ViewManagerModelListener searchSessionObserver;
 
     public AppBuilder() {
         cardPanel.setLayout(cardLayout);
+    }
+
+    /**
+     * Supplies an interchangeable movie provider while retaining the existing account composition.
+     * <ul>
+     *   <li>Input: movie-provider ports supplied by a search integration test.</li>
+     *   <li>Action: initializes the existing application and selects the movie dependency.</li>
+     *   <li>Output: the provider is consumed by {@link #addSearchMovieUseCase()}.</li>
+     * </ul>
+     *
+     * <p>SOLID: DIP keeps movie transport interchangeable through application boundaries.
+     * Pattern: Builder composes the unchanged account flows with the movie feature.
+     *
+     * @param movies movie-provider factory
+     */
+    AppBuilder(MovieApiFactory movies) {
+        this();
+        movieApi = java.util.Objects.requireNonNull(movies);
     }
 
     public AppBuilder addSignupView() {
@@ -164,25 +188,138 @@ public class AppBuilder {
         return this;
     }
 
+    /**
+     * Connects the movie provider to the existing search and selected-details screens.
+     *
+     * <ul>
+     *   <li>Input: configured movie ports and views registered through this builder.</li>
+     *   <li>Action: installs asynchronous search and details through MovieFeature.</li>
+     *   <li>Output: results reach the existing search and selected-movie view models.</li>
+     * </ul>
+     *
+     * <p>SOLID: SRP delegates movie wiring to one composition component. Pattern: Builder.
+     *
+     * @return this builder for the existing application chain
+     */
     public AppBuilder addSearchMovieUseCase() {
-        final SearchMoviePresenter presenter = new SearchMoviePresenter(searchMovieViewModel);
-        final SearchMovieInteractor interactor = new SearchMovieInteractor(
-                new InMemoryMovieDataAccessObject(SampleMovies.all()), presenter);
-        final SearchMovieController controller = new SearchMovieController(interactor);
-        searchMovieView.setSearchMovieController(controller);
-        controller.loadFilterOptions();
+        final MovieApiFactory movies = movieApi == null
+                ? MovieApiFactory.fromConfiguration() : movieApi;
+        new MovieFeature(movies).install(cardPanel, searchMovieView, searchMovieViewModel,
+                profileOverviewView, viewSwitcher, savedMovies(), profileOverviewViewModel);
+        if (searchSessionObserver == null) {
+            searchSessionObserver = new interface_adapter.ViewManagerModelListener() {
+                private String lastUsername = userDataAccessObject.getCurrentUsername();
+
+                /**
+                 * Clears search only when navigation observes a different account session.
+                 *
+                 * <ul>
+                 *   <li>Input: existing login, logout, signup, or settings navigation
+                 *       notifies.</li>
+                 *   <li>Action: compares account names and resets search before the next
+                 *       action.</li>
+                 *   <li>Output: another account cannot see or repopulate the previous search.</li>
+                 * </ul>
+                 *
+                 * <p>SOLID: OCP extends cleanup without account changes. Pattern: Observer.
+                 */
+                @Override
+                public void viewChanged() {
+                    final String username = userDataAccessObject.getCurrentUsername();
+                    if (!java.util.Objects.equals(lastUsername, username)) {
+                        lastUsername = username;
+                        searchMovieView.resetSearch();
+                    }
+                }
+            };
+            viewManagerModel.addListener(searchSessionObserver);
+        }
         return this;
     }
 
+    /**
+     * Exposes the composed cards for a movie integration test without creating a native frame.
+     * <ul>
+     *   <li>Input: views registered through this builder's existing methods.</li>
+     *   <li>Action: selects the same initial login card as {@link #build()}.</li>
+     *   <li>Output: the card container is returned to the integration test.</li>
+     * </ul>
+     *
+     * <p>SOLID: SRP leaves retrieval to the movie feature. Pattern: Builder exposes its result.
+     *
+     * @return the composed application cards
+     */
+    public JPanel buildContent() {
+        viewManagerModel.setState(LoginViewModel.VIEW_NAME);
+        viewManagerModel.notifyViewChanged();
+        return cardPanel;
+    }
+
+    /**
+     * Adds persistent saved cards to the existing profile composition.
+     *
+     * <ul>
+     *   <li>Input: the existing account/profile providers and the shared saved-movie port.</li>
+     *   <li>Action: decorates movie retrieval and refreshes the visible profile.</li>
+     *   <li>Output: the presenter renders saved cards with the existing profile fields.</li>
+     * </ul>
+     *
+     * <p>SOLID: OCP extends saved movies through a decorator. Patterns: Builder and Decorator.
+     *
+     * @return this builder for the unchanged application chain
+     */
     public AppBuilder addProfileOverviewUseCase() {
         final ProfileOverviewPresenter presenter = new ProfileOverviewPresenter(profileOverviewViewModel, viewSwitcher);
 
-        final OverviewInteractor interactor = new OverviewInteractor(new LoggedInUserProfileDataAccessObject(userDataAccessObject, userDataAccessObject, InMemoryProfileDataAccessObject.withSampleUser()), presenter);
+        final OverviewInteractor interactor = new OverviewInteractor(
+                new SavedMoviesProfileDataAccessObject(new LoggedInUserProfileDataAccessObject(
+                        userDataAccessObject, userDataAccessObject,
+                        InMemoryProfileDataAccessObject.withSampleUser()),
+                        savedMovies()), presenter);
 
         final ProfileOverviewController controller = new ProfileOverviewController(interactor);
-        profileOverviewView.setProfileOverviewController(controller);
-        searchMovieView.setProfileOverviewController(controller);
+            /**
+             * Refreshes saved cards after returning from account settings.
+             *
+             * <ul>
+             *   <li>Input: Swing reports that the existing profile card is now visible.</li>
+             *   <li>Action: invokes the existing overview controller.</li>
+             *   <li>Output: saved cards and owner updates reach the profile model.</li>
+             * </ul>
+             *
+             * <p>SOLID: DIP reuses the profile input boundary. Pattern: Observer.
+             *
+             * @param event Swing component-visibility notification
+             */
+            @Override
+            public void componentShown(java.awt.event.ComponentEvent event) {
+                if (profileOverviewView.isVisible()) {
+                    controller.execute();
+                }
+            }
+        });
         return this;
+    }
+
+    /**
+     * Shares one saved-movie store between the details and profile features.
+     *
+     * <ul>
+     *   <li>Input: the existing account session and application's working directory.</li>
+     *   <li>Action: opens the sibling movie CSV once without changing account persistence.</li>
+     *   <li>Output: movie composition receives the shared application-owned persistence port.</li>
+     * </ul>
+     *
+     * <p>SOLID: SRP isolates collection construction. Pattern: Builder composition helper.
+     *
+     * @return the shared saved-movie persistence boundary
+     */
+    private SavedMoviesDataAccessInterface savedMovies() {
+        if (savedMovies == null) {
+            savedMovies = new FileSavedMoviesDataAccessObject(
+                    java.nio.file.Path.of("saved_movies.csv"), userDataAccessObject);
+        }
+        return savedMovies;
     }
 
     private void showComingSoon(String screenName) {

@@ -70,6 +70,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
 
     private ProfileOverviewController profileOverviewController;
     private Consumer<String> movieSelectedAction = movieId -> { };
+    private Consumer<String> movieRemovedAction;
     private Runnable managePreferencesAction = () -> { };
 
     private LogoutController logoutController;
@@ -272,7 +273,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
             savedMoviesRow.add(new JLabel(NO_SAVED_MOVIES));
         }
         for (MovieResult movie : state.getSavedMovies()) {
-            savedMoviesRow.add(new MovieCardPanel(movie, movieSelectedAction));
+            savedMoviesRow.add(new MovieCardPanel(movie, movieSelectedAction, movieRemovedAction));
         }
         savedMoviesRow.revalidate();
         savedMoviesRow.repaint();
@@ -437,6 +438,23 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
 
     public void setMovieSelectedAction(Consumer<String> action) {
         this.movieSelectedAction = action;
+    }
+
+    /**
+     * Supplies the saved-movie removal action without changing other profile actions.
+     *
+     * <ul>
+     *   <li>Input: the movie composition root supplies a callback for a saved provider ID.</li>
+     *   <li>Action: retains the callback used by saved cards' Remove buttons.</li>
+     *   <li>Output: removal requests reach the saved-movie controller.</li>
+     * </ul>
+     *
+     * <p>SOLID: OCP extends the profile through a callback. Pattern: Observer action listener.
+     *
+     * @param action removal callback supplied by the movie feature
+     */
+    public void setMovieRemovedAction(Consumer<String> action) {
+        this.movieRemovedAction = action;
     }
 
     public void setManagePreferencesAction(Runnable action) {
