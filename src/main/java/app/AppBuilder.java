@@ -278,6 +278,11 @@ public class AppBuilder {
                         savedMovies()), presenter);
 
         final ProfileOverviewController controller = new ProfileOverviewController(interactor);
+        profileOverviewView.setProfileOverviewController(controller);
+        searchMovieView.setProfileOverviewController(controller);
+        profileOverviewView.addComponentListener(new java.awt.event.ComponentAdapter() {
+            /**
+             * Refreshes saved cards after returning from account settings.
             /**
              * Refreshes saved cards after returning from account settings.
              *
