@@ -11,6 +11,7 @@ import java.awt.Rectangle;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 import javax.swing.BorderFactory;
@@ -284,7 +285,14 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
             preferenceRows.add(UiTheme.label(NO_PREFERENCES, Font.PLAIN, 13, UiTheme.MUTED));
         }
         for (String summary : preferences) {
-            preferenceRows.add(listRow(summary, "", null));
+            final String[] parts = splitPreference(summary);
+            JLabel action = null;
+            if (!parts[2].isEmpty()) {
+                final boolean warnOnly = parts[2].toLowerCase(Locale.ROOT).contains("warn");
+                action = UiTheme.pill(parts[2], warnOnly ? UiTheme.GREEN : UiTheme.BLUE_TEXT,
+                        Color.WHITE);
+            }
+            preferenceRows.add(listRow(parts[0], parts[1], action));
             preferenceRows.add(Box.createVerticalStrut(8));
         }
         preferenceRows.revalidate();
@@ -298,7 +306,8 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
             reviewRows.add(UiTheme.label(NO_REVIEWS, Font.PLAIN, 13, UiTheme.MUTED));
         }
         for (String review : reviews) {
-            reviewRows.add(listRow(review, "", null));
+            final String[] parts = splitReview(review);
+            reviewRows.add(listRow(parts[1], parts[0], null));
             reviewRows.add(Box.createVerticalStrut(8));
         }
         reviewRows.revalidate();
@@ -325,6 +334,44 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
         return row;
     }
+    /**
+     * Splits a preference summary such as {@code "Violence: Medium threshold, show warning"}
+     * into its name, threshold and action. Text that does not follow that shape is kept whole
+     * as the name, so nothing the data layer sends is ever lost.
+     *
+     * @param summary one preference summary from the state
+     * @return three parts: name, threshold text, action text (missing parts are empty)
+     */
+    static String[] splitPreference(String summary) {
+        final int colon = summary.indexOf(':');
+        if (colon < 0) {
+            return new String[] {summary.trim(), "", ""};
+        }
+        final String name = summary.substring(0, colon).trim();
+        final String rest = summary.substring(colon + 1).trim();
+        final int comma = rest.indexOf(',');
+        if (comma < 0) {
+            return new String[] {name, rest, ""};
+        }
+        final String action = rest.substring(comma + 1).trim();
+        return new String[] {name, rest.substring(0, comma).trim(), capitalize(action)};
+    }
+
+    /**
+     * Splits a review such as {@code "Scream (1996): the warning was accurate"} into the movie
+     * and what was said. A review without a colon is kept whole.
+     *
+     * @param review one review from the state
+     * @return two parts: movie (may be empty) and review text
+     */
+    static String[] splitReview(String review) {
+        final int colon = review.indexOf(':');
+        if (colon <= 0) {
+            return new String[] {"", review.trim()};
+        }
+        return new String[] {review.substring(0, colon).trim(),
+                capitalize(review.substring(colon + 1).trim())};
+    }
 
     /**
      * Returns up to two capital letters for the avatar, e.g. "seph" gives "S" and
@@ -344,6 +391,13 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
             }
         }
         return letters.toString();
+    }
+
+    private static String capitalize(String text) {
+        if (text.isEmpty()) {
+            return text;
+        }
+        return Character.toUpperCase(text.charAt(0)) + text.substring(1);
     }
 
     private static String textOrSpace(String text) {
