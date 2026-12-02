@@ -56,9 +56,10 @@ public final class SubmitWarningInteractor
             return;
         }
 
-        if (!TriggerWarning.isValidTimeRange(inputData.getStartSeconds(), inputData.getEndSeconds())) {
-            outputBoundary.prepareFailView(
-                    "Invalid time range.");
+        Integer start = inputData.getStartSeconds();
+        Integer end = inputData.getEndSeconds();
+        if (start == null || end == null || start < 0 || end >= 24 * 60 * 60 || start >= end) {
+            outputBoundary.prepareFailView("Start time must be earlier than end time. Use 00:00:00–23:59:59.");
             return;
         }
 

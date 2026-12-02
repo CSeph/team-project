@@ -53,10 +53,13 @@ class SubmitWarningInteractorTest {
         "movie001, ' ', violence, 0, 1, Scene, Media ID and author ID are required.",
         "movie001, user001, ' ', 0, 1, Scene, Please select a trigger category.",
         "movie001, user001, violence, 0, 1, '', Description cannot be empty.",
-        "movie001, user001, violence, -1, 1, Scene, Invalid time range.",
-        "movie001, user001, violence, 2, 1, Scene, Invalid time range.",
-        "movie001, user001, violence, , 1, Scene, Invalid time range.",
-        "movie001, user001, violence, 0, , Scene, Invalid time range."
+        "movie001, user001, violence, -1, 1, Scene, Start time must be earlier than end time. Use 00:00:00–23:59:59.",
+        "movie001, user001, violence, 1, 1, Scene, Start time must be earlier than end time. Use 00:00:00–23:59:59.",
+        "movie001, user001, violence, , , Scene, Start time must be earlier than end time. Use 00:00:00–23:59:59.",
+        "movie001, user001, violence, 1, 86400, Scene, Start time must be earlier than end time. Use 00:00:00–23:59:59.",
+        "movie001, user001, violence, 2, 1, Scene, Start time must be earlier than end time. Use 00:00:00–23:59:59.",
+        "movie001, user001, violence, , 1, Scene, Start time must be earlier than end time. Use 00:00:00–23:59:59.",
+        "movie001, user001, violence, 0, , Scene, Start time must be earlier than end time. Use 00:00:00–23:59:59."
     })
     void rejectsInvalidFieldsBeforeSaving(String mediaId, String authorId, String categoryName,
                                           Integer start, Integer end, String description, String expectedError) {

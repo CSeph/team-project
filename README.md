@@ -404,9 +404,9 @@ The shared Supabase database has tables for categories, warnings, and comments. 
 2. The system displays a trigger warning submission form.
 3. The system displays the available trigger categories.
 4. The user selects a trigger category.
-5. The user enters the relevant information, including the start and end timestamps (when applicable), a description of the triggering content, and its severity level (Low, Medium, or High).
+5. The user enters or selects the required start and end times in HH:mm:ss, adds a description, and chooses a severity level (Low, Medium, or High).
 6. The user submits the trigger warning.
-7. The system validates the submitted information.
+7. The system validates the submission, including that the start time is strictly earlier than the end time.
 8. The system saves the trigger warning with the selected movie’s ID and the signed-in user as its author.
 9. The system confirms that the trigger warning was successfully submitted.
 

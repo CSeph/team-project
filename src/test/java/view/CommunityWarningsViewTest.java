@@ -10,7 +10,6 @@ import use_case.create_category.CreateCategoryInteractor;
 import use_case.submit_warning.SubmitWarningInteractor;
 
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -30,7 +29,6 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CommunityWarningsViewTest {
@@ -48,20 +46,19 @@ class CommunityWarningsViewTest {
             text(author, "Category description").setText("Rapid flashes of light.");
             button(author, "Create category").doClick(0);
             assertEquals("A sequence of flashing lights.", text(author, "Warning description").getText());
+            spinner(author, "End time seconds").setValue(10);
             button(author, "Submit warning").doClick(0);
 
             CommunityWarningsView reviewer = open("film-a", "Bob");
             TriggerWarning saved = (TriggerWarning) warnings(reviewer).getSelectedValue();
             assertEquals("film-a", saved.getMediaId());
-            assertNull(saved.getStartSeconds());
-            assertNull(saved.getEndSeconds());
+            assertEquals(0, saved.getStartSeconds());
+            assertEquals(10, saved.getEndSeconds());
             assertEquals("Alice", saved.getAuthorId());
             assertEquals("Flashing lights", saved.getCategory().getName());
             assertEquals(SeverityThreshold.HIGH, saved.getSeverity());
             button(reviewer, "View warning details").doClick(0);
-            find(reviewer, JLabel.class, label -> label.getText().contains("Entire movie"));
-            assertFalse(visible(reviewer).filter(JRadioButton.class::isInstance).map(JRadioButton.class::cast)
-                    .anyMatch(option -> option.getAccessibleContext().getAccessibleName().startsWith("Start time:")));
+            find(reviewer, JLabel.class, label -> label.getText().contains("00:00:00 – 00:00:10"));
             assertEquals("A sequence of flashing lights.",
                     find(reviewer, JTextArea.class, area -> !area.isEditable()).getText());
             button(reviewer, "Back to warning").doClick(0);
@@ -173,8 +170,6 @@ class CommunityWarningsViewTest {
             combo(view, "Severity").setSelectedItem(SeverityThreshold.HIGH);
             text(view, "Warning description").setText("Flashes near the end.");
             JSpinner startHours = spinner(view, "Start time hours");
-            assertFalse(startHours.isEnabled());
-            find(view, JCheckBox.class, control -> "Specify a time range".equals(control.getText())).doClick(0);
             assertTrue(startHours.isEnabled());
             startHours.setValue(1);
             spinner(view, "Start time minutes").setValue(2);
@@ -185,7 +180,16 @@ class CommunityWarningsViewTest {
             button(view, "Submit warning").doClick(0);
             assertTrue(store.findWarningsByMediaId("film-a").isEmpty());
 
-            spinner(view, "Start time seconds").setValue(3);
+            var editor = (JSpinner.NumberEditor) spinner(view, "Start time seconds").getEditor();
+            editor.getTextField().setText("10");
+            button(view, "Submit warning").doClick(0);
+            assertTrue(store.findWarningsByMediaId("film-a").isEmpty());
+
+            editor.getTextField().setText("60");
+            button(view, "Submit warning").doClick(0);
+            assertTrue(store.findWarningsByMediaId("film-a").isEmpty());
+
+            editor.getTextField().setText("3");
             button(view, "Submit warning").doClick(0);
             TriggerWarning saved = store.findWarningsByMediaId("film-a").get(0);
             assertEquals(3723, saved.getStartSeconds());
@@ -207,6 +211,7 @@ class CommunityWarningsViewTest {
             combo(bob, "Category").setSelectedIndex(0);
             combo(bob, "Severity").setSelectedItem(SeverityThreshold.LOW);
             text(bob, "Warning description").setText("Second warning");
+            spinner(bob, "End time seconds").setValue(10);
             button(bob, "Submit warning").doClick(0);
 
             JList<?> entries = warnings(bob);
