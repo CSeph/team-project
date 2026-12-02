@@ -17,12 +17,15 @@ import javax.swing.BoxLayout;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.ListSelectionModel;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
@@ -63,8 +66,9 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
 
     private final JComboBox<TriggerCategory> categories = new JComboBox<>();
     private final JComboBox<SeverityThreshold> severity = new JComboBox<>(SeverityThreshold.values());
-    private final JTextField startTime = new JTextField(8);
-    private final JTextField endTime = new JTextField(8);
+    private final JCheckBox specifyTimes = new JCheckBox("Specify a time range");
+    private final TimePicker startTime = new TimePicker("Start time");
+    private final TimePicker endTime = new TimePicker("End time");
     private final JTextArea description = textArea(3);
     private final JTextField categoryName = new JTextField(24);
     private final JTextArea categoryDescription = textArea(3);
@@ -177,8 +181,12 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         field(panel, "Category", categories);
         panel.add(actions(button("New category", () -> showCard(CATEGORY))));
         field(panel, "Severity", severity);
-        field(panel, "Start time (HH:mm:ss, optional)", startTime);
-        field(panel, "End time (HH:mm:ss, optional)", endTime);
+        specifyTimes.setAlignmentX(Component.LEFT_ALIGNMENT);
+        specifyTimes.addItemListener(event -> setTimePickersEnabled());
+        panel.add(specifyTimes);
+        field(panel, "Start time (HH:mm:ss)", startTime);
+        field(panel, "End time (HH:mm:ss)", endTime);
+        setTimePickersEnabled();
         field(panel, "Warning description", new JScrollPane(description));
         panel.add(actions(button("Submit warning", this::submitWarning),
                 button("Cancel", () -> {
@@ -202,20 +210,8 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     }
 
     private void submitWarning() {
-        String startText = startTime.getText().strip();
-        String endText = endTime.getText().strip();
-        Integer start = null;
-        Integer end = null;
-        if (!startText.isEmpty() || !endText.isEmpty()) {
-            try {
-                start = parseTime(startText);
-                end = parseTime(endText);
-            }
-            catch (IllegalArgumentException | ArithmeticException exception) {
-                prepareFailView("Enter both times as HH:mm:ss, or leave both empty.");
-                return;
-            }
-        }
+        Integer start = specifyTimes.isSelected() ? startTime.seconds() : null;
+        Integer end = specifyTimes.isSelected() ? endTime.seconds() : null;
         TriggerCategory selected = (TriggerCategory) categories.getSelectedItem();
         submitWarning.execute(new SubmitWarningInputData(movieId, authorId,
                 selected == null ? null : selected.getName(), start, end, description.getText(),
@@ -285,14 +281,9 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         return String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
     }
 
-    private static int parseTime(String text) {
-        if (!text.matches("[0-9]{2,}:[0-5][0-9]:[0-5][0-9]")) {
-            throw new IllegalArgumentException("Expected HH:mm:ss");
-        }
-        String[] parts = text.split(":");
-        int hoursInSeconds = Math.multiplyExact(Integer.parseInt(parts[0]), 3600);
-        int remainingSeconds = Integer.parseInt(parts[1]) * 60 + Integer.parseInt(parts[2]);
-        return Math.addExact(hoursInSeconds, remainingSeconds);
+    private void setTimePickersEnabled() {
+        startTime.setSelectionEnabled(specifyTimes.isSelected());
+        endTime.setSelectionEnabled(specifyTimes.isSelected());
     }
 
     private void showCard(String name) {
@@ -303,8 +294,9 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     private void clearWarning() {
         categories.setSelectedItem(null);
         severity.setSelectedItem(null);
-        startTime.setText("");
-        endTime.setText("");
+        specifyTimes.setSelected(false);
+        startTime.reset();
+        endTime.reset();
         description.setText("");
     }
 
@@ -353,4 +345,57 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
         return row;
     }
+    private static final class TimePicker extends JPanel {
+        private final JSpinner hours;
+        private final JSpinner minutes;
+        private final JSpinner seconds;
+
+        TimePicker(String label) {
+            super(new FlowLayout(FlowLayout.LEADING, 3, 0));
+            hours = spinner(label + " hours", 23);
+            minutes = spinner(label + " minutes", 59);
+            seconds = spinner(label + " seconds", 59);
+            add(hours);
+            add(new JLabel(":"));
+            add(minutes);
+            add(new JLabel(":"));
+            add(seconds);
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, getPreferredSize().height));
+        }
+
+        private static JSpinner spinner(String label, int max) {
+            JSpinner spinner = new JSpinner(new SpinnerNumberModel(0, 0, max, 1));
+            JSpinner.NumberEditor editor = new JSpinner.NumberEditor(spinner, "00");
+            editor.getTextField().setColumns(2);
+            editor.getTextField().setEditable(false);
+            editor.getTextField().getAccessibleContext().setAccessibleName(label);
+            spinner.setEditor(editor);
+            spinner.getAccessibleContext().setAccessibleName(label);
+            spinner.addMouseWheelListener(event -> {
+                if (spinner.isEnabled()) {
+                    int value = (Integer) spinner.getValue() - event.getWheelRotation();
+                    spinner.setValue(Math.max(0, Math.min(max, value)));
+                }
+            });
+            return spinner;
+        }
+
+        int seconds() {
+            return (Integer) hours.getValue() * 3600 + (Integer) minutes.getValue() * 60
+                    + (Integer) seconds.getValue();
+        }
+
+        void setSelectionEnabled(boolean enabled) {
+            hours.setEnabled(enabled);
+            minutes.setEnabled(enabled);
+            seconds.setEnabled(enabled);
+        }
+
+        void reset() {
+            hours.setValue(0);
+            minutes.setValue(0);
+            seconds.setValue(0);
+        }
+    }
+
 }

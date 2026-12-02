@@ -10,10 +10,12 @@ import use_case.create_category.CreateCategoryInteractor;
 import use_case.submit_warning.SubmitWarningInteractor;
 
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JRadioButton;
+import javax.swing.JSpinner;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
@@ -170,14 +172,20 @@ class CommunityWarningsViewTest {
             combo(view, "Category").setSelectedIndex(0);
             combo(view, "Severity").setSelectedItem(SeverityThreshold.HIGH);
             text(view, "Warning description").setText("Flashes near the end.");
-            JTextComponent start = text(view, "Start time (HH:mm:ss, optional)");
-            JTextComponent end = text(view, "End time (HH:mm:ss, optional)");
-            start.setText("01:60:00");
-            end.setText("01:02:10");
+            JSpinner startHours = spinner(view, "Start time hours");
+            assertFalse(startHours.isEnabled());
+            find(view, JCheckBox.class, control -> "Specify a time range".equals(control.getText())).doClick(0);
+            assertTrue(startHours.isEnabled());
+            startHours.setValue(1);
+            spinner(view, "Start time minutes").setValue(2);
+            spinner(view, "Start time seconds").setValue(11);
+            spinner(view, "End time hours").setValue(1);
+            spinner(view, "End time minutes").setValue(2);
+            spinner(view, "End time seconds").setValue(10);
             button(view, "Submit warning").doClick(0);
             assertTrue(store.findWarningsByMediaId("film-a").isEmpty());
 
-            start.setText("01:02:03");
+            spinner(view, "Start time seconds").setValue(3);
             button(view, "Submit warning").doClick(0);
             TriggerWarning saved = store.findWarningsByMediaId("film-a").get(0);
             assertEquals(3723, saved.getStartSeconds());
@@ -228,6 +236,10 @@ class CommunityWarningsViewTest {
         CommunityWarningsView view = new CommunityWarningsView(movieId, authorId, store);
         view.setActions(new SubmitWarningInteractor(store, view), new CreateCategoryInteractor(store, view));
         return view;
+    }
+
+    private static JSpinner spinner(Container root, String label) {
+        return find(root, JSpinner.class, control -> label.equals(control.getAccessibleContext().getAccessibleName()));
     }
 
     private static JButton button(Container root, String caption) {

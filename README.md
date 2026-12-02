@@ -382,7 +382,7 @@ with their categories, timestamps, confidence score, and the ability to accept o
 
 This section follows the Community numbering in the updated use-case draft. Catherine owns viewing consolidated warnings and submitting accuracy feedback (UC10 and UC11 in that draft, titled “View and Review Consolidated Trigger Warnings” and “Submit Trigger Warning Feedback” above). Viewing warning details requires no feedback or comment. Accuracy feedback is optional and separate from the UC15 text comment.
 
-The Community screen currently supports viewing individual reports, submitting warnings, and creating categories using local file storage. Consolidation and accuracy feedback require Catherine’s use-case wiring. UC15 has a separate comment interactor and is awaiting its own screen and persistent storage integration.
+The shared Supabase database has tables for categories, warnings, and comments. The Supabase data access adapter uses the current app user’s Supabase Auth access token. The current Swing startup still uses local file storage while shared app sign-in is being integrated. Consolidation and accuracy feedback require Catherine’s use-case wiring. UC15 has a separate comment interactor and storage support, with the comment screen pending.
 
 ### Use Case 13: Submit Trigger Warning
 
@@ -390,13 +390,13 @@ The Community screen currently supports viewing individual reports, submitting w
 
 **Preconditions:**
 
-- The user has searched for and selected a piece of media.
-- The selected media exists in the system.
+- The user is signed in through the app.
+- The user has opened a movie’s details.
 - The system has a list of available trigger categories.
 
 **Trigger:** The user chooses to submit a trigger warning for the selected media.
 
-**Success outcome:** The user's trigger warning is successfully recorded and associated with the selected media, making it available for consolidation and display to other users.
+**Success outcome:** The user's trigger warning is successfully recorded and associated with the selected media, so another signed-in user can find it on the same movie.
 
 **Main success scenario:**
 
@@ -407,7 +407,7 @@ The Community screen currently supports viewing individual reports, submitting w
 5. The user enters the relevant information, including the start and end timestamps (when applicable), a description of the triggering content, and its severity level (Low, Medium, or High).
 6. The user submits the trigger warning.
 7. The system validates the submitted information.
-8. The system saves the trigger warning and associates it with the selected media.
+8. The system saves the trigger warning with the selected movie’s ID and the signed-in user as its author.
 9. The system confirms that the trigger warning was successfully submitted.
 
 **Extensions:**
@@ -426,14 +426,16 @@ The Community screen currently supports viewing individual reports, submitting w
   2. The user may retry or cancel.
   3. If the user cancels, the use case ends without recording the warning.
 
+- **6a.** The user cancels before submitting.
+  1. The system discards the warning draft and returns to the warning list.
+
 ### Use Case 14: Create Community Trigger Category
 
 **Primary actor:** User creating a community trigger category
 
 **Preconditions:**
 
-- The user has access to the available trigger categories.
-- The existing categories do not accurately describe the triggering content the user wants to report.
+- The user is signed in through the app and has opened the warning submission form.
 
 **Trigger:** The user chooses to create a new community trigger category.
 
@@ -449,7 +451,7 @@ The Community screen currently supports viewing individual reports, submitting w
 6. The system checks whether a category with the same name already exists.
 7. The system saves the new category as a community-created category.
 8. The system confirms that the category was successfully created.
-9. The new category becomes available for selection when submitting trigger warnings.
+9. The system returns to the warning submission form with the new category selected and the existing warning draft preserved. Other signed-in users can select the new category when they load the shared list.
 
 **Extensions:**
 
@@ -466,6 +468,9 @@ The Community screen currently supports viewing individual reports, submitting w
   2. The user may retry or cancel.
   3. If the user cancels, the use case ends without creating the category.
 
+- **4a.** The user cancels category creation.
+  1. The system returns to the warning submission form and preserves the warning draft.
+
 ### Use Case 15: Comment on a Trigger Warning
 
 **Primary actor:** User writing a comment about a trigger warning
@@ -479,12 +484,12 @@ The Community screen currently supports viewing individual reports, submitting w
 **Success outcome:** The user's comment is saved and displayed under the selected trigger warning.
 
 **Main success scenario:**
-1. The user selects "Add Comment" for a trigger warning.
+1. From the selected warning, the user chooses to add a text comment.
 2. The system displays the comment form.
 3. The user writes their comment.
 4. The user submits the comment.
-5. The system validates the comment.
-6. The system saves the comment and associates it with the selected trigger warning.
+5. The system checks that the comment contains text and has at most 1,000 characters.
+6. The system saves the comment with the selected warning’s ID and the signed-in user as its author.
 7. The system displays the comment under the trigger warning.
 
 **Extensions:**
