@@ -177,7 +177,7 @@ public class AppBuilder {
     public AppBuilder addProfileOverviewUseCase() {
         final ProfileOverviewPresenter presenter = new ProfileOverviewPresenter(profileOverviewViewModel, viewSwitcher);
 
-        final OverviewInteractor interactor = new OverviewInteractor(new LoggedInUserProfileDataAccessObject(userDataAccessObject, InMemoryProfileDataAccessObject.withSampleUser()), presenter);
+        final OverviewInteractor interactor = new OverviewInteractor(new LoggedInUserProfileDataAccessObject(userDataAccessObject, userDataAccessObject, InMemoryProfileDataAccessObject.withSampleUser()), presenter);
 
         final ProfileOverviewController controller = new ProfileOverviewController(interactor);
         profileOverviewView.setProfileOverviewController(controller);
