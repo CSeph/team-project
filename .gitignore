@@ -36,3 +36,13 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+# Local preferences and IDE secrets; users.csv is already tracked by the team.
+/trigger_preferences.csv
+.env
+.env.*
+
+# Build-time credential input stays out of Git; it is bundled in distributable applications.
+/src/main/resources/movie-api.properties
+
+/saved_movies.csv

@@ -9,12 +9,16 @@
     <version>1.0-SNAPSHOT</version>
 
     <properties>
-        <maven.compiler.source>11</maven.compiler.source>
-        <maven.compiler.target>11</maven.compiler.target>
+        <maven.compiler.release>11</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>org.json</groupId>
+            <artifactId>json</artifactId>
+            <version>20240303</version>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -27,8 +31,137 @@
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.5.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.2</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals><goal>shade</goal></goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>app.Main</mainClass>
+                                </transformer>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <version>3.2.5</version>
+                <configuration>
+                    <includes>
+                        <include>**/IT*.java</include>
+                        <include>**/*IT.java</include>
+                        <include>**/*ITCase.java</include>
+                        <include>**/PackagedMovieApplicationIntegrationTest.java</include>
+                    </includes>
+                    <systemPropertyVariables>
+                        <movie.application.jar>${project.build.directory}/${project.build.finalName}.jar</movie.application.jar>
+                    </systemPropertyVariables>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals><goal>integration-test</goal><goal>verify</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+            </plugin>
+            <!-- Same engine and Google rules as the CSC207 course-notes project.
+                 Both production and test Java sources are enforced at validate. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-checkstyle-plugin</artifactId>
+                <version>3.6.0</version>
+                <dependencies>
+                    <dependency>
+                        <groupId>com.puppycrawl.tools</groupId>
+                        <artifactId>checkstyle</artifactId>
+                        <version>10.26.1</version>
+                    </dependency>
+                </dependencies>
+                <configuration>
+                    <configLocation>code/checkstyle/google_checks.xml</configLocation>
+                    <suppressionsLocation>code/checkstyle/checkstyle-suppressions.xml</suppressionsLocation>
+                    <consoleOutput>true</consoleOutput>
+                    <failsOnError>true</failsOnError>
+                    <violationSeverity>warning</violationSeverity>
+                    <includeTestSourceDirectory>true</includeTestSourceDirectory>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>validate</id>
+                        <phase>validate</phase>
+                        <goals><goal>check</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>com.diffplug.spotless</groupId>
+                <artifactId>spotless-maven-plugin</artifactId>
+                <version>2.43.0</version>
+                <configuration>
+                    <java>
+                        <googleJavaFormat><version>1.17.0</version></googleJavaFormat>
+                        <includes>
+                            <include>src/main/java/app/Movie*.java</include>
+                            <include>src/main/java/data_access/account/TriggerPreferencesAdapter.java</include>
+                            <include>src/main/java/data_access/account/FileSavedMoviesDataAccessObject.java</include>
+                            <include>src/main/java/data_access/account/CsvFile.java</include>
+                            <include>src/main/java/data_access/profile/SavedMoviesProfileDataAccessObject.java</include>
+                            <include>src/main/java/data_access/movie/DoesTheDogDieMovieDataAccessObject.java</include>
+                            <include>src/main/java/data_access/movie/MovieJsonMapper.java</include>
+                            <include>src/main/java/entity/movie/*.java</include>
+                            <include>src/main/java/interface_adapter/movie_api/*.java</include>
+                            <include>src/main/java/interface_adapter/movie_details/*.java</include>
+                            <include>src/main/java/interface_adapter/search_movie/*.java</include>
+                            <include>src/main/java/interface_adapter/saved_movies/*.java</include>
+                            <include>src/main/java/use_case/movie_details/*.java</include>
+                            <include>src/main/java/use_case/search_movie/**/*.java</include>
+                            <include>src/main/java/use_case/saved_movies/*.java</include>
+                            <include>src/main/java/use_case/account/TriggerPreferencesDataAccessInterface.java</include>
+                            <include>src/main/java/use_case/mainpage_overview/MovieDataAccessException.java</include>
+                            <include>src/main/java/view/MovieCardPanel.java</include>
+                            <include>src/main/java/view/MovieMetadataPanel.java</include>
+                            <include>src/main/java/view/MovieReportsPanel.java</include>
+                            <include>src/main/java/view/PosterImages.java</include>
+                            <include>src/main/java/view/SearchMovieView.java</include>
+                            <include>src/test/java/**/*.java</include>
+                        </includes>
+                        <excludes>
+                            <!-- Preserve main's existing regression tests and formatting. -->
+                            <exclude>src/test/java/data_access/SrtCaptionSourceTest.java</exclude>
+                            <exclude>src/test/java/detection/KeywordTriggerDetectorTest.java</exclude>
+                            <exclude>src/test/java/use_case/analyze/AnalyzeInteractorTest.java</exclude>
+                            <exclude>src/test/java/use_case/profile_overview/ProfileOverviewInteractorTest.java</exclude>
+                            <exclude>src/test/java/use_case/search_movie/SearchMovieInteractorTest.java</exclude>
+                            <exclude>src/test/java/use_case/search_movie/filter/MovieFilterTest.java</exclude>
+                        </excludes>
+                    </java>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.2.5</version>
+                <configuration>
+                    <!-- This artifact test needs the JAR created in the later package phase. -->
+                    <excludes>
+                        <exclude>**/PackagedMovieApplicationIntegrationTest.java</exclude>
+                    </excludes>
+                </configuration>
             </plugin>
         </plugins>
     </build>
