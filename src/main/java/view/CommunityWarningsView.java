@@ -119,7 +119,12 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         this.createCategory = createCategory;
     }
 
-    /** Opens the review form for a warning on this movie, using its stable ID. */
+    /** Opens a new warning form for the movie associated with this view. */
+    public void openSubmitForm() {
+        showCard(WARNING);
+    }
+
+    /** Opens details and optional accuracy feedback for a warning on this movie. */
     public void openReviewForm(String warningId) {
         refreshWarnings(warningId);
         TriggerWarning selected = warnings.getSelectedValue();
@@ -160,7 +165,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         JScrollPane reviews = new JScrollPane(review);
         reviews.setAlignmentX(Component.LEFT_ALIGNMENT);
         panel.add(reviews);
-        panel.add(actions(button("Add warning", () -> showCard(WARNING)), openReview));
+        panel.add(actions(button("Add warning", this::openSubmitForm), openReview));
         return panel;
     }
 

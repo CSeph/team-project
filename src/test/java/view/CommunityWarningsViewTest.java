@@ -38,7 +38,7 @@ class CommunityWarningsViewTest {
     void usersCanCreateCategoryAndWarningAndOpenDetails() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             CommunityWarningsView author = open("film-a", "Alice");
-            button(author, "Add warning").doClick(0);
+            author.openSubmitForm();
             text(author, "Warning description").setText("A sequence of flashing lights.");
             combo(author, "Severity").setSelectedItem(SeverityThreshold.HIGH);
             button(author, "New category").doClick(0);
@@ -50,6 +50,7 @@ class CommunityWarningsViewTest {
 
             CommunityWarningsView reviewer = open("film-a", "Bob");
             TriggerWarning saved = (TriggerWarning) warnings(reviewer).getSelectedValue();
+            assertEquals("film-a", saved.getMediaId());
             assertNull(saved.getStartSeconds());
             assertNull(saved.getEndSeconds());
             assertEquals("Alice", saved.getAuthorId());

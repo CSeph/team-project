@@ -59,8 +59,10 @@ import java.awt.*;
 import java.nio.file.Path;
 
 public class AppBuilder {
+    private static final String MOVIE_DETAILS_VIEW = "movie details";
     private final JPanel cardPanel = new JPanel();
     private final CardLayout cardLayout = new CardLayout();
+    private final JPanel movieDetailsCard = new JPanel(new BorderLayout());
     final UserFactory userFactory = new UserFactory();
     final ViewManagerModel viewManagerModel = new ViewManagerModel();
     ViewManager viewManager = new ViewManager(cardPanel, cardLayout, viewManagerModel);
@@ -169,6 +171,7 @@ public class AppBuilder {
         searchMovieView.setCommunityWarningsAction(this::showCommunityWarnings);
         searchMovieView.setUploadAction(() -> showComingSoon("Upload Your Own Media (Emirhan)"));
         cardPanel.add(searchMovieView, SearchMovieViewModel.VIEW_NAME);
+        cardPanel.add(movieDetailsCard, MOVIE_DETAILS_VIEW);
         return this;
     }
 
@@ -217,12 +220,23 @@ public class AppBuilder {
         JLabel heading = new JLabel(title);
         heading.putClientProperty("html.disable", Boolean.TRUE);
         heading.setFont(heading.getFont().deriveFont(Font.BOLD, 20f));
-        details.add(heading, BorderLayout.NORTH);
-
         CommunityWarningsView warnings = createCommunityWarningsView(movie);
+        JButton addWarning = new JButton("Add Trigger Warning");
+        addWarning.addActionListener(event -> warnings.openSubmitForm());
+        JButton back = new JButton("Back to search");
+        back.addActionListener(event -> viewSwitcher.switchTo(SearchMovieViewModel.VIEW_NAME));
+        JPanel actions = new JPanel();
+        actions.add(addWarning);
+        actions.add(back);
+        JPanel header = new JPanel(new BorderLayout());
+        header.add(heading, BorderLayout.CENTER);
+        header.add(actions, BorderLayout.EAST);
+        details.add(header, BorderLayout.NORTH);
         warnings.setBorder(BorderFactory.createTitledBorder("Community warnings"));
         details.add(warnings, BorderLayout.CENTER);
-        showMovieDialog(details, title + " — Movie details");
+        movieDetailsCard.removeAll();
+        movieDetailsCard.add(details, BorderLayout.CENTER);
+        viewSwitcher.switchTo(MOVIE_DETAILS_VIEW);
     }
 
     private void showCommunityWarnings(MovieResult movie) {

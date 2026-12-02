@@ -378,9 +378,13 @@ with their categories, timestamps, confidence score, and the ability to accept o
   1. The system informs the user that no potential triggers were found.
   2. The use case ends.
 
-## 6) Wenxiao — Submit a New Trigger & Review Form
+## 6) Wenxiao — Community Trigger Warnings
 
-### Use Case 11: Submit Trigger Warning
+This section follows the Community numbering in the updated use-case draft. Catherine owns viewing consolidated warnings and submitting accuracy feedback (UC10 and UC11 in that draft, titled “View and Review Consolidated Trigger Warnings” and “Submit Trigger Warning Feedback” above). Viewing warning details requires no feedback or comment. Accuracy feedback is optional and separate from the UC15 text comment.
+
+The Community screen currently supports viewing individual reports, submitting warnings, and creating categories using local file storage. Consolidation and accuracy feedback require Catherine’s use-case wiring. UC15 has a separate comment interactor and is awaiting its own screen and persistent storage integration.
+
+### Use Case 13: Submit Trigger Warning
 
 **Primary actor:** User submitting a trigger warning
 
@@ -396,11 +400,11 @@ with their categories, timestamps, confidence score, and the ability to accept o
 
 **Main success scenario:**
 
-1. The user selects the option to add a trigger warning for the selected media.
+1. From the selected movie’s details, the user selects “Add Trigger Warning.”
 2. The system displays a trigger warning submission form.
 3. The system displays the available trigger categories.
 4. The user selects a trigger category.
-5. The user enters the relevant information, including the start and end timestamps (when applicable), a description of the triggering content, and its severity level.
+5. The user enters the relevant information, including the start and end timestamps (when applicable), a description of the triggering content, and its severity level (Low, Medium, or High).
 6. The user submits the trigger warning.
 7. The system validates the submitted information.
 8. The system saves the trigger warning and associates it with the selected media.
@@ -422,7 +426,7 @@ with their categories, timestamps, confidence score, and the ability to accept o
   2. The user may retry or cancel.
   3. If the user cancels, the use case ends without recording the warning.
 
-### Use Case 12: Create Community Trigger Category
+### Use Case 14: Create Community Trigger Category
 
 **Primary actor:** User creating a community trigger category
 
@@ -462,14 +466,13 @@ with their categories, timestamps, confidence score, and the ability to accept o
   2. The user may retry or cancel.
   3. If the user cancels, the use case ends without creating the category.
 
-### Use Case 13: Comment on a Trigger Warning
-_(Draft based on the "Review Form" in the app sketch — Wenxiao to confirm.)_
+### Use Case 15: Comment on a Trigger Warning
 
 **Primary actor:** User writing a comment about a trigger warning
 
 **Preconditions:**
 - The user is logged into their account.
-- The user is viewing the reviews of a consolidated trigger warning.
+- The user is viewing an existing trigger warning.
 
 **Trigger:** The user selects "Add Comment" for a trigger warning.
 
@@ -477,7 +480,7 @@ _(Draft based on the "Review Form" in the app sketch — Wenxiao to confirm.)_
 
 **Main success scenario:**
 1. The user selects "Add Comment" for a trigger warning.
-2. The system displays the review form.
+2. The system displays the comment form.
 3. The user writes their comment.
 4. The user submits the comment.
 5. The system validates the comment.
@@ -506,8 +509,8 @@ _(Draft based on the "Review Form" in the app sketch — Wenxiao to confirm.)_
 | Catherine | View and Review Consolidated Trigger Warnings |
 | Catherine | Submit Trigger Warning Feedback |
 | Emirhan | Analyze Uploaded Subtitles |
-| Wenxiao | Submit a New Trigger|
-| Wenxiao | Review Form |
+| Wenxiao | Submit Trigger Warning |
+| Wenxiao | Comment on a Trigger Warning |
 ---
 ## Entities
 ### Entity 1
