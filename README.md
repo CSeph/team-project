@@ -34,6 +34,7 @@ The readme should include information such as:
 ### _Catherine_
 - As a user, I want to see a timeline of consolidated trigger warnings on a piece of media's page, with each triggering event shown only once so that I can understand when triggers occur without reading multiple duplicate warnings.
 - As a user, I want to be able to look at the individual trigger warnings that make up a consolidated warning, so that I can judge how reliable it is and learn more detail about what others have said happens.
+- As a user, I want to filter the timeline to the triggers and severity, starting from the preferences in my profile, so that I can focus on warnings that matter to me, or check other triggers as well.
 ### _Emirhan_
 - As a user, I want to upload subtitle files for my movies so that the app can create the trigger warnings I need.
 - As a user, I want to be able to see when each trigger warning start and end, so that I can skip or prepare myself.
@@ -246,62 +247,73 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 - **3a.** Some of the movie's details are unavailable.
   1. The system displays the available details and marks the missing ones as unavailable.
 
-## 4) Catherine — Trigger Warning Timeline & Reviews
+## 4) Catherine — Trigger Warning Timeline
 
-### Use Case 7: View and Review Consolidated Trigger Warnings
+### Use Case 7: View Consolidated Trigger Timeline
 
 **Primary actor:** User viewing the selected media
 
 **Preconditions:**
-- The user has searched for and selected a piece of media.
-- The selected media's page is loading.
-- Trigger reports associated with the selected media are available in the system.
+- The user has selected a piece of media.
 
-**Trigger:** The selected media's page begins loading.
+**Trigger:** The user opens the selected media's page.
 
-**Success outcome:** The system returns and displays the latest consolidated trigger warnings, including their descriptions, timestamps, confidence scores, and contributing reports.
+**Success outcome:** The user sees one timeline of the media's consolidated warnings, filtered by default to their saved trigger preferences, showing each trigger event once with its category, when it occurs, and its severity. The media's consolidated warnings and confidence scores are stored and up to date, so they do not have to be recalculated on the next visit.
 
 **Main success scenario:**
-1. The system retrieves the available trigger reports and previously stored consolidated warnings for the selected media.
-2. The system checks whether the stored consolidated warnings are up to date with the available reports.
-3. If the stored warnings are outdated, the system consolidates the reports and recalculates the confidence scores.
-4. The system saves the updated consolidated warnings and confidence scores.
-5. The system returns the latest consolidated warnings and confidence scores.
-6. The system displays the warnings in a timeline.
-7. The user selects a warning to inspect it.
-8. The system displays the individual reports contributing to the selected warning.
+1. The user opens the page of the selected media.
+2. The system retrieves the consolidated warnings stored for the media, whether they are marked as out of date, and the user's saved trigger preferences.
+3. The system checks that the stored consolidated warnings are up to date.
+4. The system filters the consolidated warnings to those in the categories the user selected whose severity meets the user's threshold for that category (the default filter).
+5. The system displays the matching consolidated warnings in a timeline showing each one's category, when it occurs in the media, and its severity, together with the filter being applied.
 
 **Extensions:**
-- **1a.** No trigger reports are available for the selected media.
-  1. The system returns an empty collection of warnings.
-  2. The system informs the user that no trigger warnings are currently available.
-  3. The use case ends.
+- **2a.** The system cannot retrieve the stored consolidated warnings.
+  1. The system tells the user that the warnings could not be loaded and that they may try again.
+  2. The use case ends.
+- **2b.** The user has no saved trigger preferences, or they cannot be loaded.
+  1. The system applies no default filter, so the full timeline is shown.
+- **3a.** The stored consolidated warnings are marked as out of date (trigger warnings or feedback have been added since they were last updated), or none are stored yet.
+  1. The system retrieves the media's trigger warnings and their feedback.
+  2. The system combines the trigger warnings that describe the same trigger event into one consolidated warning each.
+  3. The system calculates the confidence score of each consolidated warning.
+  4. The system saves the updated consolidated warnings and confidence scores and marks them as up to date.
+  5. The use case continues at step 4.
+- **3b.** The update cannot be completed (the system cannot retrieve the trigger warnings or cannot save the result).
+  1. The use case continues at step 4 with the consolidated warnings the system has, and the system tells the user that the timeline may be out of date.
+- **5a.** The user changes or clears the filter.
+  1. The user selects the trigger categories and severity levels they want to see.
+  2. The system shows the consolidated warnings that match the new selections.
+- **5b.** There are no warnings to display (none have been submitted for the media, or none match the filter).
+  1. The system tells the user that no trigger warnings were found, without implying that the media is free of triggering content.
+  2. The user may change or clear the filter.
 
-### Use Case 8: Submit Trigger Warning Feedback
+### Use Case 8: View Consolidated Trigger Warning Details
 
-**Primary actor:** User providing feedback
+**Primary actor:** User viewing a consolidated trigger warning
 
 **Preconditions:**
-- The user is viewing a consolidated trigger warning.
-- The selected warning exists in the system.
+- The user is viewing the trigger timeline of a piece of media (Use Case 7).
+- The timeline shows at least one consolidated warning.
 
-**Trigger:** The user chooses to provide feedback on a consolidated trigger warning.
+**Trigger:** The user selects a consolidated warning on the timeline.
 
-**Success outcome:** The user's feedback is recorded and associated with the selected consolidated trigger warning.
+**Success outcome:** The user sees an expanded view of the consolidated warning, including its confidence score and each individual trigger warning that it combines.
 
 **Main success scenario:**
-1. The user chooses to provide feedback on a trigger warning.
-2. The system presents the available feedback options.
-3. The user indicates whether the warning is accurate.
-4. If the user indicates that the warning is inaccurate, the user may select a reason for their feedback.
-5. The user submits their feedback.
-6. The system records the feedback.
-7. The system confirms that the feedback was submitted.
+1. The user selects a consolidated warning on the timeline.
+2. The system retrieves the stored consolidated warning and its confidence score.
+3. The system retrieves the individual trigger warnings that were combined into it, including who submitted each and when.
+4. The system displays an expanded view with the consolidated warning's category, time range, severity, description, and confidence score, followed by its individual trigger warnings.
+5. The user looks through the individual trigger warnings and may submit feedback on one (Use Case 11).
 
 **Extensions:**
-- **5a.** The system cannot record the feedback.
-  1. The system informs the user that the feedback could not be submitted and that they may try again.
-  2. The use case ends without recording the feedback.
+- **2a.** The system cannot retrieve the consolidated warning.
+  1. The system tells the user that the details could not be loaded and that they may try again.
+  2. The use case ends.
+- **3a.** The system cannot retrieve the individual trigger warnings.
+  1. The system displays the consolidated warning and its confidence score, and tells the user that the individual trigger warnings could not be loaded.
+  2. The user may retry or return to the timeline.
 
 ## 5) Emirhan — Upload Your Own Media
 
