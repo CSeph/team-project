@@ -97,11 +97,11 @@ class FileSavedMoviesDataAccessObjectTest {
    * <ul>
    *   <li>Input: a valid CSV row whose account is currently absent.
    *   <li>Action: open storage and attempt missing-account reads and mutations.
-   *   <li>Output: startup succeeds while access is rejected and the orphan row is left unchanged.
+   *   <li>Output: startup removes the orphan row and rejects missing-account access.
    * </ul>
    */
   @Test
-  void missingAccountsDoNotPreventLoadingOrPermitAccessToTheirSavedMovies() throws Exception {
+  void missingAccountsArePurgedWithoutPreventingStartupOrPermittingAccess() throws Exception {
     final Path file = directory.resolve("saved_movies.csv");
     final String original = HEADER + "Missing,42,Minions,2015,,[],8,Description\r\n";
     Files.writeString(file, original);
@@ -114,7 +114,7 @@ class FileSavedMoviesDataAccessObjectTest {
         IllegalArgumentException.class, () -> data.saveMovie("Missing", movie("43", "Other")));
     assertThrows(IllegalArgumentException.class, () -> data.removeMovie("Missing", "42"));
     assertNull(accounts.get("Missing"));
-    assertEquals(original, Files.readString(file));
+    assertEquals(HEADER, Files.readString(file));
   }
 
   /**
@@ -122,13 +122,12 @@ class FileSavedMoviesDataAccessObjectTest {
    *
    * <ul>
    *   <li>Input: an orphan saved row alongside another existing account.
-   *   <li>Action: edit the existing account's collection, reload, and restore the absent account.
-   *   <li>Output: the orphan metadata survives unrelated edits and remains available to the
-   *       restored account.
+   *   <li>Action: edit the existing account's collection, reload, and recreate the absent username.
+   *   <li>Output: the orphan is removed permanently and the new account starts without its movies.
    * </ul>
    */
   @Test
-  void existingAccountEditsRetainMissingAccountsMoviesAcrossReloads() throws Exception {
+  void recreatedUsernameCannotReclaimAnOrphanRemovedBeforeUnrelatedEdits() throws Exception {
     final Path file = directory.resolve("saved_movies.csv");
     Files.writeString(file, HEADER + "Missing,42,Minions,2015,,[],8,Description\r\n");
 
@@ -142,12 +141,8 @@ class FileSavedMoviesDataAccessObjectTest {
     assertThrows(IllegalArgumentException.class, () -> afterRemoval.getSavedMovies("Missing"));
 
     accounts.save(new User("Missing", "restored password"));
-    final Movie restored = afterRemoval.getSavedMovies("Missing").get(0);
-    assertEquals("42", restored.getId());
-    assertEquals("Minions", restored.getTitle());
-    assertEquals(8, restored.getVoteAverage());
-    assertEquals("Description", restored.getOverview());
-    assertEquals("42", store().getSavedMovies("Missing").get(0).getId());
+    assertTrue(afterRemoval.getSavedMovies("Missing").isEmpty());
+    assertTrue(store().getSavedMovies("Missing").isEmpty());
     assertTrue(store().getSavedMovies("Toby").isEmpty());
   }
 

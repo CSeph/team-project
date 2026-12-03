@@ -188,6 +188,34 @@ test("deleting an Auth account removes its saved movies and preserves other acco
     [{ user_id: bob }]);
 });
 
+/** Input: a deleted owner and a new UUID with the same username claim. Action: read/save as the replacement. Output: old movies cannot be inherited and Bob is unchanged. */
+test("reusing a username with a new Auth identity starts a separate saved collection", async () => {
+  await asRole("authenticated", alice, (connection) => save(connection, alice), { username: "Alice" });
+  await save(database, bob);
+  await database.query("delete from auth.users where id = $1", [alice]);
+  const replacement = "10000000-0000-4000-8000-000000000003";
+  await database.query("insert into auth.users values ($1)", [replacement]);
+
+  await asRole("authenticated", replacement, async (connection) => {
+    assert.deepEqual((await connection.query("select movie_id from public.movie_saved_items")).rows, []);
+    await save(connection, replacement, 43, "New owner's movie");
+  }, { username: "Alice" });
+  await assert.rejects(asRole("authenticated", alice,
+    (connection) => save(connection, alice), { username: "Alice" }), { code: "23503" });
+  assert.deepEqual((await database.query("select user_id, movie_id from public.movie_saved_items order by user_id")).rows,
+    [{ user_id: bob, movie_id: 42 }, { user_id: replacement, movie_id: 43 }]);
+});
+
+/** Input: movies owned by two Auth users. Action: delete all Auth users in this disposable database. Output: no saved rows survive and unrelated tables remain intact. */
+test("resetting Auth accounts cascades to every saved collection", async () => {
+  await save(database, alice);
+  await save(database, bob);
+  await database.query("delete from auth.users");
+  assert.deepEqual((await database.query("select * from public.movie_saved_items")).rows, []);
+  assert.deepEqual((await database.query("select * from public.teammate_fixture")).rows,
+    [{ marker: "untouched" }]);
+});
+
 /** Input: invalid compact movie payloads. Action: SQL insert. Output: database constraints reject them. */
 for (const [name, id, metadata, score] of [
   ["missing identity", 42, { name: "Movie" }, 5],

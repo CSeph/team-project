@@ -5,11 +5,13 @@ import entity.movie.Movie;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.json.JSONArray;
 import use_case.account.login.LoginUserDataAccessInterface;
 import use_case.saved_movies.SavedMoviesDataAccessInterface;
@@ -44,19 +46,19 @@ public class FileSavedMoviesDataAccessObject implements SavedMoviesDataAccessInt
   private final Map<User, String> observedOwners = new IdentityHashMap<>();
 
   /**
-   * Opens saved metadata without rewriting account or movie files.
+   * Opens saved metadata and removes collections whose accounts no longer exist.
    *
    * <ul>
    *   <li>Input: composition supplies a separate CSV path and the existing login port.
-   *   <li>Action: opens saved metadata without rewriting account or movie files.
-   *   <li>Output: validated records populate account-isolated memory snapshots.
+   *   <li>Action: validates the whole table before atomically removing orphan movie rows.
+   *   <li>Output: existing accounts retain their movies; reused names cannot reclaim purged rows.
    * </ul>
    *
    * <p>SOLID: DIP implements the saved-movie port and reuses the existing login port. Pattern:
    * Adapter.
    *
-   * <p>Storage failure: an IOException while opening the CSV becomes IllegalStateException; no
-   * replacement or account-file change is attempted.
+   * <p>Storage failure: an IOException while opening or cleaning the CSV becomes
+   * IllegalStateException. Invalid input is never rewritten, and account files are never changed.
    *
    * @param csvPath separate saved-movie table location supplied by composition
    * @param accounts existing application login provider
@@ -83,6 +85,7 @@ public class FileSavedMoviesDataAccessObject implements SavedMoviesDataAccessInt
           observedOwners.put(account, username);
         }
       }
+      reconcileAccounts();
     } catch (IOException | RuntimeException exception) {
       throw new IllegalStateException("Cannot open local saved movie storage.", exception);
     }
@@ -93,7 +96,7 @@ public class FileSavedMoviesDataAccessObject implements SavedMoviesDataAccessInt
    *
    * <ul>
    *   <li>Input: the saved-movies interactor requests the active username.
-   *   <li>Action: reads the shared account session without owning another login flow.
+   *   <li>Action: reads the shared account session without performing storage IO.
    *   <li>Output: the existing login port supplies its current session identity.
    * </ul>
    *
@@ -212,20 +215,63 @@ public class FileSavedMoviesDataAccessObject implements SavedMoviesDataAccessInt
    * @param username existing account name supplied by the application boundary
    */
   private void requireAccount(String username) {
+    reconcileAccounts();
     final User account = username == null || username.isBlank() ? null : accounts.get(username);
     if (account == null) {
       throw new IllegalArgumentException("The saved movie account does not exist.");
     }
-    final String previous = observedOwners.get(account);
-    if (previous != null && !previous.equals(username) && savedMovies.containsKey(previous)) {
-      final Map<String, Map<String, Movie>> replacement = copyCollections();
-      final Map<String, Movie> moved = replacement.remove(previous);
-      final Map<String, Movie> destination =
-          replacement.computeIfAbsent(username, name -> new LinkedHashMap<>());
-      moved.forEach(destination::putIfAbsent);
+    observedOwners.put(account, username);
+  }
+
+  /**
+   * Reconciles all known live renames before removing collections for missing accounts.
+   *
+   * <ul>
+   *   <li>Input: the login port supplies current accounts and previously observed user objects.
+   *   <li>Action: follows verified renames, drops orphan rows, and atomically writes any change.
+   *   <li>Output: saved operations see only current owners after cleanup succeeds.
+   * </ul>
+   *
+   * <p>SOLID: SRP keeps movie ownership cleanup in its storage adapter. Pattern: Adapter. Password
+   * changes may replace a User object, so identity changes alone do not delete a collection.
+   * Without a stable account ID, an unobserved deletion and same-name recreation cannot be
+   * distinguished. Write failures propagate before the collection or observed-owner indexes are
+   * published.
+   */
+  private void reconcileAccounts() {
+    final Map<String, String> renames = new LinkedHashMap<>();
+    observedOwners.forEach(
+        (owner, previous) -> {
+          final String current = owner.getName();
+          if (!previous.equals(current) && accounts.get(current) == owner) {
+            renames.put(previous, current);
+          }
+        });
+    final Set<String> renamedDestinations = new HashSet<>(renames.values());
+    final Map<String, Map<String, Movie>> replacement = new LinkedHashMap<>();
+    savedMovies.forEach(
+        (username, movies) -> {
+          if (renames.containsKey(username)
+              || (accounts.get(username) != null && !renamedDestinations.contains(username))) {
+            replacement
+                .computeIfAbsent(
+                    renames.getOrDefault(username, username), name -> new LinkedHashMap<>())
+                .putAll(movies);
+          }
+        });
+    if (!replacement.equals(savedMovies)) {
       commit(replacement);
     }
-    observedOwners.put(account, username);
+    observedOwners.clear();
+    savedMovies
+        .keySet()
+        .forEach(
+            username -> {
+              final User account = accounts.get(username);
+              if (account != null) {
+                observedOwners.put(account, username);
+              }
+            });
   }
 
   /**

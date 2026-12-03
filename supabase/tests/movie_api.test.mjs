@@ -86,7 +86,7 @@ test("browser preflight requires no API request or quota reservation", async () 
 
 /** Input: absent, blank, or invalid server secret. Action: retrieve. Output: controlled 503, no fetch. */
 for (const value of [undefined, "", "  ", "invalid\nsecret"]) {
-  test(`missing or invalid DTDD configuration fails safely: ${JSON.stringify(value)}`, async () => {
+  test(`missing or invalid dtdd secret configuration fails safely: ${JSON.stringify(value)}`, async () => {
     const f = fixture({ secret: () => value });
     const response = await f.run("action=search&query=Minions");
     assert.equal(response.status, 503);

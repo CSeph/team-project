@@ -549,7 +549,7 @@ existing Swing application; internet access is required for live movie searches.
 
 Source checkouts and packaged applications use the Supabase movie proxy configured in
 `src/main/resources/movie-supabase.properties`. That file contains public connection settings;
-the provider key stays in the server's `DTDD` secret. Recipients receive one application file
+the provider key stays in the server's Edge secret. Recipients receive one application file
 and do not create or download configuration files.
 
 The legacy direct development path is available only without Supabase settings. Its optional
@@ -575,10 +575,13 @@ Supabase session. No local account or preference data is uploaded automatically.
 
 The deployment sources are `supabase/functions/movie-api/` and
 `supabase/migrations/20261203001301_movie_backend.sql`. The migration creates only
-`movie_saved_items`, owner policies, and a private movie-proxy quota counter. This migration and
-the `movie-api` function are deployed to project `hzkgqsgrrcqqrbwzbuil`. For a different project,
-apply the migration before deploying the function. The function reads the existing Edge secret
-`DTDD`, accepts the project's default publishable key, and allowlists search, details, and ratings.
+`movie_saved_items`, owner policies, and a private movie-proxy quota counter. The original deployment
+and committed public settings still select `hzkgqsgrrcqqrbwzbuil`. The requested replacement is
+`grjgaxbhxhbtgburzosu`; its deployment and connection switch are pending authorized project access
+or deployment by its owner and receipt of its default public publishable key. The source now reads
+the lowercase Edge secret `dtdd`; the older deployment has not been changed. Apply the migration
+before deploying the new function. The function accepts the project's default publishable key
+and allowlists search, details, and ratings.
 It never accepts an arbitrary upstream URL or returns the provider key. Guest movie searching
 remains available; private saved rows require an authenticated user token and owner RLS.
 
@@ -588,9 +591,10 @@ Defaults are 30 upstream requests per minute and 5,000 per month; the maintainer
 Quota-service failure stops the upstream request. Provider failures use sanitized error codes and
 numeric Retry-After; failed community reports remain explicitly unavailable in the Java output.
 
-The committed `src/main/resources/movie-supabase.properties` selects this project automatically.
-For another project, use `movie-supabase.properties.example` as the template and supply its URL
-and default publishable key. These are public connection settings. Never place `DTDD`,
+The committed `src/main/resources/movie-supabase.properties` selects the original project until
+the replacement is ready. `movie-supabase.properties.example` has the replacement URL; supply its
+default publishable key after deployment, then replace the active settings together. A public key
+alone cannot install database objects or deploy a function. Never place `dtdd`,
 a Supabase secret key, or a service-role key in that file. Runtime overrides are `SUPABASE_URL`,
 `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_MOVIE_FUNCTION`; JVM equivalents are
 `movie.supabase.url`, `movie.supabase.key`, and `movie.supabase.function`.
@@ -607,6 +611,23 @@ returns the existing `SavedMoviesDataAccessInterface`. `MovieSessionSource` supp
 snapshot of the app username, Supabase user UUID, bearer token, and expiry from that login result.
 Missing, expired, or mismatched sessions fail before HTTP. Each request captures one owner/token
 pair so Alice's pending request cannot be reassigned to Bob. No cloud accounts are fabricated.
+
+An end user signs in through this application's login screen, never the Supabase dashboard.
+The future account backend authenticates that app user and provides a token and the existing
+`auth.users.id` to the movie session port behind the scenes. The current CSV-only login does not
+create such a token; cloud saves therefore remain opt-in to the team's future login integration.
+There is no extra ID field in the existing `User` class. Saved rows reference Supabase's existing
+Auth UUID with `ON DELETE CASCADE`, and owner policies compare that UUID with `auth.uid()`.
+Deleting the actual Auth user removes its movies; recreating the same username gets a different
+UUID and cannot inherit them. Editing/resetting a local CSV does not delete a hosted Auth user.
+
+For the local fallback, saved storage removes rows for accounts absent from the account port at
+startup and before collection operations. Known live renames are migrated before orphan cleanup,
+and normal restarts/password edits preserve the collection. Cleanup failures reject access instead
+of silently retaining reclaimable rows. There is no account deletion API in the current login
+code; external `users.csv` changes are loaded at the next restart. Deleting and recreating an
+identical username entirely between app runs cannot be distinguished from the original CSV
+account without a persistent identity or a deletion event; the cloud UUID addresses that limit.
 
 Supply that port to the existing `MovieFeature.install(...)` saved-movie argument and the
 `SavedMoviesProfileDataAccessObject` decorator when the team wires its login. Cloud calls belong on
@@ -633,3 +654,25 @@ credentials. Hosted smoke checks also verify live search, details, reports, and 
 of saved-movie access. Owner CRUD is verified against local HTTP and PostgreSQL fixtures until
 the account team supplies a real Supabase session; no hosted test accounts are created.
 These tests do not prove hosted multi-instance concurrency.
+
+For the replacement project's owner or an authorized teammate:
+
+1. Review and apply `supabase/migrations/20261203001301_movie_backend.sql` once using your migration
+   workflow. Check for existing movie objects first; do not reapply an already-applied migration
+   or overwrite a teammate's table/function with the same name. No Auth settings need changing.
+2. In that project's Edge Function Secrets, confirm the provider key is stored as `dtdd` (case
+   sensitive). Keep it there; never send it through chat or commit it.
+3. From this project directory, deploy only this function:
+
+   ```sh
+   supabase functions deploy movie-api --project-ref grjgaxbhxhbtgburzosu --no-verify-jwt
+   ```
+
+   The function itself validates the public publishable key. The gateway JWT check is disabled
+   because a modern publishable key is not a JWT; the owner-only saved table still uses Auth/RLS.
+4. Provide the replacement project's **default public publishable key** (`sb_publishable_...`),
+   and confirm the migration/function deployment succeeded. Do not provide an admin key, a
+   service-role key, a database password, or any Supabase dashboard login credentials.
+5. Replace the active public settings with the new project URL and matching key together, then
+   run `DDD_LIVE_TEST=true mvn clean verify spotless:check` to verify the configured API, panel,
+   temporary local persistence, and credential-free packaged application against that deployment.

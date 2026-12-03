@@ -8,7 +8,7 @@ const serverKey = "sb_secret_synthetic_backend_key";
 const providerKey = "synthetic_dtdd_server_key";
 const environmentNames = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_SECRET_KEYS",
   "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "SUPABASE_JWKS", "SUPABASE_JWKS_URL",
-  "DTDD", "MOVIE_PROXY_MINUTE_LIMIT", "MOVIE_PROXY_MONTH_LIMIT"];
+  "dtdd", "DTDD", "MOVIE_PROXY_MINUTE_LIMIT", "MOVIE_PROXY_MONTH_LIMIT"];
 const originalEnvironment = new Map(environmentNames.map((name) => [name, process.env[name]]));
 const originalDeno = Object.getOwnPropertyDescriptor(globalThis, "Deno");
 const originalFetch = globalThis.fetch;
@@ -36,7 +36,7 @@ beforeEach(() => {
   process.env.SUPABASE_URL = project;
   process.env.SUPABASE_PUBLISHABLE_KEYS = JSON.stringify({ default: publicKey });
   process.env.SUPABASE_SECRET_KEYS = JSON.stringify({ default: serverKey });
-  process.env.DTDD = providerKey;
+  process.env.dtdd = providerKey;
   calls = [];
   rpcStatus = 200;
   rpcBody = { allowed: true };
@@ -153,9 +153,10 @@ test("missing administrative environment cannot bypass the quota service", async
   assert.equal(calls.length, 0);
 });
 
-/** Input: valid Supabase settings but no DTDD secret. Action: enter the handler. Output: 503 before quota/provider work. */
-test("the production entrypoint reads the exact DTDD secret name from its environment", async () => {
-  delete process.env.DTDD;
+/** Input: uppercase DTDD but no lowercase dtdd secret. Action: enter the handler. Output: 503 before quota/provider work. */
+test("the production entrypoint requires the exact lowercase dtdd secret name", async () => {
+  delete process.env.dtdd;
+  process.env.DTDD = providerKey;
   const response = await invoke(publicKey);
   assert.equal(response.status, 503);
   assert.equal((await safeBody(response)).error, "movie_proxy_not_configured");

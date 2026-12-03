@@ -4,7 +4,7 @@ import { handleMovieRequest, preflight } from "./handler.ts";
 /** Accepts public movie clients; private account data is never served by this function. */
 const movie = withSupabase({ auth: "publishable" }, async (request, context) => {
   return await handleMovieRequest(request, {
-    secret: () => Deno.env.get("DTDD"),
+    secret: () => Deno.env.get("dtdd"),
     fetch,
     timeoutMs: 10000,
     quota: async () => {
