@@ -447,27 +447,11 @@ This project follows Clean Architecture with an MVP/ViewModel-driven Swing UI. S
 
 ---
 ## API Usage
-**API Name:**
-**Documentation:** [Link]
+
+### Movie API integration on twang
+**API Name:** DoesTheDogDie API
+**Documentation:** https://www.doesthedogdie.com/api/3.0
 **How it is used in the program:**
----
-## Design Diagrams
-### UML Class Diagram
-### Sequence Diagrams
----
-## How to Run
-[Instructions for running the program.]
-
----
-## Notes
-Link to Slides: https://docs.google.com/presentation/d/17c_46VmWSpbKd_MX34flg0v0Y5wzYPyVLOiRjhtNk8g/edit?usp=sharing
-
-Link to Figma: https://www.figma.com/design/lfOflhqLBI4IXYdahOSp75/CSC207?node-id=0-1&t=gU9uKzAxIxzfKBMN-1
-
-[Any additional project information.]
-
-
-## Movie API integration on twang
 
 Run `app.Main` for the existing login, signup, guest Explore, profile, logout, and settings
 flows together with live movie search and selected details. `AppBuilder.addSearchMovieUseCase()`
@@ -498,3 +482,62 @@ when running `mvn verify` to include live API checks from an isolated recipient 
 Run `mvn clean verify spotless:check` for
 project-wide Checkstyle, the tests, and scoped movie formatting. Protected main code
 retains its existing formatting through an explicit Checkstyle legacy baseline.
+
+### Supabase
+
+### Movie API
+**API Name:** DoesTheDogDie API
+**Documentation:** https://www.doesthedogdie.com/api/3.0
+**How it is used in the program:**
+
+
+Run `app.Main` for the existing login, signup, guest Explore, profile, logout, and settings
+flows together with live movie search and selected details. `AppBuilder.addSearchMovieUseCase()`
+installs the movie feature through its separate composition facade. Teammates can use
+`MovieJsonOutput` for native-field JSON or embed `MovieMetadataPanel` for Swing details.
+
+Application users need no API key file, IntelliJ settings, or dependency downloads. The maintainer
+builds once with `mvn clean verify`, then distributes `target/TeamProject-1.0-SNAPSHOT.jar`.
+Recipients with Java 11 or newer run `java -jar TeamProject-1.0-SNAPSHOT.jar`. This opens the
+existing Swing application; internet access is required for live movie searches.
+
+For a source checkout, the maintainer copies `src/main/resources/movie-api.properties.example`
+to `src/main/resources/movie-api.properties` and supplies the existing team key before building.
+Git ignores the real file, while Maven includes it and the runtime libraries inside the JAR.
+Recipients receive this single application file and do not create or download configuration files.
+Recipients can inspect the JAR and extract its bundled key.
+
+Optional maintainer overrides remain available: `DDD_API_KEY` in the environment, the JVM property
+`ddd.api.key`, `src/main/resources/movie-api.properties` under the working directory, then
+`~/.trigger-warning/api.properties`. When none provides a key, the bundled resource is used.
+Blank file keys fall through. For a future hosted webpage, configure the key once on the server
+and keep API requests there; visitors would not need a key or local configuration. No web hosting
+or webpage is implemented here.
+
+`PackagedMovieApplicationIntegrationTest` checks the distribution after packaging. Set `DDD_LIVE_TEST=true`
+when running `mvn verify` to include live API checks from an isolated recipient environment.
+
+Run `mvn clean verify spotless:check` for
+project-wide Checkstyle, the tests, and scoped movie formatting. Protected main code
+retains its existing formatting through an explicit Checkstyle legacy baseline.
+
+### Database API
+**API Name:** Supabase
+**Documentation:** [Link]
+**How it is used in the program:**
+
+---
+## Design Diagrams
+### UML Class Diagram
+### Sequence Diagrams
+---
+## How to Run
+[Instructions for running the program.]
+
+---
+## Notes
+Link to Slides: https://docs.google.com/presentation/d/17c_46VmWSpbKd_MX34flg0v0Y5wzYPyVLOiRjhtNk8g/edit?usp=sharing
+
+Link to Figma: https://www.figma.com/design/lfOflhqLBI4IXYdahOSp75/CSC207?node-id=0-1&t=gU9uKzAxIxzfKBMN-1
+
+[Any additional project information.]
