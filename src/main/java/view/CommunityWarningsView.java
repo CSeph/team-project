@@ -4,15 +4,13 @@ import entity.SeverityThreshold;
 import entity.TriggerCategory;
 import entity.TriggerWarning;
 import use_case.community.CommunityWarningQueries;
-import use_case.create_category.CreateCategoryInputBoundary;
-import use_case.create_category.CreateCategoryInputData;
-import use_case.create_category.CreateCategoryOutputBoundary;
 import use_case.submit_warning.SubmitWarningInputBoundary;
 import use_case.submit_warning.SubmitWarningInputData;
 import use_case.submit_warning.SubmitWarningOutputBoundary;
 import use_case.submit_warning.SubmitWarningOutputData;
 
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.DefaultListCellRenderer;
@@ -34,6 +32,8 @@ import java.awt.CardLayout;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridLayout;
 import java.text.ParseException;
 import java.util.List;
 import java.util.Locale;
@@ -41,11 +41,9 @@ import java.util.OptionalInt;
 import java.util.function.Function;
 
 /** Movie-specific community warning and review forms. */
-public final class CommunityWarningsView extends JPanel implements SubmitWarningOutputBoundary,
-        CreateCategoryOutputBoundary {
+public final class CommunityWarningsView extends JPanel implements SubmitWarningOutputBoundary {
     private static final String REVIEW = "Review";
     private static final String WARNING = "Warning";
-    private static final String CATEGORY = "Category";
     private static final String DETAILS = "Details";
 
     private final String movieId;
@@ -69,13 +67,10 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     private final JComboBox<SeverityThreshold> severity = new JComboBox<>(SeverityThreshold.values());
     private final TimePicker startTime = new TimePicker("Start time");
     private final TimePicker endTime = new TimePicker("End time");
-    private final JTextArea description = textArea(3);
-    private final JTextField categoryName = new JTextField(24);
-    private final JTextArea categoryDescription = textArea(3);
+    private final WarningDescriptionEditor description = new WarningDescriptionEditor();
     private final WarningDetailsView warningDetails;
 
     private SubmitWarningInputBoundary submitWarning;
-    private CreateCategoryInputBoundary createCategory;
 
     public enum TimingReview {
         GOOD, TOO_EARLY, TOO_LATE
@@ -105,22 +100,22 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         this.queries = queries;
         this.confidenceScore = confidenceScore;
 
+        setBackground(CommunityFormStyle.PAGE);
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         severity.setSelectedItem(null);
         cards.add(reviewForm(), REVIEW);
         cards.add(warningForm(), WARNING);
-        cards.add(categoryForm(), CATEGORY);
         warningDetails = new WarningDetailsView(() -> showCard(REVIEW), submitAccuracy);
         cards.add(warningDetails, DETAILS);
         add(cards, BorderLayout.CENTER);
         add(status, BorderLayout.SOUTH);
-        refreshCategories(null);
+        categories.setModel(new DefaultComboBoxModel<>(queries.listCategories().toArray(new TriggerCategory[0])));
+        categories.setSelectedItem(null);
         refreshWarnings(null);
     }
 
-    public void setActions(SubmitWarningInputBoundary submitWarning, CreateCategoryInputBoundary createCategory) {
+    public void setSubmitWarning(SubmitWarningInputBoundary submitWarning) {
         this.submitWarning = submitWarning;
-        this.createCategory = createCategory;
     }
 
     /** Opens a new warning form for the movie associated with this view. */
@@ -143,7 +138,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     }
 
     private JPanel reviewForm() {
-        JPanel panel = form();
+        JPanel panel = form("Community warnings");
         warnings.setCellRenderer(new DefaultListCellRenderer() {
             @Override
             public Component getListCellRendererComponent(JList<?> list, Object value, int index,
@@ -169,38 +164,30 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         JScrollPane reviews = new JScrollPane(review);
         reviews.setAlignmentX(Component.LEFT_ALIGNMENT);
         panel.add(reviews);
-        panel.add(actions(button("Add warning", this::openSubmitForm), openReview));
+        panel.add(actions(CommunityFormStyle.action(button("Add warning", this::openSubmitForm), true),
+                CommunityFormStyle.action(openReview, false)));
         return panel;
     }
 
     private JPanel warningForm() {
-        JPanel panel = form();
+        JPanel panel = form("Add Trigger Warning");
         DefaultListCellRenderer categoryLabel = new DefaultListCellRenderer();
         categoryLabel.putClientProperty("html.disable", Boolean.TRUE);
         categories.setRenderer(categoryLabel);
-        field(panel, "Category", categories);
-        panel.add(actions(button("New category", () -> showCard(CATEGORY))));
-        field(panel, "Severity", severity);
-        field(panel, "Start time (HH:mm:ss)", startTime);
-        field(panel, "End time (HH:mm:ss)", endTime);
+        JPanel options = fieldsRow(panel);
+        field(fieldColumn(options), "Category", categories);
+        field(fieldColumn(options), "Severity", severity);
+        options.setMaximumSize(new Dimension(Integer.MAX_VALUE, options.getPreferredSize().height));
+        JPanel timestamps = fieldsRow(panel);
+        field(fieldColumn(timestamps), "Start time (HH:mm:ss)", startTime);
+        field(fieldColumn(timestamps), "End time (HH:mm:ss)", endTime);
+        timestamps.setMaximumSize(new Dimension(Integer.MAX_VALUE, timestamps.getPreferredSize().height));
         field(panel, "Warning description", new JScrollPane(description));
-        panel.add(actions(button("Submit warning", this::submitWarning),
+        panel.add(actions(new JButton(description.undoAction())));
+        panel.add(actions(CommunityFormStyle.action(button("Submit warning", this::submitWarning), true),
                 button("Cancel", () -> {
                     clearWarning();
                     showCard(REVIEW);
-                })));
-        return panel;
-    }
-
-    private JPanel categoryForm() {
-        JPanel panel = form();
-        field(panel, "Category name", categoryName);
-        field(panel, "Category description", new JScrollPane(categoryDescription));
-        panel.add(actions(button("Create category", () -> createCategory.execute(
-                new CreateCategoryInputData(categoryName.getText(), categoryDescription.getText()))),
-                button("Cancel", () -> {
-                    clearCategory();
-                    showCard(WARNING);
                 })));
         return panel;
     }
@@ -230,23 +217,8 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     }
 
     @Override
-    public void prepareSuccessView(String category) {
-        clearCategory();
-        refreshCategories(category);
-        showCard(WARNING);
-        status.setText("Category created.");
-    }
-
-    @Override
     public void prepareFailView(String message) {
         status.setText(message);
-    }
-
-    private void refreshCategories(String selectedName) {
-        List<TriggerCategory> items = queries.listCategories();
-        categories.setModel(new DefaultComboBoxModel<>(items.toArray(new TriggerCategory[0])));
-        categories.setSelectedItem(items.stream().filter(item -> item.getName().equals(selectedName))
-                .findFirst().orElse(null));
     }
 
     private void refreshWarnings(String selectedId) {
@@ -294,18 +266,36 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         severity.setSelectedItem(null);
         startTime.reset();
         endTime.reset();
-        description.setText("");
+        description.clearDraft();
     }
 
-    private void clearCategory() {
-        categoryName.setText("");
-        categoryDescription.setText("");
-    }
-
-    private static JPanel form() {
+    private static JPanel form(String title) {
         JPanel form = new JPanel();
         form.setLayout(new BoxLayout(form, BoxLayout.PAGE_AXIS));
+        form.setBackground(CommunityFormStyle.SURFACE);
+        form.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+        JLabel heading = new JLabel(title);
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 22f));
+        heading.setAlignmentX(Component.LEFT_ALIGNMENT);
+        form.add(heading);
+        form.add(Box.createVerticalStrut(8));
         return form;
+    }
+
+    private static JPanel fieldsRow(JPanel form) {
+        JPanel row = new JPanel(new GridLayout(1, 2, 12, 0));
+        row.setOpaque(false);
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        form.add(row);
+        return row;
+    }
+
+    private static JPanel fieldColumn(JPanel row) {
+        JPanel column = new JPanel();
+        column.setLayout(new BoxLayout(column, BoxLayout.PAGE_AXIS));
+        column.setOpaque(false);
+        row.add(column);
+        return column;
     }
 
     private static void field(JPanel form, String name, JComponent input) {
@@ -318,10 +308,12 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         }
         form.add(label);
         form.add(input);
+        form.add(Box.createVerticalStrut(8));
     }
 
     private static JTextArea textArea(int rows) {
         JTextArea area = new JTextArea(rows, 36);
+        area.setBackground(CommunityFormStyle.FIELD);
         area.setLineWrap(true);
         area.setWrapStyleWord(true);
         return area;
@@ -336,6 +328,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     private static JPanel actions(JButton... buttons) {
         JPanel row = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 2));
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        row.setOpaque(false);
         for (JButton button : buttons) {
             row.add(button);
         }
@@ -350,6 +343,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
 
         TimePicker(String label) {
             super(new FlowLayout(FlowLayout.LEADING, 3, 0));
+            setOpaque(false);
             hours = spinner(label + " hours", 23);
             minutes = spinner(label + " minutes", 59);
             seconds = spinner(label + " seconds", 59);

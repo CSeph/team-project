@@ -5,7 +5,7 @@ import data_access.account.FileUserDataAccessObject;
 import data_access.trigger_warning.FileCommunityWarningDataAccessObject;
 import detection.DefaultLexicon;
 import interface_adapter.movie_details.MovieMetadataViewModel;
-import use_case.create_category.CreateCategoryInteractor;
+import entity.TriggerCategory;
 import use_case.submit_warning.SubmitWarningInteractor;
 import entity.account.UserFactory;
 import interface_adapter.ViewManagerModel;
@@ -61,6 +61,8 @@ import use_case.search_movie.SearchMovieInteractor;
 import javax.swing.*;
 import java.awt.*;
 import java.nio.file.Path;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class AppBuilder {
     private static final String COMMUNITY_VIEW = "community warnings";
@@ -68,7 +70,8 @@ public class AppBuilder {
     private final FileCommunityWarningDataAccessObject communityWarnings =
             new FileCommunityWarningDataAccessObject(
                     Path.of(System.getProperty("user.home"), ".trigger-warnings", "community.tsv"),
-                    DefaultLexicon.create().keySet());
+                    Stream.concat(DefaultLexicon.create().keySet().stream(), Stream.of(TriggerCategory.OTHER))
+                            .collect(Collectors.toList()));
     private final JPanel cardPanel = new JPanel();
     private final CardLayout cardLayout = new CardLayout();
     final UserFactory userFactory = new UserFactory();
@@ -203,8 +206,7 @@ public class AppBuilder {
     private void showCommunityWarnings(String movieId, boolean openSubmitForm) {
         final CommunityWarningsView warnings = new CommunityWarningsView(movieId,
                 userDataAccessObject.getCurrentUsername(), communityWarnings);
-        warnings.setActions(new SubmitWarningInteractor(communityWarnings, warnings),
-                new CreateCategoryInteractor(communityWarnings, warnings));
+        warnings.setSubmitWarning(new SubmitWarningInteractor(communityWarnings, warnings));
         if (openSubmitForm) {
             warnings.openSubmitForm();
         }

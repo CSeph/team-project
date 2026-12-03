@@ -6,10 +6,13 @@ import entity.TriggerCategory;
 import entity.TriggerWarning;
 import entity.WarningComment;
 import org.junit.jupiter.api.Test;
-import use_case.create_category.CreateCategoryInteractor;
 import use_case.submit_warning.SubmitWarningInteractor;
 
 import javax.swing.JButton;
+import javax.swing.KeyStroke;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -32,22 +35,22 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CommunityWarningsViewTest {
-    private final InMemoryWarningDataAccessObject store = new InMemoryWarningDataAccessObject(List.of());
+    private final InMemoryWarningDataAccessObject store = new InMemoryWarningDataAccessObject(List.of(TriggerCategory.OTHER));
 
     @Test
-    void usersCanCreateCategoryAndWarningAndOpenDetails() throws Exception {
+    void usersCanSubmitOtherWarningAndOpenDetails() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             CommunityWarningsView author = open("film-a", "Alice");
             author.openSubmitForm();
             text(author, "Warning description").setText("A sequence of flashing lights.");
             combo(author, "Severity").setSelectedItem(SeverityThreshold.HIGH);
-            button(author, "New category").doClick(0);
-            text(author, "Category name").setText("Flashing lights");
-            text(author, "Category description").setText("Rapid flashes of light.");
-            button(author, "Create category").doClick(0);
-            assertEquals("A sequence of flashing lights.", text(author, "Warning description").getText());
+            combo(author, "Category").setSelectedItem(TriggerCategory.OTHER);
+            assertFalse(visible(author).filter(JButton.class::isInstance).map(JButton.class::cast)
+                    .anyMatch(control -> "New category".equals(control.getText())));
             spinner(author, "End time seconds").setValue(10);
             button(author, "Submit warning").doClick(0);
+            author.openSubmitForm();
+            assertFalse(button(author, "Undo").isEnabled());
 
             CommunityWarningsView reviewer = open("film-a", "Bob");
             TriggerWarning saved = (TriggerWarning) warnings(reviewer).getSelectedValue();
@@ -55,7 +58,8 @@ class CommunityWarningsViewTest {
             assertEquals(0, saved.getStartSeconds());
             assertEquals(10, saved.getEndSeconds());
             assertEquals("Alice", saved.getAuthorId());
-            assertEquals("Flashing lights", saved.getCategory().getName());
+            assertEquals("other", saved.getCategory().getName());
+            assertEquals("Other", saved.getCategory().getDisplayName());
             assertEquals(SeverityThreshold.HIGH, saved.getSeverity());
             button(reviewer, "View warning details").doClick(0);
             find(reviewer, JLabel.class, label -> label.getText().contains("00:00:00 – 00:00:10"));
@@ -71,22 +75,51 @@ class CommunityWarningsViewTest {
     }
 
     @Test
-    void cancellingDiscardsOnlyTheCurrentForm() throws Exception {
+    void cancellingDiscardsTheWarningDraft() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             CommunityWarningsView view = open("film-a", "Alice");
             button(view, "Add warning").doClick(0);
             text(view, "Warning description").setText("A flashing scene.");
-            button(view, "New category").doClick(0);
-            text(view, "Category name").setText("Unsubmitted");
-            button(view, "Cancel").doClick(0);
-
-            assertTrue(store.listCategories().isEmpty());
-            assertEquals("A flashing scene.", text(view, "Warning description").getText());
             button(view, "Cancel").doClick(0);
             assertTrue(store.findWarningsByMediaId("film-a").isEmpty());
 
             button(view, "Add warning").doClick(0);
             assertEquals("", text(view, "Warning description").getText());
+            assertFalse(button(view, "Undo").isEnabled());
+        });
+    }
+
+    @Test
+    void restoresDescriptionEditsThroughButtonAndShortcut() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            CommunityWarningsView view = open("film-a", "Alice");
+            view.openSubmitForm();
+            JTextComponent description = text(view, "Warning description");
+            JButton undo = button(view, "Undo");
+            assertFalse(undo.isEnabled());
+
+            combo(view, "Severity").setSelectedItem(SeverityThreshold.HIGH);
+            description.setText("Flashing lights");
+            description.setCaretPosition(description.getDocument().getLength());
+            description.replaceSelection(" in the hallway");
+            description.selectAll();
+            description.replaceSelection("A dark room");
+
+            undo.doClick(0);
+            assertEquals("Flashing lights in the hallway", description.getText());
+
+            KeyStroke ctrlZ = KeyStroke.getKeyStroke(KeyEvent.VK_Z, InputEvent.CTRL_DOWN_MASK);
+            KeyStroke commandZ = KeyStroke.getKeyStroke(KeyEvent.VK_Z, InputEvent.META_DOWN_MASK);
+            Object binding = description.getInputMap().get(ctrlZ);
+            assertEquals(binding, description.getInputMap().get(commandZ));
+            description.getActionMap().get(binding)
+                    .actionPerformed(new ActionEvent(description, ActionEvent.ACTION_PERFORMED, "undo"));
+            assertEquals("Flashing lights", description.getText());
+            assertEquals(SeverityThreshold.HIGH, combo(view, "Severity").getSelectedItem());
+
+            undo.doClick(0);
+            assertEquals("", description.getText());
+            assertFalse(undo.isEnabled());
         });
     }
 
@@ -239,7 +272,7 @@ class CommunityWarningsViewTest {
 
     private CommunityWarningsView open(String movieId, String authorId) {
         CommunityWarningsView view = new CommunityWarningsView(movieId, authorId, store);
-        view.setActions(new SubmitWarningInteractor(store, view), new CreateCategoryInteractor(store, view));
+        view.setSubmitWarning(new SubmitWarningInteractor(store, view));
         return view;
     }
 

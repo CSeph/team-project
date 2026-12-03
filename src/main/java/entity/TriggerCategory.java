@@ -3,6 +3,7 @@ package entity;
 import java.util.Objects;
 
 public final class TriggerCategory {
+    public static final TriggerCategory OTHER = new TriggerCategory("other", "Other");
 
     private final String name;
     private final String displayName;

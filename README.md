@@ -412,10 +412,9 @@ The shared Supabase database has tables for categories, warnings, and comments. 
 
 **Extensions:**
 
-- **4a.** No existing trigger category accurately describes the content.
-  1. The user chooses to create a new community trigger category.
-  2. The system initiates the Create Community Trigger Category use case (Use Case 14).
-  3. After successfully creating the category, the user returns to the submission form and selects the new category.
+- **4a.** No listed category fits the triggering content.
+  1. The user selects Other.
+  2. The user explains the trigger in the warning description and continues with the same submission form.
 
 - **7a.** The submitted information is incomplete or invalid.
   1. The system informs the user which information is missing or invalid.
@@ -428,48 +427,6 @@ The shared Supabase database has tables for categories, warnings, and comments. 
 
 - **6a.** The user cancels before submitting.
   1. The system discards the warning draft and returns to the warning list.
-
-### Use Case 14: Create Community Trigger Category
-
-**Primary actor:** User creating a community trigger category
-
-**Preconditions:**
-
-- The user is signed in through the app and has opened the warning submission form.
-
-**Trigger:** The user chooses to create a new community trigger category.
-
-**Success outcome:** A new community trigger category is successfully created and becomes available for selection when submitting trigger warnings.
-
-**Main success scenario:**
-
-1. The user selects the option to create a new trigger category.
-2. The system displays a form for creating a community trigger category.
-3. The user enters a category name and description.
-4. The user submits the new category.
-5. The system validates the submitted information.
-6. The system checks whether a category with the same name already exists.
-7. The system saves the new category as a community-created category.
-8. The system confirms that the category was successfully created.
-9. The system returns to the warning submission form with the new category selected and the existing warning draft preserved. Other signed-in users can select the new category when they load the shared list.
-
-**Extensions:**
-
-- **5a.** The category name or description is missing or invalid.
-  1. The system informs the user of the missing or invalid information.
-  2. The user corrects the information and resubmits the form.
-
-- **6a.** A category with the same name already exists.
-  1. The system informs the user that the category already exists.
-  2. The user may select the existing category or enter a different name.
-
-- **7a.** The system cannot save the new category.
-  1. The system informs the user that the category could not be created.
-  2. The user may retry or cancel.
-  3. If the user cancels, the use case ends without creating the category.
-
-- **4a.** The user cancels category creation.
-  1. The system returns to the warning submission form and preserves the warning draft.
 
 ### Use Case 15: Comment on a Trigger Warning
 
