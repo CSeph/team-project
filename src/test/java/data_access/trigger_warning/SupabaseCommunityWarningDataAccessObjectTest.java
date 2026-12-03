@@ -102,9 +102,11 @@ class SupabaseCommunityWarningDataAccessObjectTest {
 
     private static void respond(HttpExchange exchange, int status, String body) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        try (exchange) {
+        try {
             exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
             exchange.getResponseBody().write(bytes);
+        } finally {
+            exchange.close();
         }
     }
 }

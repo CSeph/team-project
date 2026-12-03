@@ -3,6 +3,7 @@ package interface_adapter.account.login;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.account.logged_in.LoggedInState;
 import interface_adapter.account.logged_in.LoggedInViewModel;
+import interface_adapter.account.signup.SignupViewModel;
 import interface_adapter.search_movie.SearchMovieViewModel;
 import use_case.account.login.LoginOutputBoundary;
 import use_case.account.login.LoginOutputData;
@@ -26,16 +27,16 @@ public class LoginPresenter implements LoginOutputBoundary {
 
     @Override
     public void prepareSuccessView(LoginOutputData response) {
-        // On success, update the loggedInViewModel's state
+        // Update the logged-in user's state.
         final LoggedInState loggedInState = loggedInViewModel.getState();
         loggedInState.setUsername(response.getUsername());
         this.loggedInViewModel.notifyStateChanged();
 
-        // and clear everything from the LoginViewModel's state
+        // Clear the LoginViewModel's state.
         this.loginViewModel.setState(new LoginState());
         this.loginViewModel.notifyStateChanged();
 
-        // switch to the home (search) page
+        // Navigate to Search Movie.
         this.viewManagerModel.setState(SearchMovieViewModel.VIEW_NAME);
         this.viewManagerModel.notifyViewChanged();
     }
@@ -45,5 +46,17 @@ public class LoginPresenter implements LoginOutputBoundary {
         final LoginState loginState = loginViewModel.getState();
         loginState.setLoginError(error);
         loginViewModel.notifyStateChanged();
+    }
+
+    @Override
+    public void switchToSignupView() {
+        viewManagerModel.setState(SignupViewModel.VIEW_NAME);
+        viewManagerModel.notifyViewChanged();
+    }
+
+    @Override
+    public void switchToSearchMovieView() {
+        viewManagerModel.setState(SearchMovieViewModel.VIEW_NAME);
+        viewManagerModel.notifyViewChanged();
     }
 }

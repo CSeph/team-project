@@ -20,6 +20,7 @@ public class LoginViewModel {
 
     public void setState(LoginState state) {
         this.state = state;
+        notifyStateChanged();
     }
 
     public void addListener(LoginViewModelListener listener) {

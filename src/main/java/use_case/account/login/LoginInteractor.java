@@ -19,23 +19,31 @@ public class LoginInteractor implements LoginInputBoundary {
     public void execute(LoginInputData loginInputData) {
         final String username = loginInputData.getUsername();
         final String password = loginInputData.getPassword();
+
         if (!userDataAccessObject.existsByName(username)) {
-            loginPresenter.prepareFailView(username + ": Account does not exist.");
+            loginPresenter.prepareFailView(username + " ACCOUNT DOES NOT EXIST");
         }
         else {
             final String pwd = userDataAccessObject.get(username).getPassword();
             if (!password.equals(pwd)) {
-                loginPresenter.prepareFailView("Incorrect password for \"" + username + "\".");
+                loginPresenter.prepareFailView("INCORRECT PASSWORD for \"" + username + "\"");
             }
             else {
-
-                final User user = userDataAccessObject.get(loginInputData.getUsername());
-
+                final User user = userDataAccessObject.get(username);
                 userDataAccessObject.setCurrentUsername(username);
-
                 final LoginOutputData loginOutputData = new LoginOutputData(user.getName());
                 loginPresenter.prepareSuccessView(loginOutputData);
             }
         }
+    }
+
+    @Override
+    public void switchToSignupView() {
+        loginPresenter.switchToSignupView();
+    }
+
+    @Override
+    public void switchToSearchMovieView() {
+        loginPresenter.switchToSearchMovieView();
     }
 }
