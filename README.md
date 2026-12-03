@@ -246,44 +246,9 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 - **3a.** Some of the movie's details are unavailable.
   1. The system displays the available details and marks the missing ones as unavailable.
 
-### Use Case 7: View Media Warnings Based on Saved Preferences
-
-**Primary actor: User viewing personalized media warnings**
-
-**Preconditions:**
-- The user is logged into their account.
-- The user has saved trigger preferences.
-- The user has selected a movie or book.
-  Trigger: The user chooses to view personalized trigger warnings for the selected media.
-
-**Success outcome:** The system displays the available warnings that match the user’s saved trigger preferences.
-
-**Main success scenario:**
-1. The user requests personalized warnings for the selected media.
-2. The system retrieves the user’s saved trigger preferences.
-3. The system retrieves the selected media’s consolidated warnings.
-4. The system matches the warnings against the selected trigger categories and any applicable severity thresholds.
-5. The system displays matching warnings with their available locations, descriptions, and confidence scores.
-6. The user selects a warning to inspect.
-7. The system displays the selected warning’s details.
-
-**Extensions:**
-- 2a. The system cannot retrieve the user’s preferences.
-  1. The system informs the user that their preferences could not be loaded.
-  2. The user may retry or cancel.
-- 3a. No warnings are available for the selected media.
-  1. The system informs the user that no trigger warnings are currently available.
-  2. The use case ends.
-- 3b. The system cannot retrieve the media’s warnings.
-  1. The system informs the user that the warnings could not be loaded.
-  2. The user may retry or cancel.
-- 4a. None of the available warnings match the saved preferences.
-  1. The system informs the user that no available warnings match their preferences, without implying that the media is free of triggering content.
-  2. The use case ends.
-
 ## 4) Catherine — Trigger Warning Timeline & Reviews
 
-### Use Case 8: View and Review Consolidated Trigger Warnings
+### Use Case 7: View and Review Consolidated Trigger Warnings
 
 **Primary actor:** User viewing the selected media
 
@@ -312,7 +277,7 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
   2. The system informs the user that no trigger warnings are currently available.
   3. The use case ends.
 
-### Use Case 9: Submit Trigger Warning Feedback
+### Use Case 8: Submit Trigger Warning Feedback
 
 **Primary actor:** User providing feedback
 
@@ -340,7 +305,7 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 
 ## 5) Emirhan — Upload Your Own Media
 
-### Use Case 10: Analyze Uploaded Subtitles
+### Use Case 9: Analyze Uploaded Subtitles
 
 **Primary actor: User wanting to see the trigger warnings**
 
@@ -379,7 +344,7 @@ with their categories, timestamps, confidence score, and the ability to accept o
 
 ## 6) Wenxiao — Submit a New Trigger & Review Form
 
-### Use Case 11: Submit Trigger Warning
+### Use Case 10: Submit Trigger Warning
 
 **Primary actor:** User submitting a trigger warning
 
@@ -421,75 +386,26 @@ with their categories, timestamps, confidence score, and the ability to accept o
   2. The user may retry or cancel.
   3. If the user cancels, the use case ends without recording the warning.
 
-### Use Case 12: Create Community Trigger Category
+### Use Case 11: Submit Feedback on a Trigger Warning
 
-**Primary actor:** User creating a community trigger category
+**Primary actor:** 
 
 **Preconditions:**
 
-- The user has access to the available trigger categories.
-- The existing categories do not accurately describe the triggering content the user wants to report.
+- 
 
-**Trigger:** The user chooses to create a new community trigger category.
+**Trigger:** 
 
-**Success outcome:** A new community trigger category is successfully created and becomes available for selection when submitting trigger warnings.
+**Success outcome:** 
 
 **Main success scenario:**
 
-1. The user selects the option to create a new trigger category.
-2. The system displays a form for creating a community trigger category.
-3. The user enters a category name and description.
-4. The user submits the new category.
-5. The system validates the submitted information.
-6. The system checks whether a category with the same name already exists.
-7. The system saves the new category as a community-created category.
-8. The system confirms that the category was successfully created.
-9. The new category becomes available for selection when submitting trigger warnings.
+1. 
 
 **Extensions:**
 
-- **5a.** The category name or description is missing or invalid.
-  1. The system informs the user of the missing or invalid information.
-  2. The user corrects the information and resubmits the form.
-
-- **6a.** A category with the same name already exists.
-  1. The system informs the user that the category already exists.
-  2. The user may select the existing category or enter a different name.
-
-- **7a.** The system cannot save the new category.
-  1. The system informs the user that the category could not be created.
-  2. The user may retry or cancel.
-  3. If the user cancels, the use case ends without creating the category.
-
-### Use Case 13: Comment on a Trigger Warning
-_(Draft based on the "Review Form" in the app sketch — Wenxiao to confirm.)_
-
-**Primary actor:** User writing a comment about a trigger warning
-
-**Preconditions:**
-- The user is logged into their account.
-- The user is viewing the reviews of a consolidated trigger warning.
-
-**Trigger:** The user selects "Add Comment" for a trigger warning.
-
-**Success outcome:** The user's comment is saved and displayed under the selected trigger warning.
-
-**Main success scenario:**
-1. The user selects "Add Comment" for a trigger warning.
-2. The system displays the review form.
-3. The user writes their comment.
-4. The user submits the comment.
-5. The system validates the comment.
-6. The system saves the comment and associates it with the selected trigger warning.
-7. The system displays the comment under the trigger warning.
-
-**Extensions:**
-- **5a.** The comment is empty or too long.
-  1. The system informs the user what needs to be fixed.
-  2. The user edits the comment and resubmits it.
-- **6a.** The system cannot save the comment.
-  1. The system informs the user that the comment could not be submitted.
-  2. The system keeps the written comment so the user can retry or cancel.
+- **5a.** 
+  1. 
 
 ---
 ## Minimal Viable Product (MVP)
@@ -501,12 +417,11 @@ _(Draft based on the "Review Form" in the app sketch — Wenxiao to confirm.)_
 | Seph | Search for a Movie |
 | Seph | View Profile Overview |
 | Toby | Save Trigger Preferences |
-| Toby | Browse Trigger Preferences |
 | Catherine | View and Review Consolidated Trigger Warnings |
 | Catherine | Submit Trigger Warning Feedback |
 | Emirhan | Analyze Uploaded Subtitles |
-| Wenxiao | Submit a New Trigger|
-| Wenxiao | Review Form |
+| Wenxiao | Submit a New Trigger Warning|
+| Wenxiao | Feedback Form |
 ---
 ## Entities
 ### Entity 1
