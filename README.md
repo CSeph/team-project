@@ -41,9 +41,10 @@ The readme should include information such as:
 - As a user, I want to be able to see a confidence score for thr trigger warnings, to see how reliable each of them is.
 - As a user, I want to select which trigger warning that I want to accept or reject.
 ### _Toby_
-- As a user, I want to choose from a spectrum of existing trigger warnings to create personalized content safety
-- As a user, I want to conveniently access my preferences in triggers selection
-- As a user, I want the warnings shown for a selected movie or book to reflect my saved trigger preferences.
+- As a user, I want to view the details about the media presented to me so I can know if it fits my preferences
+- As a user, I want to be able to quickly navigate to media that I previously found interesting
+- As a user, I want to save a selected movie from its details page so I can find it again in my profile.
+- As a user, I want to remove a saved movie from my profile so that Saved Movies contains only the movies I want to keep.
 
 ------
 ## Use Cases
@@ -167,7 +168,7 @@ Use cases are grouped by team member, following the numbering in the app sketch 
 4. The system retrieves the movies matching the title from the movie database.
 5. The system displays the matching movies with their titles, posters, and release years.
 6. The user selects a movie from the results.
-7. The system starts the View Movie Details use case (Use Case 8) for the selected movie.
+7. The system starts the View Movie Details use case (Use Case 6) for the selected movie.
 
 **Extensions:**
 - **3a.** The search input is empty.
@@ -214,9 +215,9 @@ Use cases are grouped by team member, following the numbering in the app sketch 
   1. The system informs the user that the profile could not be loaded.
   2. The user may retry or cancel.
 - **4a.** The user chooses to manage their preferences.
-  1. The system displays the Edit Profile Settings page, where the user can update their trigger categories, thresholds, and warning responses (Use Cases 3–5).
+  1. The system displays the Edit Profile Settings page, where the user can update their trigger categories, thresholds, and warning responses (Use Case 3).
 - **4b.** The user selects a saved movie.
-  1. The system starts the View Movie Details use case (Use Case 8) for that movie.
+  1. The system starts the View Movie Details use case (Use Case 6) for that movie.
 - **4c.** The user chooses to sign out.
   1. The system signs the user out and displays the "My Account" page.
 
@@ -238,7 +239,7 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 1. The user selects a movie.
 2. The system retrieves the movie's details from the movie database.
 3. The system displays the movie's image, title, description, and additional metadata (e.g., release year, genre, runtime).
-4. The system displays the movie's trigger warning timeline (Use Case 10) and the options to add a new trigger (Use Case 13) or see reviews (Use Case 11).
+4. The system displays the movie's trigger warning timeline (Use Case 9) and the options to add a new trigger (Use Case 12) or comment on a warning (Use Case 14).
 
 **Extensions:**
 - **2a.** The system cannot retrieve the movie's details.
@@ -247,44 +248,78 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 - **3a.** Some of the movie's details are unavailable.
   1. The system displays the available details and marks the missing ones as unavailable.
 
-### Use Case 7: View Media Warnings Based on Saved Preferences
+### Use Case 7: Add Movie to Saved Movies
 
-**Primary actor: User viewing personalized media warnings**
+**Primary actor:** User saving a selected movie
 
 **Preconditions:**
 - The user is logged into their account.
-- The user has saved trigger preferences.
-- The user has selected a movie or book.
-  Trigger: The user chooses to view personalized trigger warnings for the selected media.
+- The user is viewing a selected movie's details (Use Case 6).
+- The saved-movie backend is connected to an authenticated session for that account.
 
-**Success outcome:** The system displays the available warnings that match the user’s saved trigger preferences.
+**Trigger:** The user selects "Save this movie" on the movie details page.
+
+**Success outcome:** The selected movie is saved once under the user's account and appears in Saved Movies on their profile.
 
 **Main success scenario:**
-1. The user requests personalized warnings for the selected media.
-2. The system retrieves the user’s saved trigger preferences.
-3. The system retrieves the selected media’s consolidated warnings.
-4. The system matches the warnings against the selected trigger categories and any applicable severity thresholds.
-5. The system displays matching warnings with their available locations, descriptions, and confidence scores.
-6. The user selects a warning to inspect.
-7. The system displays the selected warning’s details.
+1. The user selects "Save this movie".
+2. The system identifies the selected movie and the account that requested the save.
+3. The system adds the movie to that account's saved collection.
+4. The system confirms the save and changes the details-page action to "Remove from saved".
+5. The user opens their profile (Use Case 5).
+6. The system displays the saved movie with "View Details" and "Remove" actions.
 
 **Extensions:**
-- 2a. The system cannot retrieve the user’s preferences.
-  1. The system informs the user that their preferences could not be loaded.
+- **2a.** The selected movie is missing or invalid.
+  1. The system informs the user that a valid movie must be selected and does not save an entry.
+  2. The user may return to the search results and select another movie.
+- **2b.** The user signs out or switches accounts before the save is sent.
+  1. The system cancels the request without saving the movie to another account.
+- **3a.** The movie is already saved.
+  1. The system keeps the existing entry without creating a duplicate and displays "Remove from saved".
+- **3b.** Storage is unavailable or the save fails.
+  1. The system informs the user that the movie could not be saved and does not display a successful save.
   2. The user may retry or cancel.
-- 3a. No warnings are available for the selected media.
-  1. The system informs the user that no trigger warnings are currently available.
-  2. The use case ends.
-- 3b. The system cannot retrieve the media’s warnings.
-  1. The system informs the user that the warnings could not be loaded.
+
+**Current integration status (Use Cases 7–8):** The account team's authenticated session for Supabase saved movies has not been connected yet. Until it is supplied, the Save/Remove actions display a not-connected message rather than claiming to update Supabase. The success scenarios describe the intended behavior after that connection.
+
+### Use Case 8: Remove Saved Movie from Profile
+
+**Primary actor:** User removing a saved movie
+
+**Preconditions:**
+- The user is logged into their account.
+- The user is viewing their profile overview (Use Case 5), which displays a saved movie.
+- The saved-movie backend is connected to an authenticated session for that account.
+
+**Trigger:** The user selects "Remove" beneath "View Details" on a saved movie card.
+
+**Success outcome:** The movie is removed from that user's saved collection and no longer appears in their profile's Saved Movies section.
+
+**Main success scenario:**
+1. The user selects "Remove" on a saved movie card.
+2. The system identifies the movie and the account that requested the removal.
+3. The system removes that movie from that account's saved collection.
+4. The system confirms the removal and refreshes Saved Movies on the profile.
+5. If the collection is now empty, the system displays the empty Saved Movies state.
+
+**Extensions:**
+- **1a.** The user selects "Remove from saved" on the movie details page instead.
+  1. The system follows steps 2–3 and changes the details-page action to "Save this movie" after successful removal.
+  2. The profile displays the updated collection when opened.
+- **2a.** The user signs out or switches accounts before the removal is sent.
+  1. The system cancels the request without removing a movie from another account.
+- **3a.** The movie has already been removed or is no longer present.
+  1. The system leaves the collection unchanged and refreshes the profile to show the current saved movies.
+- **3b.** Storage is unavailable or the removal fails.
+  1. The system informs the user that the movie could not be removed and does not display a successful removal.
   2. The user may retry or cancel.
-- 4a. None of the available warnings match the saved preferences.
-  1. The system informs the user that no available warnings match their preferences, without implying that the media is free of triggering content.
-  2. The use case ends.
+- **3c.** The authenticated saved-movie connection has not been connected yet.
+  1. The system displays the not-connected message described in Use Case 7 and does not claim to remove the movie from Supabase.
 
 ## 4) Catherine — Trigger Warning Timeline & Reviews
 
-### Use Case 8: View and Review Consolidated Trigger Warnings
+### Use Case 9: View and Review Consolidated Trigger Warnings
 
 **Primary actor:** User viewing the selected media
 
@@ -313,7 +348,7 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
   2. The system informs the user that no trigger warnings are currently available.
   3. The use case ends.
 
-### Use Case 9: Submit Trigger Warning Feedback
+### Use Case 10: Submit Trigger Warning Feedback
 
 **Primary actor:** User providing feedback
 
@@ -341,7 +376,7 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 
 ## 5) Emirhan — Upload Your Own Media
 
-### Use Case 10: Analyze Uploaded Subtitles
+### Use Case 11: Analyze Uploaded Subtitles
 
 **Primary actor: User wanting to see the trigger warnings**
 
@@ -380,7 +415,7 @@ with their categories, timestamps, confidence score, and the ability to accept o
 
 ## 6) Wenxiao — Submit a New Trigger & Review Form
 
-### Use Case 11: Submit Trigger Warning
+### Use Case 12: Submit Trigger Warning
 
 **Primary actor:** User submitting a trigger warning
 
@@ -410,7 +445,7 @@ with their categories, timestamps, confidence score, and the ability to accept o
 
 - **4a.** No existing trigger category accurately describes the content.
   1. The user chooses to create a new community trigger category.
-  2. The system initiates the Create Community Trigger Category use case (Use Case 14).
+  2. The system initiates the Create Community Trigger Category use case (Use Case 13).
   3. After successfully creating the category, the user returns to the submission form and selects the new category.
 
 - **7a.** The submitted information is incomplete or invalid.
@@ -422,7 +457,7 @@ with their categories, timestamps, confidence score, and the ability to accept o
   2. The user may retry or cancel.
   3. If the user cancels, the use case ends without recording the warning.
 
-### Use Case 12: Create Community Trigger Category
+### Use Case 13: Create Community Trigger Category
 
 **Primary actor:** User creating a community trigger category
 
@@ -462,7 +497,7 @@ with their categories, timestamps, confidence score, and the ability to accept o
   2. The user may retry or cancel.
   3. If the user cancels, the use case ends without creating the category.
 
-### Use Case 13: Comment on a Trigger Warning
+### Use Case 14: Comment on a Trigger Warning
 _(Draft based on the "Review Form" in the app sketch — Wenxiao to confirm.)_
 
 **Primary actor:** User writing a comment about a trigger warning
@@ -501,8 +536,9 @@ _(Draft based on the "Review Form" in the app sketch — Wenxiao to confirm.)_
 | Sarina | Edit Trigger Profile Settings |
 | Seph | Search for a Movie |
 | Seph | View Profile Overview |
-| Toby | Save Trigger Preferences |
-| Toby | Browse Trigger Preferences |
+| Toby | View Movie Details |
+| Toby | Add Movie to Saved Movies |
+| Toby | Remove Saved Movie from Profile |
 | Catherine | View and Review Consolidated Trigger Warnings |
 | Catherine | Submit Trigger Warning Feedback |
 | Emirhan | Analyze Uploaded Subtitles |
@@ -570,8 +606,12 @@ retains its existing formatting through an explicit Checkstyle legacy baseline.
 
 This integration is limited to movie search/details and a saved-movie persistence adapter. Existing
 account login, passwords, trigger preferences, and teammates' Swing layouts keep their current
-implementations. The default saved-movie store remains CSV until the account team supplies a real
-Supabase session. No local account or preference data is uploaded automatically.
+implementations. Until the account team supplies its authenticated profile/session integration,
+the default application's Save and Remove actions show a **Coming soon** information dialog:
+"Saving movies has not been connected yet." or "Removing saved movies has not been connected yet."
+Opening movie details does not attempt a saved-membership lookup in this pending mode. Existing
+local saved collections remain available to the profile; the placeholder actions do not edit them.
+No local account or preference data is uploaded automatically.
 
 The deployment sources are `supabase/functions/movie-api/` and
 `supabase/migrations/20261203011900_movie_backend.sql`. The migration creates only
@@ -627,11 +667,19 @@ code; external `users.csv` changes are loaded at the next restart. Deleting and 
 identical username entirely between app runs cannot be distinguished from the original CSV
 account without a persistent identity or a deletion event; the cloud UUID addresses that limit.
 
-Supply that port to the existing `MovieFeature.install(...)` saved-movie argument and the
-`SavedMoviesProfileDataAccessObject` decorator when the team wires its login. Cloud calls belong on
-a worker thread; the saved-movie controller already provides that dispatch. The account team can
-choose its own profile-loading dispatch when it connects the cloud store. Metadata JSON remains
+Supply the ready port through `AppBuilder.withSavedMovies(store)` before installing search and
+profile use cases. The builder shares it with `MovieFeature.install(...)` and the
+`SavedMoviesProfileDataAccessObject` decorator. The explicit ready-store selection activates the
+real Save/Remove controls; `app.Main` keeps the pending dialog behavior until then. Cloud calls
+belong on a worker thread; the saved-movie controller already provides that dispatch. Profile
+loading also needs worker dispatch when connecting the cloud store. Metadata JSON remains
 available through `MovieJsonOutput`, and the reusable movie panel remains `MovieMetadataPanel`.
+
+In connected mode, a provider's missing-movie exception prepares the saved-movie failure view;
+storage, wrapped I/O, and invalid-response failures prepare the safe storage failure view. A
+save/remove result must confirm the requested membership before success is shown. The profile
+decorator translates collection failures into the existing overview failure view. An unsaved movie
+is a normal membership result, and removing an already-absent saved entry remains idempotent.
 
 Java tests under `src/test/java/data_access/supabase/`,
 `src/test/java/data_access/account/SupabaseSavedMoviesDataAccessObjectTest.java`,

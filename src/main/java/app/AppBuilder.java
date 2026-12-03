@@ -83,6 +83,10 @@ public class AppBuilder {
     private EditTriggerProfileController editTriggerProfileController;
     private MovieApiFactory movieApi;
     private SavedMoviesDataAccessInterface savedMovies;
+    private boolean savedMoviesConnected;
+    private java.util.function.Consumer<String> savedMoviesUnavailableAction = action ->
+            JOptionPane.showMessageDialog(cardPanel, action + " has not been connected yet.",
+                    "Coming soon", JOptionPane.INFORMATION_MESSAGE);
     private interface_adapter.ViewManagerModelListener searchSessionObserver;
 
     public AppBuilder() {
@@ -105,6 +109,43 @@ public class AppBuilder {
     AppBuilder(MovieApiFactory movies) {
         this();
         movieApi = java.util.Objects.requireNonNull(movies);
+    }
+
+    /**
+     * Supplies movie retrieval and the pending-action presenter for an isolated UI test.
+     * <ul>
+     *   <li>Input: composition supplies movie ports and an informational-message callback.</li>
+     *   <li>Action: delegates construction and retains the parent-owned presenter.</li>
+     *   <li>Output: pending collection actions can be observed without a native dialog.</li>
+     * </ul>
+     *
+     * <p>SOLID: DIP injects presentation without changing account behavior. Pattern: Builder.</p>
+     *
+     * @param movies configured movie-provider ports
+     * @param unavailableAction callback receiving the unconnected collection action name
+     */
+    AppBuilder(MovieApiFactory movies, java.util.function.Consumer<String> unavailableAction) {
+        this(movies);
+        savedMoviesUnavailableAction = java.util.Objects.requireNonNull(unavailableAction);
+    }
+
+    /**
+     * Activates collection actions only when composition explicitly supplies ready storage.
+     * <ul>
+     *   <li>Input: the integrating feature supplies its authenticated saved-movie port.</li>
+     *   <li>Action: shares that port between movie details and the profile.</li>
+     *   <li>Output: subsequently installed views use connected Save and Remove behavior.</li>
+     * </ul>
+     *
+     * <p>SOLID: DIP selects storage through an interface. Pattern: Builder.</p>
+     *
+     * @param store ready saved-movie persistence supplied before installing the use cases
+     * @return this application builder
+     */
+    public AppBuilder withSavedMovies(SavedMoviesDataAccessInterface store) {
+        savedMovies = java.util.Objects.requireNonNull(store);
+        savedMoviesConnected = true;
+        return this;
     }
 
     public AppBuilder addSignupView() {
@@ -193,8 +234,8 @@ public class AppBuilder {
      *
      * <ul>
      *   <li>Input: configured movie ports and views registered through this builder.</li>
-     *   <li>Action: installs asynchronous search and details through MovieFeature.</li>
-     *   <li>Output: results reach the existing search and selected-movie view models.</li>
+     *   <li>Action: installs search/details and selects connected or pending saved actions.</li>
+     *   <li>Output: movie results appear normally; pending saves show an information dialog.</li>
      * </ul>
      *
      * <p>SOLID: SRP delegates movie wiring to one composition component. Pattern: Builder.
@@ -204,8 +245,14 @@ public class AppBuilder {
     public AppBuilder addSearchMovieUseCase() {
         final MovieApiFactory movies = movieApi == null
                 ? MovieApiFactory.fromConfiguration() : movieApi;
-        new MovieFeature(movies).install(cardPanel, searchMovieView, searchMovieViewModel,
-                profileOverviewView, viewSwitcher, savedMovies(), profileOverviewViewModel);
+        final MovieFeature feature = new MovieFeature(movies);
+        if (savedMoviesConnected) {
+            feature.install(cardPanel, searchMovieView, searchMovieViewModel,
+                    profileOverviewView, viewSwitcher, savedMovies(), profileOverviewViewModel);
+        } else {
+            feature.installPendingSavedMovies(cardPanel, searchMovieView, searchMovieViewModel,
+                    profileOverviewView, viewSwitcher, savedMoviesUnavailableAction);
+        }
         if (searchSessionObserver == null) {
             searchSessionObserver = new interface_adapter.ViewManagerModelListener() {
                 private String lastUsername = userDataAccessObject.getCurrentUsername();

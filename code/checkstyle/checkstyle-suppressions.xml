@@ -18,9 +18,9 @@
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.AvoidStarImportCheck$" lines="57" columns="16"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.AvoidStarImportCheck$" lines="56" columns="19"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.CustomImportOrderCheck$" lines="37,39,40,41,42,44,45,46,47,48,49,50,51,52,54,56,57" columns="1"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.javadoc\.MissingJavadocMethodCheck$" lines="88,110,117,124,131,140,149,172,181,271,311,321,330" columns="5"/>
+  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.javadoc\.MissingJavadocMethodCheck$" lines="92,151,158,165,172,181,190,213,222,318,358,368,377" columns="5"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.javadoc\.MissingJavadocTypeCheck$" lines="59" columns="1"/>
-  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.sizes\.LineLengthCheck$" lines="67,132,133,141,142,150,151,153,164,165,184,185,272,308,331,332,335"/>
+  <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]AppBuilder\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.sizes\.LineLengthCheck$" lines="67,173,174,182,183,191,192,194,205,206,225,226,319,355,378,379,382"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]Main\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.imports\.AvoidStarImportCheck$" lines="3" columns="19"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]Main\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.indentation\.IndentationCheck$" lines="6,27" columns="5"/>
   <suppress files="[/\\]src[/\\]main[/\\]java[/\\]app[/\\]Main\.java$" checks="^com\.puppycrawl\.tools\.checkstyle\.checks\.indentation\.IndentationCheck$" lines="7,8,24,25,26" columns="9"/>

@@ -106,6 +106,39 @@ public final class MovieFeature {
       ViewSwitcher navigation,
       SavedMoviesDataAccessInterface savedMovies,
       ProfileOverviewViewModel profileModel) {
+    install(cards, search, searchModel, profile, navigation, savedMovies, profileModel, null);
+  }
+
+  /**
+   * Shares movie composition between connected storage and pending collection actions.
+   *
+   * <ul>
+   *   <li>Input: public installation methods supply the provider, views, and selected save mode.
+   *   <li>Action: installs one metadata panel and the matching collection callbacks.
+   *   <li>Output: movie retrieval stays available while saving follows the selected integration.
+   * </ul>
+   *
+   * <p>SOLID: SRP centralizes movie wiring. Pattern: Facade delegates pending UI behavior through a
+   * Strategy callback and connected operations through application boundaries.
+   *
+   * @param cards existing application container
+   * @param search existing search screen
+   * @param searchModel search presentation state
+   * @param profile optional profile screen
+   * @param navigation existing navigation boundary
+   * @param savedMovies optional connected persistence port
+   * @param profileModel optional profile presentation state
+   * @param unavailableAction optional pending-action presentation callback
+   */
+  private void install(
+      JPanel cards,
+      SearchMovieView search,
+      SearchMovieViewModel searchModel,
+      ProfileOverviewView profile,
+      ViewSwitcher navigation,
+      SavedMoviesDataAccessInterface savedMovies,
+      ProfileOverviewViewModel profileModel,
+      Consumer<String> unavailableAction) {
     final SearchMovieController searches =
         new SearchMovieController(
             movies::search, searchModel, ForkJoinPool.commonPool(), SwingUtilities::invokeLater);
@@ -116,7 +149,12 @@ public final class MovieFeature {
         new MovieMetadataController(
             movies::details, metadataModel, ForkJoinPool.commonPool(), SwingUtilities::invokeLater);
     final MovieMetadataPanel panel = new MovieMetadataPanel(metadataModel, details);
-    if (savedMovies != null) {
+    if (unavailableAction != null) {
+      panel.setSavingUnavailableAction(() -> unavailableAction.accept("Saving movies"));
+      if (profile != null) {
+        profile.setMovieRemovedAction(id -> unavailableAction.accept("Removing saved movies"));
+      }
+    } else if (savedMovies != null) {
       final SavedMoviesViewModel savedModel = new SavedMoviesViewModel();
       final SavedMoviesController saved =
           new SavedMoviesController(
@@ -143,5 +181,42 @@ public final class MovieFeature {
       profile.setMovieSelectedAction(select);
     }
     searches.loadFilterOptions();
+  }
+
+  /**
+   * Connects movie viewing while Save and Remove report that integration is pending.
+   *
+   * <ul>
+   *   <li>Input: existing movie/profile views and the parent's not-connected dialog callback.
+   *   <li>Action: installs metadata normally and routes collection edits only to that callback.
+   *   <li>Output: Save and profile Remove show an informational message without storage requests.
+   * </ul>
+   *
+   * <p>SOLID: OCP selects pending behavior through a callback. Pattern: Facade composes the views
+   * without modifying account authentication or the ready persistence implementations.
+   *
+   * @param cards existing application container
+   * @param search existing search screen
+   * @param searchModel existing search presentation state
+   * @param profile existing profile screen, or null without a profile
+   * @param navigation existing navigation boundary
+   * @param unavailableAction parent-owned informational dialog receiving the pending action name
+   */
+  public void installPendingSavedMovies(
+      JPanel cards,
+      SearchMovieView search,
+      SearchMovieViewModel searchModel,
+      ProfileOverviewView profile,
+      ViewSwitcher navigation,
+      Consumer<String> unavailableAction) {
+    install(
+        cards,
+        search,
+        searchModel,
+        profile,
+        navigation,
+        null,
+        null,
+        Objects.requireNonNull(unavailableAction));
   }
 }
