@@ -424,9 +424,22 @@ with their categories, timestamps, confidence score, and the ability to accept o
 | Wenxiao | Feedback Form |
 ---
 ## Entities
-### Entity 1
-### Entity 2
-(Add additional entities as needed.)
+### Account
+- **`User`**: Represents a registered user account, holding login credentials, an optional profile picture, and a `TriggerProfile`.
+- **`UserFactory`**: Factory for creating `User` instances.
+
+### Movies & Warnings
+- **`Movie`**: Represents a movie with its metadata (title, release year, genres, rating, overview, poster) and associated warnings.
+- **`MovieWarning`**: Represents a trigger warning report on a movie, including category, description, optional timestamps, and severity.
+
+### Trigger Profile & Subtitle Analysis
+- **`TriggerProfile`**: Stores a user's saved trigger preferences and account activity counts.
+- **`TriggerPreference`**: Pairs a `TriggerCategory` with a user's `SeverityThreshold` and `WarningResponse`.
+- **`TriggerCategory`**: Identifies a trigger category by its internal name and display label.
+- **`SeverityThreshold`**: Enum defining sensitivity levels (`LOW`, `MEDIUM`, `HIGH`).
+- **`WarningResponse`**: Enum defining how a trigger is handled (`SHOW_WARNING`, `SKIP_CONTENT`, `MUTE_CONTENT`).
+- **`CaptionSegment`**: Represents a single timed subtitle cue (start time, end time, and text).
+- **`TriggerDetection`**: Represents a trigger detected inside a `CaptionSegment`, including category, matched term, and confidence score.
 ---
 ## API Usage
 **API Name:**
