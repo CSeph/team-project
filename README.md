@@ -384,10 +384,9 @@ with their categories, timestamps, confidence score, and the ability to accept o
 
 **Extensions:**
 
-- **4a.** No existing trigger category accurately describes the content.
-  1. The user chooses to create a new community trigger category.
-  2. The system initiates the Create Community Trigger Category use case (Use Case 14).
-  3. After successfully creating the category, the user returns to the submission form and selects the new category.
+- **4a.** No listed category fits the triggering content.
+  1. The user selects `Other`.
+  2. The user explains the trigger in the warning description and continues with the same submission form.
 
 - **7a.** The submitted information is incomplete or invalid.
   1. The system informs the user which information is missing or invalid.
@@ -440,9 +439,16 @@ with their categories, timestamps, confidence score, and the ability to accept o
 - **`User`**: Represents a registered user account, holding login credentials, an optional profile picture, and a `TriggerProfile`.
 - **`UserFactory`**: Factory for creating `User` instances.
 
-### Movies & Warnings
-- **`Movie`**: Represents a movie with its metadata (title, release year, genres, rating, overview, poster) and associated warnings.
-- **`MovieWarning`**: Represents a trigger warning report on a movie, including category, description, optional timestamps, and severity.
+### Media & Warnings
+- **`Media`**: Interface representing a piece of media (such as a movie or book) with an ID, title, description, and genres.
+- **`Movie`**: Implements `Media`, storing movie metadata (title, release year, genres, rating, overview, poster) and associated warnings.
+- **`MovieWarning`**: Represents a trigger warning report returned from DoesTheDogDie, including category, description, optional timestamps, and severity.
+- **`TriggerLocation`**: Interface representing where a trigger occurs in a piece of media, with implementations for timed intervals (`TimeSpanLocation`), book pages (`PageSpanLocation`), or untimed/whole-media warnings (`UnspecifiedLocation`).
+- **`TriggerWarning`**: Interface representing a trigger warning with a category, severity, `TriggerLocation`, and description.
+- **`TriggerWarningEntry`**: Implements `TriggerWarning` for an individual user- or API-submitted report, along with its author, source, and attached `WarningReview` feedback.
+- **`WarningReview`**: Stores user feedback on a `TriggerWarningEntry` (start/end timing feedback and description/severity accuracy).
+- **`ConsolidatedTriggerWarning`**: Implements `TriggerWarning` for an algorithm-generated warning combining one or more `TriggerWarningEntry` reports with a confidence score.
+- **`MediaTimelineState`**: Holds a media item's cached `ConsolidatedTriggerWarning` list and an `outOfDate` flag indicating whether consolidation needs to be re-run.
 
 ### Trigger Profile & Subtitle Analysis
 - **`TriggerProfile`**: Stores a user's saved trigger preferences and account activity counts.
