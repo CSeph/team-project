@@ -25,7 +25,7 @@ before(async () => {
     alter default privileges in schema public grant all on tables to authenticated;
   `);
   await database.exec(await readFile(
-    new URL("../migrations/20261203001301_movie_backend.sql", import.meta.url), "utf8"));
+    new URL("../migrations/20261203011900_movie_backend.sql", import.meta.url), "utf8"));
 });
 
 /** Resets only this disposable database; no local CSV files or hosted Supabase data are accessed. */

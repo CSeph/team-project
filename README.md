@@ -574,14 +574,12 @@ implementations. The default saved-movie store remains CSV until the account tea
 Supabase session. No local account or preference data is uploaded automatically.
 
 The deployment sources are `supabase/functions/movie-api/` and
-`supabase/migrations/20261203001301_movie_backend.sql`. The migration creates only
-`movie_saved_items`, owner policies, and a private movie-proxy quota counter. The original deployment
-and committed public settings still select `hzkgqsgrrcqqrbwzbuil`. The requested replacement is
-`grjgaxbhxhbtgburzosu`; its deployment and connection switch are pending authorized project access
-or deployment by its owner and receipt of its default public publishable key. The source now reads
-the lowercase Edge secret `dtdd`; the older deployment has not been changed. Apply the migration
-before deploying the new function. The function accepts the project's default publishable key
-and allowlists search, details, and ratings.
+`supabase/migrations/20261203011900_movie_backend.sql`. The migration creates only
+`movie_saved_items`, owner policies, and a private movie-proxy quota counter. The migration and
+`movie-api` function are deployed to `grjgaxbhxhbtgburzosu`, which this checkout now targets.
+The former project `hzkgqsgrrcqqrbwzbuil` retains its separate deployment and migration history.
+The function reads the lowercase Edge secret `dtdd`, accepts the project's default publishable
+key, and allowlists search, details, and ratings. The secret name and function name are separate.
 It never accepts an arbitrary upstream URL or returns the provider key. Guest movie searching
 remains available; private saved rows require an authenticated user token and owner RLS.
 
@@ -591,10 +589,10 @@ Defaults are 30 upstream requests per minute and 5,000 per month; the maintainer
 Quota-service failure stops the upstream request. Provider failures use sanitized error codes and
 numeric Retry-After; failed community reports remain explicitly unavailable in the Java output.
 
-The committed `src/main/resources/movie-supabase.properties` selects the original project until
-the replacement is ready. `movie-supabase.properties.example` has the replacement URL; supply its
-default publishable key after deployment, then replace the active settings together. A public key
-alone cannot install database objects or deploy a function. Never place `dtdd`,
+The committed `src/main/resources/movie-supabase.properties` selects the deployed project
+automatically. `movie-supabase.properties.example` provides its public-settings template. When
+changing projects, replace the URL and matching default publishable key together after deployment.
+A public key alone cannot install database objects or deploy a function. Never place `dtdd`,
 a Supabase secret key, or a service-role key in that file. Runtime overrides are `SUPABASE_URL`,
 `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_MOVIE_FUNCTION`; JVM equivalents are
 `movie.supabase.url`, `movie.supabase.key`, and `movie.supabase.function`.
@@ -655,11 +653,12 @@ of saved-movie access. Owner CRUD is verified against local HTTP and PostgreSQL 
 the account team supplies a real Supabase session; no hosted test accounts are created.
 These tests do not prove hosted multi-instance concurrency.
 
-For the replacement project's owner or an authorized teammate:
+For future deployment or maintenance by an authorized teammate:
 
-1. Review and apply `supabase/migrations/20261203001301_movie_backend.sql` once using your migration
-   workflow. Check for existing movie objects first; do not reapply an already-applied migration
-   or overwrite a teammate's table/function with the same name. No Auth settings need changing.
+1. The migration `supabase/migrations/20261203011900_movie_backend.sql` is already applied to the
+   configured project. For a new project, review and apply it once using your migration workflow.
+   Check for existing movie objects first; do not reapply an already-applied migration or overwrite
+   a teammate's table/function with the same name. No Auth settings need changing.
 2. In that project's Edge Function Secrets, confirm the provider key is stored as `dtdd` (case
    sensitive). Keep it there; never send it through chat or commit it.
 3. From this project directory, deploy only this function:
@@ -670,9 +669,9 @@ For the replacement project's owner or an authorized teammate:
 
    The function itself validates the public publishable key. The gateway JWT check is disabled
    because a modern publishable key is not a JWT; the owner-only saved table still uses Auth/RLS.
-4. Provide the replacement project's **default public publishable key** (`sb_publishable_...`),
-   and confirm the migration/function deployment succeeded. Do not provide an admin key, a
-   service-role key, a database password, or any Supabase dashboard login credentials.
-5. Replace the active public settings with the new project URL and matching key together, then
+4. Use the target project's **default public publishable key** (`sb_publishable_...`) in the public
+   application settings. Never use an admin key, a service-role key, a database password, or any
+   Supabase dashboard login credentials there.
+5. After a project change, replace the public URL and matching key together, then
    run `DDD_LIVE_TEST=true mvn clean verify spotless:check` to verify the configured API, panel,
    temporary local persistence, and credential-free packaged application against that deployment.
