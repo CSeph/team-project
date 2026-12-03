@@ -547,18 +547,17 @@ builds once with `mvn clean verify`, then distributes `target/TeamProject-1.0-SN
 Recipients with Java 11 or newer run `java -jar TeamProject-1.0-SNAPSHOT.jar`. This opens the
 existing Swing application; internet access is required for live movie searches.
 
-For a source checkout, the maintainer copies `src/main/resources/movie-api.properties.example`
-to `src/main/resources/movie-api.properties` and supplies the existing team key before building.
-Git ignores the real file, while Maven includes it and the runtime libraries inside the JAR.
-Recipients receive this single application file and do not create or download configuration files.
-Recipients can inspect the JAR and extract its bundled key.
+Source checkouts and packaged applications use the Supabase movie proxy configured in
+`src/main/resources/movie-supabase.properties`. That file contains public connection settings;
+the provider key stays in the server's `DTDD` secret. Recipients receive one application file
+and do not create or download configuration files.
 
-Optional maintainer overrides remain available: `DDD_API_KEY` in the environment, the JVM property
+The legacy direct development path is available only without Supabase settings. Its optional
+maintainer overrides are `DDD_API_KEY` in the environment, the JVM property
 `ddd.api.key`, `src/main/resources/movie-api.properties` under the working directory, then
 `~/.trigger-warning/api.properties`. When none provides a key, the bundled resource is used.
-Blank file keys fall through. For a future hosted webpage, configure the key once on the server
-and keep API requests there; visitors would not need a key or local configuration. No web hosting
-or webpage is implemented here.
+Blank file keys fall through. Direct builds may bundle a provider key, which recipients could
+extract; the configured Supabase build excludes that resource. No webpage is implemented here.
 
 `PackagedMovieApplicationIntegrationTest` checks the distribution after packaging. Set `DDD_LIVE_TEST=true`
 when running `mvn verify` to include live API checks from an isolated recipient environment.
@@ -575,9 +574,10 @@ implementations. The default saved-movie store remains CSV until the account tea
 Supabase session. No local account or preference data is uploaded automatically.
 
 The deployment sources are `supabase/functions/movie-api/` and
-`supabase/migrations/20261202190000_movie_backend.sql`. The migration creates only
-`movie_saved_items`, owner policies, and a private movie-proxy quota counter. Apply this migration
-to the intended project before deploying the function. The function reads the existing Edge secret
+`supabase/migrations/20261203001301_movie_backend.sql`. The migration creates only
+`movie_saved_items`, owner policies, and a private movie-proxy quota counter. This migration and
+the `movie-api` function are deployed to project `hzkgqsgrrcqqrbwzbuil`. For a different project,
+apply the migration before deploying the function. The function reads the existing Edge secret
 `DTDD`, accepts the project's default publishable key, and allowlists search, details, and ratings.
 It never accepts an arbitrary upstream URL or returns the provider key. Guest movie searching
 remains available; private saved rows require an authenticated user token and owner RLS.
@@ -588,9 +588,9 @@ Defaults are 30 upstream requests per minute and 5,000 per month; the maintainer
 Quota-service failure stops the upstream request. Provider failures use sanitized error codes and
 numeric Retry-After; failed community reports remain explicitly unavailable in the Java output.
 
-After the project/function is ready, copy `src/main/resources/movie-supabase.properties.example`
-to `src/main/resources/movie-supabase.properties` and fill in the project URL and publishable key.
-These are public connection settings and can be committed for app recipients. Never place `DTDD`,
+The committed `src/main/resources/movie-supabase.properties` selects this project automatically.
+For another project, use `movie-supabase.properties.example` as the template and supply its URL
+and default publishable key. These are public connection settings. Never place `DTDD`,
 a Supabase secret key, or a service-role key in that file. Runtime overrides are `SUPABASE_URL`,
 `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_MOVIE_FUNCTION`; JVM equivalents are
 `movie.supabase.url`, `movie.supabase.key`, and `movie.supabase.function`.
@@ -629,5 +629,7 @@ npm --prefix supabase/tests test
 
 They execute the migration and owner policies in PostgreSQL, validate quota permissions and
 constraints, and test Edge Function HTTP behavior and the actual SDK wrapper with synthetic
-credentials. They do not prove
-hosted multi-instance concurrency or replace a final deployed-project smoke test.
+credentials. Hosted smoke checks also verify live search, details, reports, and anonymous denial
+of saved-movie access. Owner CRUD is verified against local HTTP and PostgreSQL fixtures until
+the account team supplies a real Supabase session; no hosted test accounts are created.
+These tests do not prove hosted multi-instance concurrency.

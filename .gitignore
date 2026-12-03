@@ -42,7 +42,7 @@ build/
 .env
 .env.*
 
-# Build-time credential input stays out of Git; it is bundled in distributable applications.
+# Legacy direct-development credential; excluded from Supabase application builds.
 /src/main/resources/movie-api.properties
 
 /saved_movies.csv
