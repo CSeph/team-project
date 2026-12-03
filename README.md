@@ -440,6 +440,11 @@ with their categories, timestamps, confidence score, and the ability to accept o
 - **`WarningResponse`**: Enum defining how a trigger is handled (`SHOW_WARNING`, `SKIP_CONTENT`, `MUTE_CONTENT`).
 - **`CaptionSegment`**: Represents a single timed subtitle cue (start time, end time, and text).
 - **`TriggerDetection`**: Represents a trigger detected inside a `CaptionSegment`, including category, matched term, and confidence score.
+
+---
+## Architecture
+This project follows Clean Architecture with an MVP/ViewModel-driven Swing UI. See [ARCHITECTURE.md](ARCHITECTURE.md) for an overview of the layer boundaries, package layout, composition root, and how to trace a feature end-to-end.
+
 ---
 ## API Usage
 **API Name:**
