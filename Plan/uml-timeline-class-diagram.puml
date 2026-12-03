@@ -1,0 +1,83 @@
+@startuml
+
+skinparam classAttributeIconSize 0
+hide empty members
+left to right direction
+
+package "interface_adapter.timeline" {
+
+    class TimelineController {
+        - interactor: ViewTimelineInteractor
+        + loadTimeline(mediaId: String, username: String): void
+        + applyFilter(mediaId: String, categories: Set<TriggerCategory>, minSeverity: SeverityThreshold): void
+    }
+
+    class TimelinePresenter {
+        - viewModel: TimelineViewModel
+    }
+
+    class WarningDetailsController {
+        - interactor: ViewWarningDetailsInteractor
+        + openDetails(warningId: String): void
+    }
+
+    class WarningDetailsPresenter {
+        - viewModel: WarningDetailsViewModel
+    }
+}
+
+package "use_case.timeline" {
+
+    class ViewTimelineInteractor {
+        + loadTimeline(mediaId: String, username: String): void
+        + applyFilter(mediaId: String, categories: Set<TriggerCategory>, minSeverity: SeverityThreshold): void
+    }
+
+    class ViewWarningDetailsInteractor {
+        + openDetails(warningId: String): void
+    }
+
+    interface TimelineOutputBoundary {
+        + presentTimeline(warnings: List<ConsolidatedTriggerWarning>): void
+    }
+
+    interface WarningDetailsOutputBoundary {
+        + presentDetails(warning: ConsolidatedTriggerWarning, entries: List<TriggerWarningEntry>): void
+    }
+
+    interface WarningConsolidator {
+        + consolidate(entries: List<TriggerWarningEntry>): List<ConsolidatedTriggerWarning>
+    }
+
+    class SmartWarningConsolidator
+
+    interface TimelineDataAccess {
+        + getTimeline(mediaId: String): MediaTimelineState
+        + saveTimeline(mediaId: String, warnings: List<ConsolidatedTriggerWarning>): void
+        + markTimelineOutOfDate(mediaId: String): void
+        + getRawWarnings(mediaId: String): List<TriggerWarningEntry>
+        + getConsolidatedWarning(warningId: String): ConsolidatedTriggerWarning
+        + getEntriesByIds(warningIds: List<String>): List<TriggerWarningEntry>
+    }
+}
+
+package "data_access.timeline" {
+
+    class SupabaseTimelineDataAccess
+}
+
+TimelineController --> ViewTimelineInteractor : calls
+ViewTimelineInteractor --> TimelineDataAccess : gets & saves
+ViewTimelineInteractor --> WarningConsolidator : uses
+ViewTimelineInteractor --> TimelineOutputBoundary : updates
+TimelinePresenter ..|> TimelineOutputBoundary
+
+WarningDetailsController --> ViewWarningDetailsInteractor : calls
+ViewWarningDetailsInteractor --> TimelineDataAccess : queries
+ViewWarningDetailsInteractor --> WarningDetailsOutputBoundary : updates
+WarningDetailsPresenter ..|> WarningDetailsOutputBoundary
+
+SmartWarningConsolidator ..|> WarningConsolidator
+SupabaseTimelineDataAccess ..|> TimelineDataAccess
+
+@enduml

@@ -1,0 +1,51 @@
+@startuml
+
+autonumber
+
+actor "User" as Actor
+participant "TimelineView" as View
+participant "ViewTimelineInteractor" as Interactor
+participant "TimelineDataAccess (DB)" as DAO
+participant "PreferencesDataAccess" as Prefs
+participant "SmartWarningConsolidator" as Consolidator
+
+== Load Consolidated Timeline ==
+
+Actor -> View: Open media timeline
+View -> Interactor: loadTimeline(mediaId, username)
+
+Interactor -> DAO: getTimeline(mediaId)
+DAO --> Interactor: MediaTimelineState(warnings, outOfDate)
+
+Interactor -> Prefs: getPreferences(username)
+Prefs --> Interactor: Return saved trigger preferences
+
+== Update if Out of Date ==
+
+opt outOfDate or none stored
+    Interactor -> DAO: getRawWarnings(mediaId)
+    DAO --> Interactor: Return List<TriggerWarningEntry>
+
+    Interactor -> Consolidator: consolidate(entries)
+    Consolidator --> Interactor: Return List<ConsolidatedTriggerWarning>
+
+    Interactor -> DAO: saveTimeline(mediaId, consolidated)
+    DAO --> Interactor: Saved and outOfDate cleared
+end
+
+== Filter and Display ==
+
+Interactor -> Interactor: Filter by saved categories and severity thresholds
+Interactor --> View: Return matching consolidated warnings
+View --> Actor: Display timeline (category, location, severity)
+
+== Change or Clear Filter ==
+
+Actor -> View: Select categories and severity
+View -> Interactor: applyFilter(mediaId, categories, minSeverity)
+Interactor -> DAO: getTimeline(mediaId)
+DAO --> Interactor: Return MediaTimelineState
+Interactor --> View: Return filtered warnings
+View --> Actor: Update timeline
+
+@enduml
