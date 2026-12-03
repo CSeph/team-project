@@ -356,7 +356,8 @@ public class AppBuilder {
     public AppBuilder addAnalyzeUseCase() {
         final AnalyzeInteractor interactor = new AnalyzeInteractor(
                 new SrtCaptionSource(),
-                new KeywordTriggerDetector(DefaultLexicon.create()),
+                new KeywordTriggerDetector(DefaultLexicon.forCategories(
+                        userDataAccessObject.getAvailableTriggerCategories())),
                 new AnalyzePresenter(analyzeViewModel),
                 new CurrentUserSelectedTriggersDataAccessObject(userDataAccessObject));
         analyzeView.setAnalyzeController(new AnalyzeController(interactor));
