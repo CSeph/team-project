@@ -96,6 +96,17 @@ public final class SavedMoviesProfileDataAccessObject implements OverviewDataAcc
    * @param username account requested by the overview use case
    * @return the existing provider's reviews
    */
+  /**
+   * Forwards the profile picture lookup to the wrapped profile source.
+   *
+   * @param username the user whose picture is wanted
+   * @return the wrapped source's picture path, or null
+   */
+  @Override
+  public String getProfilePicturePath(String username) {
+    return profile.getProfilePicturePath(username);
+  }
+
   @Override
   public List<String> getReviews(String username) {
     return profile.getReviews(username);

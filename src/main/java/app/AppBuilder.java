@@ -4,7 +4,9 @@ import data_access.account.FileSavedMoviesDataAccessObject;
 import data_access.account.FileUserDataAccessObject;
 import data_access.trigger_warning.FileCommunityWarningDataAccessObject;
 import data_access.profile.InMemoryProfileDataAccessObject;
+import data_access.profile.LocalProfilePictureStore;
 import data_access.profile.LoggedInUserProfileDataAccessObject;
+import data_access.profile.ProfilePictureSavingTriggerProfileDataAccessObject;
 import data_access.profile.SavedMoviesProfileDataAccessObject;
 import data_access.SrtCaptionSource;
 import data_access.profile.CurrentUserSelectedTriggersDataAccessObject;
@@ -108,6 +110,10 @@ public class AppBuilder {
             supabaseChangePasswordDataAccessObject;
 
     private ProfileOverviewController profileOverviewController;
+
+    // Profile pictures chosen on this computer, shared by account settings and the profile page.
+    private final LocalProfilePictureStore profilePictures =
+            new LocalProfilePictureStore(Path.of("profile_pictures"));
 
     private final FileCommunityWarningDataAccessObject communityWarnings =
             new FileCommunityWarningDataAccessObject(
@@ -499,7 +505,8 @@ public class AppBuilder {
                 new LoggedInUserProfileDataAccessObject(
                         supabaseAuthDataAccessObject,
                         triggerProfileDataAccess,
-                        InMemoryProfileDataAccessObject.withSampleUser());
+                        InMemoryProfileDataAccessObject.withSampleUser(),
+                        profilePictures);
 
         final OverviewInteractor interactor =
                 new OverviewInteractor(
@@ -629,10 +636,13 @@ public class AppBuilder {
                         () -> profileOverviewController.execute());
 
         final TriggerProfileDataAccessInterface profileDataAccess =
-                new SupabaseTriggerProfileDataAccessObject(
-                        supabaseHttpClient,
-                        supabaseAuthDataAccessObject,
-                        supabaseChangePasswordDataAccessObject());
+                new ProfilePictureSavingTriggerProfileDataAccessObject(
+                        new SupabaseTriggerProfileDataAccessObject(
+                                supabaseHttpClient,
+                                supabaseAuthDataAccessObject,
+                                supabaseChangePasswordDataAccessObject()),
+                        profilePictures,
+                        supabaseAuthDataAccessObject::getCurrentUserId);
 
         final EditTriggerProfileInputBoundary interactor =
                 new EditTriggerProfileInteractor(

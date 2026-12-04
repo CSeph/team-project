@@ -55,7 +55,8 @@ public class OverviewInteractor implements OverviewInputBoundary {
                             username,
                             preferences,
                             reviews,
-                            toResults(movies));
+                            toResults(movies),
+                            profileDataAccess.getProfilePicturePath(username));
 
             presenter.prepareSuccessView(outputData);
         }
