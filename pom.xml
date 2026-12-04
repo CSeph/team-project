@@ -119,9 +119,12 @@
                             <include>src/main/java/app/Movie*.java</include>
                             <include>src/main/java/data_access/account/TriggerPreferencesAdapter.java</include>
                             <include>src/main/java/data_access/account/FileSavedMoviesDataAccessObject.java</include>
+                            <include>src/main/java/data_access/account/SupabaseSavedMoviesDataAccessObject.java</include>
+                            <include>src/main/java/data_access/supabase/*.java</include>
                             <include>src/main/java/data_access/account/CsvFile.java</include>
                             <include>src/main/java/data_access/profile/SavedMoviesProfileDataAccessObject.java</include>
                             <include>src/main/java/data_access/movie/DoesTheDogDieMovieDataAccessObject.java</include>
+                            <include>src/main/java/data_access/movie/SupabaseMovieDataAccessObject.java</include>
                             <include>src/main/java/data_access/movie/MovieJsonMapper.java</include>
                             <include>src/main/java/entity/movie/*.java</include>
                             <include>src/main/java/interface_adapter/movie_api/*.java</include>
@@ -148,6 +151,8 @@
                             <exclude>src/test/java/use_case/profile_overview/ProfileOverviewInteractorTest.java</exclude>
                             <exclude>src/test/java/use_case/search_movie/SearchMovieInteractorTest.java</exclude>
                             <exclude>src/test/java/use_case/search_movie/filter/MovieFilterTest.java</exclude>
+                            <exclude>src/test/java/data_access/profile/LoggedInUserProfileDataAccessObjectTest.java</exclude>
+                            <exclude>src/test/java/view/ProfileOverviewViewTest.java</exclude>
                         </excludes>
                     </java>
                 </configuration>
@@ -165,5 +170,32 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <id>supabase</id>
+            <activation>
+                <file><exists>src/main/resources/movie-supabase.properties</exists></file>
+            </activation>
+            <build>
+                <resources>
+                    <resource>
+                        <directory>src/main/resources</directory>
+                        <excludes><exclude>**/movie-api.properties</exclude></excludes>
+                    </resource>
+                </resources>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <configuration>
+                            <!-- Also exclude stale output from a previous direct-API build. -->
+                            <excludes><exclude>**/movie-api.properties</exclude></excludes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 
 </project>

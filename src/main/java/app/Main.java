@@ -4,23 +4,35 @@ import javax.swing.*;
 
 public class Main {
     public static void main(String[] args) {
+
         AppBuilder appBuilder = new AppBuilder();
+
         JFrame application = appBuilder
+
+                // 1. Create all views
                 .addLoginView()
                 .addSignupView()
                 .addLoggedInView()
                 .addSearchMovieView()
                 .addProfileOverviewView()
+                .addEditTriggerProfileView()
+                .addAnalyzeView()
+
+                // 2. Connect account use cases
                 .addSignupUseCase()
                 .addLoginUseCase()
                 .addChangePasswordUseCase()
-                .addSearchMovieUseCase()
-                .addProfileOverviewUseCase()
                 .addLogoutUseCase()
-                .addEditTriggerProfileView()
+
+                // 3. Connect profile use cases
+                .addProfileOverviewUseCase()
                 .addEditTriggerProfileUseCase()
-                .addAnalyzeView()
+
+                // 4. Connect movie and Analyze features
+                .addSearchMovieUseCase()
                 .addAnalyzeUseCase()
+
+                // 5. Build application
                 .build();
 
         application.pack();

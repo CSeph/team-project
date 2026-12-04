@@ -56,6 +56,7 @@ public final class MovieMetadataPanel extends JPanel {
   private final JTextArea metadata = textArea("metadata");
   private final MovieReportsPanel reports;
   private Runnable backAction = () -> {};
+  private Runnable savingUnavailableAction;
   private SavedMoviesController savedMoviesController;
   private SavedMoviesViewModel savedMoviesViewModel;
 
@@ -175,7 +176,7 @@ public final class MovieMetadataPanel extends JPanel {
   public void showMovie(String id) {
     final Runnable load =
         () -> {
-          if (savedMoviesController != null) {
+          if (savedMoviesController != null && savingUnavailableAction == null) {
             savedMoviesController.load(id);
           }
           input.execute(id);
@@ -222,9 +223,29 @@ public final class MovieMetadataPanel extends JPanel {
    */
   public void setSavedMoviesController(
       SavedMoviesController controller, SavedMoviesViewModel model) {
+    savingUnavailableAction = null;
     savedMoviesController = Objects.requireNonNull(controller);
     savedMoviesViewModel = Objects.requireNonNull(model);
     model.addListener(this::refreshSavedMovie);
+    refreshSavedMovie();
+  }
+
+  /**
+   * Shows a parent-provided placeholder until profile-backed saving is connected.
+   *
+   * <ul>
+   *   <li>Input: movie composition supplies its existing informational-dialog action.
+   *   <li>Action: bypasses saved-membership lookup and invokes only that action on Save.
+   *   <li>Output: the selected movie remains visible without account or persistence requests.
+   * </ul>
+   *
+   * <p>SOLID: OCP selects pending behavior through an injected callback. Pattern: Strategy keeps
+   * dialog presentation with the embedding application.
+   *
+   * @param action parent-owned action explaining that saving has not been connected yet
+   */
+  public void setSavingUnavailableAction(Runnable action) {
+    savingUnavailableAction = Objects.requireNonNull(action);
     refreshSavedMovie();
   }
 
@@ -241,7 +262,14 @@ public final class MovieMetadataPanel extends JPanel {
    * Observer role: the resulting status is rendered when the model notifies this panel.
    */
   private void changeSavedMovie() {
-    if (!saveMovieButton.isEnabled() || savedMoviesController == null) {
+    if (!saveMovieButton.isEnabled()) {
+      return;
+    }
+    if (savingUnavailableAction != null) {
+      savingUnavailableAction.run();
+      return;
+    }
+    if (savedMoviesController == null) {
       return;
     }
     final Movie movie = viewModel.getMovie();
@@ -269,6 +297,16 @@ public final class MovieMetadataPanel extends JPanel {
   private void refreshSavedMovie() {
     if (!SwingUtilities.isEventDispatchThread()) {
       SwingUtilities.invokeLater(this::refreshSavedMovie);
+      return;
+    }
+    if (savingUnavailableAction != null) {
+      saveMovieButton.setVisible(true);
+      saveMovieButton.setText("Save this movie");
+      saveMovieButton.setEnabled(
+          viewModel.getMovie() != null
+              && !viewModel.isLoading()
+              && viewModel.getErrorMessage() == null);
+      savedMovieStatus.setText(" ");
       return;
     }
     final SavedMoviesViewModel model = savedMoviesViewModel;

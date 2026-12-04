@@ -86,11 +86,11 @@ public final class MovieApiFactory {
   }
 
   /**
-   * Builds the configured live provider without a sample fallback.
+   * Selects the configured Supabase movie proxy or the existing direct development provider.
    *
    * <ul>
-   *   <li>Input: optional runtime overrides and the credential supplied with the application.
-   *   <li>Action: builds the live provider without requiring recipient-side configuration.
+   *   <li>Input: public Supabase connection settings or the existing development key settings.
+   *   <li>Action: selects a configured proxy first; proxy failures never fall back to direct DTDD.
    *   <li>Output: the application composition root.
    * </ul>
    *
@@ -99,7 +99,9 @@ public final class MovieApiFactory {
    * @return result supplied to the application composition root
    */
   public static MovieApiFactory fromConfiguration() {
-    return usingKey(resolveKey(System.getenv(), System.getProperties()));
+    return MovieSupabaseBackend.fromConfiguration()
+        .map(MovieSupabaseBackend::movies)
+        .orElseGet(() -> usingKey(resolveKey(System.getenv(), System.getProperties())));
   }
 
   /**

@@ -54,11 +54,11 @@ class MovieApiLiveEndToEndTest {
   @TempDir Path directory;
 
   /**
-   * Checks behavior with explicit live-test opt-in, a private API credential, and temporary account
-   * files.
+   * Scenario: an opted-in live search and details selection round-trip account edits using
+   * temporary files and the configured movie backend.
    *
    * <ul>
-   *   <li>Input: explicit live-test opt-in, a private API credential, and temporary account files.
+   *   <li>Input: explicit live-test opt-in, configured movie backend, and temporary account files.
    *   <li>Action: search the real provider, display details, and persist/reload login, password,
    *       and preference edits.
    *   <li>Output: native API output matches the panel and account data survives reloads without

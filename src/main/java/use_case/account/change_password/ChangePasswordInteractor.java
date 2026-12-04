@@ -1,37 +1,42 @@
 package use_case.account.change_password;
 
-import entity.account.User;
-import entity.account.UserFactory;
-
 /**
  * The Change Password Interactor.
  */
 public class ChangePasswordInteractor implements ChangePasswordInputBoundary {
+
     private final ChangePasswordUserDataAccessInterface userDataAccessObject;
     private final ChangePasswordOutputBoundary userPresenter;
-    private final UserFactory userFactory;
 
-    public ChangePasswordInteractor(ChangePasswordUserDataAccessInterface changePasswordDataAccessInterface,
-                                    ChangePasswordOutputBoundary changePasswordOutputBoundary,
-                                    UserFactory userFactory) {
+    public ChangePasswordInteractor(
+            ChangePasswordUserDataAccessInterface changePasswordDataAccessInterface,
+            ChangePasswordOutputBoundary changePasswordOutputBoundary) {
+
         this.userDataAccessObject = changePasswordDataAccessInterface;
         this.userPresenter = changePasswordOutputBoundary;
-        this.userFactory = userFactory;
     }
 
     @Override
     public void execute(ChangePasswordInputData changePasswordInputData) {
-        if ("".equals(changePasswordInputData.getPassword())) {
-            userPresenter.prepareFailView("New password cannot be empty");
+
+        final String newPassword = changePasswordInputData.getPassword();
+
+        if (newPassword == null || newPassword.isBlank()) {
+            userPresenter.prepareFailView("New password cannot be empty.");
+            return;
         }
-        else {
-            final User user = userFactory.create(changePasswordInputData.getUsername(),
-                    changePasswordInputData.getPassword());
 
-            userDataAccessObject.changePassword(user);
-
-            final ChangePasswordOutputData changePasswordOutputData = new ChangePasswordOutputData(user.getName());
-            userPresenter.prepareSuccessView(changePasswordOutputData);
+        try {
+            userDataAccessObject.changePassword(newPassword);
+            final ChangePasswordOutputData outputData =
+                    new ChangePasswordOutputData(
+                            changePasswordInputData.getUsername());
+            userPresenter.prepareSuccessView(outputData);
+        } catch (RuntimeException exception) {
+            final String message = exception.getMessage() == null
+                    ? "Password change failed. Please try again."
+                    : exception.getMessage();
+            userPresenter.prepareFailView(message);
         }
     }
 }

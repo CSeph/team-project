@@ -1,15 +1,13 @@
 package use_case.account.change_password;
 
-import entity.account.User;
-
 /**
- * The DAO interface for the Change Password Use Case.
+ * DAO interface for the Change Password Use Case.
  */
 public interface ChangePasswordUserDataAccessInterface {
 
     /**
-     * Updates the system to record this user's password.
-     * @param user the user whose password is to be updated
+     * Updates the password of the currently authenticated user.
+     * @param newPassword the new password
      */
-    void changePassword(User user);
+    void changePassword(String newPassword);
 }

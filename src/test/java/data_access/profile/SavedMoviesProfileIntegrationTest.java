@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import data_access.account.FileSavedMoviesDataAccessObject;
 import data_access.account.FileUserDataAccessObject;
@@ -12,9 +13,14 @@ import data_access.movie.SampleMovies;
 import entity.TriggerProfile;
 import entity.account.UserFactory;
 import entity.movie.Movie;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -22,9 +28,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import use_case.mainpage_overview.MovieDataAccessException;
 import use_case.mainpage_overview.OverviewDataAccessInterface;
+import use_case.mainpage_overview.OverviewInteractor;
+import use_case.mainpage_overview.OverviewOutputBoundary;
+import use_case.mainpage_overview.OverviewOutputData;
 import use_case.mainpage_overview.ProfileDataAccessException;
 import use_case.saved_movies.SavedMoviesDataAccessInterface;
+import use_case.search_movie.MovieNotFoundException;
 
 /** Verifies the saved collection decorates the shared profile without replacing other fields. */
 @Tag("integration")
@@ -184,8 +195,8 @@ class SavedMoviesProfileIntegrationTest {
    * <ul>
    *   <li>Input: a saved-movie port throwing private storage or account diagnostics.
    *   <li>Action: retrieve its collection through the profile decorator.
-   *   <li>Output: the failure is translated to a safe message without writes or changes to other
-   *       profile fields.
+   *   <li>Output: the safe profile failure view is prepared without writes or changes to other
+   *       profile fields, including when the movie provider reports its missing-item/404 result.
    * </ul>
    *
    * @param cause simulated storage failure supplied by the fixture
@@ -196,33 +207,17 @@ class SavedMoviesProfileIntegrationTest {
       RuntimeException cause) {
     accounts.setCurrentUsername("Toby");
     final SavedMoviesDataAccessInterface broken =
-        new SavedMoviesDataAccessInterface() {
-          @Override
-          public String getCurrentUsername() {
-            return "unused movie-store session";
-          }
-
-          @Override
-          public List<Movie> getSavedMovies(String username) {
-            throw cause;
-          }
-
-          @Override
-          public void saveMovie(String username, Movie movie) {
-            throw new AssertionError("Profile retrieval must not save a movie.");
-          }
-
-          @Override
-          public void removeMovie(String username, String movieId) {
-            throw new AssertionError("Profile retrieval must not remove a movie.");
-          }
-        };
+        readOnlyMovies(
+            () -> {
+              throw cause;
+            });
     final SavedMoviesProfileDataAccessObject failing =
         new SavedMoviesProfileDataAccessObject(original, broken);
     final ProfileDataAccessException failure =
         assertThrows(ProfileDataAccessException.class, () -> failing.getSavedMovies("Toby"));
     assertEquals("Cannot load saved movies. Please try again.", failure.getMessage());
     assertFalse(failure.getMessage().contains("private"));
+    assertOverviewFailureView(failing);
     assertEquals("Toby", failing.getCurrentUsername());
     assertEquals(
         original.getTriggerPreferenceSummaries("Toby"),
@@ -232,10 +227,90 @@ class SavedMoviesProfileIntegrationTest {
     assertFalse(Files.exists(directory.resolve("saved_movies.csv")));
   }
 
+  /**
+   * Scenario: missing or malformed collection results must not crash the existing overview screen.
+   *
+   * <ul>
+   *   <li>Input: an active profile and a saved-movie port returning null or containing a null
+   *       movie.
+   *   <li>Action: load the collection through the decorator and existing overview use case.
+   *   <li>Output: invalid snapshots raise ProfileDataAccessException and prepare the failure view.
+   * </ul>
+   */
+  @Test
+  void invalidCollectionSnapshotsPrepareTheExistingProfileFailureView() {
+    accounts.setCurrentUsername("Toby");
+    for (List<Movie> collection : Arrays.<List<Movie>>asList(null, Arrays.asList((Movie) null))) {
+      final SavedMoviesProfileDataAccessObject invalid =
+          new SavedMoviesProfileDataAccessObject(original, readOnlyMovies(() -> collection));
+
+      assertThrows(ProfileDataAccessException.class, () -> invalid.getSavedMovies("Toby"));
+      assertOverviewFailureView(invalid);
+    }
+    assertFalse(Files.exists(directory.resolve("saved_movies.csv")));
+  }
+
   private static Stream<RuntimeException> storageFailures() {
     return Stream.of(
         new IllegalStateException("private storage path is unavailable"),
-        new IllegalArgumentException("private account lookup details"));
+        new IllegalArgumentException("private account lookup details"),
+        new MovieNotFoundException(),
+        new MovieDataAccessException("private provider diagnostics"),
+        new IllegalStateException("private CSV path", new IOException("private disk failure")),
+        new UncheckedIOException(new IOException("private storage")));
+  }
+
+  private static SavedMoviesDataAccessInterface readOnlyMovies(Supplier<List<Movie>> retrieval) {
+    return new SavedMoviesDataAccessInterface() {
+      @Override
+      public String getCurrentUsername() {
+        return "unused movie-store session";
+      }
+
+      @Override
+      public List<Movie> getSavedMovies(String username) {
+        return retrieval.get();
+      }
+
+      @Override
+      public void saveMovie(String username, Movie movie) {
+        throw new AssertionError("Profile retrieval must not save a movie.");
+      }
+
+      @Override
+      public void removeMovie(String username, String movieId) {
+        throw new AssertionError("Profile retrieval must not remove a movie.");
+      }
+    };
+  }
+
+  private static void assertOverviewFailureView(OverviewDataAccessInterface profile) {
+    final AtomicReference<String> message = new AtomicReference<>();
+    new OverviewInteractor(
+            profile,
+            new OverviewOutputBoundary() {
+              @Override
+              public void prepareSuccessView(OverviewOutputData outputData) {
+                fail("An invalid collection must not prepare profile success.");
+              }
+
+              @Override
+              public void prepareFailView(String errorMessage) {
+                message.set(errorMessage);
+              }
+
+              @Override
+              public void prepareNotLoggedInView() {
+                fail("The fixture already has an active account.");
+              }
+
+              @Override
+              public void switchToSearchView() {
+                fail("Loading a failed collection must not change navigation.");
+              }
+            })
+        .execute();
+    assertEquals(OverviewInteractor.LOAD_FAILED_MESSAGE, message.get());
   }
 
   private static Movie movie(String id, String title) {

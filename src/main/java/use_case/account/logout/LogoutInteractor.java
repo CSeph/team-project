@@ -4,8 +4,8 @@ package use_case.account.logout;
  * The Logout Interactor.
  */
 public class LogoutInteractor implements LogoutInputBoundary {
-    private LogoutUserDataAccessInterface userDataAccessObject;
-    private LogoutOutputBoundary logoutPresenter;
+    private final LogoutUserDataAccessInterface userDataAccessObject;
+    private final LogoutOutputBoundary logoutPresenter;
 
     public LogoutInteractor(LogoutUserDataAccessInterface userDataAccessInterface,
                             LogoutOutputBoundary logoutOutputBoundary) {
@@ -16,7 +16,9 @@ public class LogoutInteractor implements LogoutInputBoundary {
     @Override
     public void execute() {
         final String username = userDataAccessObject.getCurrentUsername();
-        userDataAccessObject.setCurrentUsername(null);
+
+        userDataAccessObject.logout();
+
         final LogoutOutputData outputData = new LogoutOutputData(username);
         logoutPresenter.prepareSuccessView(outputData);
     }

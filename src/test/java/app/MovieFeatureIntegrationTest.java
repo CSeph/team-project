@@ -1,11 +1,14 @@
 package app;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.awt.Component;
 import java.awt.Container;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import javax.swing.JButton;
@@ -57,6 +60,66 @@ class MovieFeatureIntegrationTest {
           ((JButton) named(root.get(), "movieSearchButton")).doClick();
         });
     await(() -> button(root.get(), "View details") == null);
+  }
+
+  /**
+   * Scenario: pending Save and profile Remove must share the parent's informational presenter.
+   *
+   * <ul>
+   *   <li>Input: movie search/details, one existing profile card, and a pending-action callback.
+   *   <li>Action: search and select a movie, click Save, then click Remove on the existing card.
+   *   <li>Output: both actions report their unconnected status without altering the collection.
+   * </ul>
+   */
+  @Test
+  void pendingSaveAndProfileRemoveReportUnavailableWithoutChangingTheExistingCollection()
+      throws Exception {
+    final AtomicReference<JPanel> root = new AtomicReference<>();
+    final AtomicReference<view.ProfileOverviewView> profile = new AtomicReference<>();
+    final interface_adapter.profile_overview.ProfileOverviewViewModel profileModel =
+        new interface_adapter.profile_overview.ProfileOverviewViewModel();
+    final List<String> notices = new ArrayList<>();
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final java.awt.CardLayout cards = new java.awt.CardLayout();
+          final JPanel panel = new JPanel(cards);
+          final interface_adapter.search_movie.SearchMovieViewModel model =
+              new interface_adapter.search_movie.SearchMovieViewModel();
+          final view.SearchMovieView search = new view.SearchMovieView(model);
+          profileModel.getState().setUsername("existing-user");
+          profileModel
+              .getState()
+              .setSavedMovies(
+                  List.of(
+                      new use_case.search_movie.MovieResult("13", "Existing movie", 2001, "", 7)));
+          profile.set(new view.ProfileOverviewView(profileModel));
+          panel.add(search, interface_adapter.search_movie.SearchMovieViewModel.VIEW_NAME);
+          new MovieFeature(MovieApiFactory.sampleData())
+              .installPendingSavedMovies(
+                  panel,
+                  search,
+                  model,
+                  profile.get(),
+                  name -> cards.show(panel, name),
+                  notices::add);
+          profileModel.notifyStateChanged();
+          root.set(panel);
+          ((JTextField) named(panel, "movieSearchQuery")).setText("Inception");
+          ((JButton) named(panel, "movieSearchButton")).doClick();
+        });
+    await(() -> button(root.get(), "View details") != null);
+    SwingUtilities.invokeAndWait(() -> button(root.get(), "View details").doClick());
+    await(() -> ((JButton) named(root.get(), "saveMovieButton")).isEnabled());
+    SwingUtilities.invokeAndWait(
+        () -> {
+          ((JButton) named(root.get(), "saveMovieButton")).doClick();
+          button(profile.get(), "Remove").doClick();
+          assertEquals(List.of("Saving movies", "Removing saved movies"), notices);
+          assertEquals(1, profileModel.getState().getSavedMovies().size());
+          assertEquals("13", profileModel.getState().getSavedMovies().get(0).getId());
+          assertEquals(
+              "Save this movie", ((JButton) named(root.get(), "saveMovieButton")).getText());
+        });
   }
 
   private static void await(BooleanSupplier condition) throws Exception {
