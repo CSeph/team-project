@@ -171,6 +171,17 @@ public final class SupabaseHttpClient {
                     + "[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
                     + "[0-9a-fA-F]{12}";
 
+    final boolean validMovieQuery =
+            query != null
+                    && (
+                    query.matches(
+                            "action=search&query=[A-Za-z0-9%+._~-]+")
+                            || query.matches(
+                            "action=details&id=[0-9]+")
+                            || query.matches(
+                            "action=ratings&id=[0-9]+")
+            );
+
     final boolean validQuery =
             query == null
                     || "grant_type=password".equals(query)
@@ -180,10 +191,16 @@ public final class SupabaseHttpClient {
                     "user_id=eq\\." + uuidPattern
                             + "&select=\\*")
                     || query.matches(
-                    "id=eq\\." + uuidPattern);
+                    "id=eq\\." + uuidPattern)
+                    || (
+                    path.matches(
+                            "functions/v1/[A-Za-z0-9_-]+")
+                            && validMovieQuery
+            );
 
     if (!validQuery) {
-      throw new IllegalArgumentException("Invalid request query."
+      throw new IllegalArgumentException(
+              "Invalid request query."
       );
     }
   }

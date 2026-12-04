@@ -251,6 +251,8 @@ public final class SupabaseMovieDataAccessObject
               null,
               null);
       final String code = errorCode(response.body());
+      System.out.println("Movie proxy HTTP status: " + response.statusCode());
+      System.out.println("Movie proxy response: " + response.body());
       if (response.statusCode() != 200 || code != null) {
         throw serviceFailure(response, code);
       }
