@@ -19,6 +19,8 @@ public class Main {
                 .addLogoutUseCase()
                 .addEditTriggerProfileView()
                 .addEditTriggerProfileUseCase()
+                .addAnalyzeView()
+                .addAnalyzeUseCase()
                 .build();
 
         application.pack();

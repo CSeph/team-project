@@ -14,13 +14,22 @@ public class AnalyzeInteractor implements AnalyzeInputBoundary {
     private final CaptionSource captionSource;
     private final TriggerDetector detector;
     private final AnalyzeOutputBoundary presenter;
+    private final SelectedTriggersDataAccessInterface selectedTriggers;
+
+    public AnalyzeInteractor(CaptionSource captionSource,
+                             TriggerDetector detector,
+                             AnalyzeOutputBoundary presenter,
+                             SelectedTriggersDataAccessInterface selectedTriggers) {
+        this.captionSource = captionSource;
+        this.detector = detector;
+        this.presenter = presenter;
+        this.selectedTriggers = selectedTriggers;
+    }
 
     public AnalyzeInteractor(CaptionSource captionSource,
                              TriggerDetector detector,
                              AnalyzeOutputBoundary presenter) {
-        this.captionSource = captionSource;
-        this.detector = detector;
-        this.presenter = presenter;
+        this(captionSource, detector, presenter, List::of);
     }
 
     @Override
@@ -41,9 +50,14 @@ public class AnalyzeInteractor implements AnalyzeInputBoundary {
             return;
         }
 
+        List<TriggerCategory> selected = inputData.getSelectedCategories();
+        if (selected.isEmpty()) {
+            selected = selectedTriggers.getSelectedTriggers();
+        }
+
         List<TriggerDetection> detections = new ArrayList<>();
         for (TriggerDetection detection : detector.detect(segments)) {
-            if (isSelected(detection, inputData)) {
+            if (selected.isEmpty() || selected.contains(detection.getCategory())) {
                 detections.add(detection);
             }
         }
@@ -52,8 +66,4 @@ public class AnalyzeInteractor implements AnalyzeInputBoundary {
         presenter.prepareSuccessView(new AnalyzeOutputData(detections));
     }
 
-    private boolean isSelected(TriggerDetection detection, AnalyzeInputData inputData) {
-        List<TriggerCategory> selected = inputData.getSelectedCategories();
-        return selected.isEmpty() || selected.contains(detection.getCategory());
-    }
 }

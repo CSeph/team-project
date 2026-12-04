@@ -2,6 +2,10 @@ package app;
 
 import data_access.account.FileSavedMoviesDataAccessObject;
 import data_access.account.FileUserDataAccessObject;
+import data_access.trigger_warning.FileCommunityWarningDataAccessObject;
+import interface_adapter.movie_details.MovieMetadataViewModel;
+import entity.TriggerCategory;
+import use_case.submit_warning.SubmitWarningInteractor;
 import entity.account.UserFactory;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.account.logged_in.ChangePasswordController;
@@ -43,6 +47,16 @@ import data_access.profile.LoggedInUserProfileDataAccessObject;
 import data_access.profile.SavedMoviesProfileDataAccessObject;
 import interface_adapter.navigation.ViewManagerSwitcher;
 import interface_adapter.navigation.ViewSwitcher;
+
+import data_access.SrtCaptionSource;
+import data_access.profile.CurrentUserSelectedTriggersDataAccessObject;
+import detection.DefaultLexicon;
+import detection.KeywordTriggerDetector;
+import interface_adapter.analyze.AnalyzeController;
+import interface_adapter.analyze.AnalyzePresenter;
+import interface_adapter.analyze.AnalyzeViewModel;
+import use_case.analyze.AnalyzeInteractor;
+
 import interface_adapter.profile_overview.ProfileOverviewController;
 import interface_adapter.profile_overview.ProfileOverviewPresenter;
 import interface_adapter.profile_overview.ProfileOverviewViewModel;
@@ -55,8 +69,13 @@ import use_case.search_movie.SearchMovieInteractor;
 
 import javax.swing.*;
 import java.awt.*;
+import java.nio.file.Path;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class AppBuilder {
+    private static final String COMMUNITY_VIEW = "community warnings";
+    private final JPanel communityCard = new JPanel(new BorderLayout());
     private final JPanel cardPanel = new JPanel();
     private final CardLayout cardLayout = new CardLayout();
     final UserFactory userFactory = new UserFactory();
@@ -65,6 +84,11 @@ public class AppBuilder {
 
     // DAO using local file storage
     final FileUserDataAccessObject userDataAccessObject = new FileUserDataAccessObject("users.csv", userFactory);
+    private final FileCommunityWarningDataAccessObject communityWarnings =
+            new FileCommunityWarningDataAccessObject(
+                    Path.of(System.getProperty("user.home"), ".trigger-warnings", "community.tsv"),
+                    Stream.concat(userDataAccessObject.getAvailableTriggerCategories().stream(), Stream.of(TriggerCategory.OTHER))
+                            .collect(Collectors.toList()));
 
     private SignupView signupView;
     private SignupViewModel signupViewModel;
@@ -80,6 +104,10 @@ public class AppBuilder {
     private final ViewSwitcher viewSwitcher = new ViewManagerSwitcher(viewManagerModel);
     private EditTriggerProfileViewModel editTriggerProfileViewModel;
     private EditTriggerProfileView editTriggerProfileView;
+
+    private AnalyzeViewModel analyzeViewModel;
+    private AnalyzeView analyzeView;
+
     private EditTriggerProfileController editTriggerProfileController;
     private MovieApiFactory movieApi;
     private SavedMoviesDataAccessInterface savedMovies;
@@ -214,7 +242,7 @@ public class AppBuilder {
         searchMovieViewModel = new SearchMovieViewModel();
         searchMovieView = new SearchMovieView(searchMovieViewModel);
         searchMovieView.setMovieSelectedAction(movieId -> showComingSoon("Movie Details (Toby)"));
-        searchMovieView.setUploadAction(() -> showComingSoon("Upload Your Own Media (Emirhan)"));
+        searchMovieView.setUploadAction(() -> viewSwitcher.switchTo(AnalyzeViewModel.VIEW_NAME));
         cardPanel.add(searchMovieView, SearchMovieViewModel.VIEW_NAME);
         return this;
     }
@@ -227,6 +255,25 @@ public class AppBuilder {
 
         cardPanel.add(profileOverviewView, ProfileOverviewViewModel.VIEW_NAME);
         return this;
+    }
+
+    private void showCommunityWarnings(String movieId, boolean openSubmitForm) {
+        final CommunityWarningsView warnings = new CommunityWarningsView(movieId,
+                userDataAccessObject.getCurrentUsername(), communityWarnings);
+        warnings.setSubmitWarning(new SubmitWarningInteractor(communityWarnings, warnings));
+        if (openSubmitForm) {
+            warnings.openSubmitForm();
+        }
+        final JButton back = new JButton("Back to movie details");
+        back.addActionListener(event -> viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME));
+        final JPanel navigation = new JPanel(new FlowLayout(FlowLayout.LEADING));
+        navigation.add(back);
+        communityCard.removeAll();
+        communityCard.add(navigation, BorderLayout.NORTH);
+        communityCard.add(warnings, BorderLayout.CENTER);
+        viewSwitcher.switchTo(COMMUNITY_VIEW);
+        communityCard.revalidate();
+        communityCard.repaint();
     }
 
     /**
@@ -253,6 +300,12 @@ public class AppBuilder {
             feature.installPendingSavedMovies(cardPanel, searchMovieView, searchMovieViewModel,
                     profileOverviewView, viewSwitcher, savedMoviesUnavailableAction);
         }
+        final MovieMetadataPanel movieDetails =
+                new MovieFeature(movies).install(cardPanel, searchMovieView, searchMovieViewModel,
+                        profileOverviewView, viewSwitcher, savedMovies(), profileOverviewViewModel);
+        cardPanel.add(communityCard, COMMUNITY_VIEW);
+        movieDetails.setCommunityActions(
+                id -> showCommunityWarnings(id, true), id -> showCommunityWarnings(id, false));
         if (searchSessionObserver == null) {
             searchSessionObserver = new interface_adapter.ViewManagerModelListener() {
                 private String lastUsername = userDataAccessObject.getCurrentUsername();
@@ -327,6 +380,29 @@ public class AppBuilder {
         final ProfileOverviewController controller = new ProfileOverviewController(interactor);
         profileOverviewView.setProfileOverviewController(controller);
         searchMovieView.setProfileOverviewController(controller);
+        profileOverviewView.addComponentListener(new java.awt.event.ComponentAdapter() {
+            /**
+             * Refreshes saved cards after returning from account settings.
+             *
+             * <ul>
+             *   <li>Input: Swing reports that the existing profile card is now visible.</li>
+             *   <li>Action: invokes the existing overview controller.</li>
+             *   <li>Output: saved cards and owner updates reach the profile model.</li>
+             * </ul>
+             *
+             * <p>SOLID: DIP reuses the profile input boundary. Pattern: Observer.
+             *
+             * @param event Swing component-visibility notification
+             */
+            @Override
+            public void componentShown(java.awt.event.ComponentEvent event) {
+                if (profileOverviewView.isVisible()) {
+                    controller.execute();
+                }
+            }
+        });
+        profileOverviewView.setProfileOverviewController(controller);
+        searchMovieView.setProfileOverviewController(controller);
         return this;
     }
 
@@ -354,6 +430,26 @@ public class AppBuilder {
     private void showComingSoon(String screenName) {
         JOptionPane.showMessageDialog(cardPanel, "The " + screenName + " screen is not connected yet.", "Coming soon", JOptionPane.INFORMATION_MESSAGE);
     }
+
+    public AppBuilder addAnalyzeView() {
+        analyzeViewModel = new AnalyzeViewModel();
+        analyzeView = new AnalyzeView(analyzeViewModel);
+        analyzeView.setBackAction(() -> viewSwitcher.switchTo(SearchMovieViewModel.VIEW_NAME));
+        cardPanel.add(analyzeView, AnalyzeViewModel.VIEW_NAME);
+        return this;
+    }
+
+    public AppBuilder addAnalyzeUseCase() {
+        final AnalyzeInteractor interactor = new AnalyzeInteractor(
+                new SrtCaptionSource(),
+                new KeywordTriggerDetector(DefaultLexicon.forCategories(
+                        userDataAccessObject.getAvailableTriggerCategories())),
+                new AnalyzePresenter(analyzeViewModel),
+                new CurrentUserSelectedTriggersDataAccessObject(userDataAccessObject));
+        analyzeView.setAnalyzeController(new AnalyzeController(interactor));
+        return this;
+    }
+
 
     public JFrame build() {
         final JFrame application = new JFrame("User Login Example");

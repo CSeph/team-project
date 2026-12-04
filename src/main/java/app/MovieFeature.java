@@ -97,8 +97,9 @@ public final class MovieFeature {
    * @param navigation existing navigation boundary
    * @param savedMovies shared collection port, or null to omit account saving
    * @param profileModel existing profile presentation state, or null without a profile
+   * @return the installed movie details panel
    */
-  public void install(
+  public MovieMetadataPanel install(
       JPanel cards,
       SearchMovieView search,
       SearchMovieViewModel searchModel,
@@ -181,6 +182,7 @@ public final class MovieFeature {
       profile.setMovieSelectedAction(select);
     }
     searches.loadFilterOptions();
+    return panel;
   }
 
   /**

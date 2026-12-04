@@ -58,7 +58,7 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
 
     // Trigger preferences
     private final JPanel triggerPanel = new JPanel();
-    private final JTextField searchField = new JTextField(20);
+    private final JTextField searchField = new PlaceholderTextField(20, "Search for a Trigger");
     private final JLabel errorLabel = new JLabel();
     private final Map<TriggerCategory, TriggerEditor> editors = new HashMap<>();
 
@@ -122,18 +122,21 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
 
         // Trigger preferences heading
         JLabel triggerHeading = new JLabel("Edit Trigger Preferences");
-
         triggerHeading.setFont(new Font("Arial", Font.BOLD, 24));
-
         triggerHeading.setForeground(NAVY);
-
         triggerHeading.setAlignmentX(Component.LEFT_ALIGNMENT);
-
         contentPanel.add(triggerHeading);
 
         // Search field
-        searchField.setToolTipText("Search available triggers");
-        searchField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+        searchField.setToolTipText("Search for a Trigger");
+        searchField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50));
+        searchField.setPreferredSize(new Dimension(400, 50));
+        searchField.setFont(new Font("Arial", Font.PLAIN, 18));
+        searchField.setForeground(NAVY);
+        searchField.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR, 1),
+                BorderFactory.createEmptyBorder(8, 12, 8, 12)
+        ));
 
         JPanel searchPanel = new JPanel();
         searchPanel.setLayout(new BoxLayout(searchPanel, BoxLayout.Y_AXIS));
@@ -349,6 +352,9 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
                 && state.getTriggerProfile() != displayedTriggerProfile) {
 
             initializeEditors(state);
+
+            // Reset trigger category search when reopening the page.
+            searchField.setText("");
 
             displayedTriggerProfile = state.getTriggerProfile();
 
@@ -588,6 +594,39 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
 
         // Save account settings and trigger preferences together.
         controller.savePreferences(new EditTriggerProfileInputData(currentUsername, newUsername, newPassword, selectedProfilePicturePath, updatedProfile));
+    }
+
+    private static class PlaceholderTextField extends JTextField {
+
+        private final String placeholder;
+
+        public PlaceholderTextField(int columns, String placeholder) {
+            super(columns);
+            this.placeholder = placeholder;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+
+            if (getText().isEmpty()) {
+                Graphics2D g2 = (Graphics2D) g.create();
+
+                g2.setColor(Color.GRAY);
+                g2.setFont(getFont());
+
+                Insets insets = getInsets();
+
+                FontMetrics metrics = g2.getFontMetrics();
+
+                int x = insets.left + 8;
+                int y = (getHeight() - metrics.getHeight()) / 2
+                        + metrics.getAscent();
+
+                g2.drawString(placeholder, x, y);
+                g2.dispose();
+            }
+        }
     }
 
     // Circle Profile Component
