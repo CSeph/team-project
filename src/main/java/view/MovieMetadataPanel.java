@@ -7,11 +7,13 @@ import interface_adapter.saved_movies.SavedMoviesViewModel;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.FlowLayout;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -47,6 +49,8 @@ public final class MovieMetadataPanel extends JPanel {
   private final JLabel poster = new JLabel("No poster available", SwingConstants.CENTER);
   private final JLabel status = new JLabel(" ");
   private final JLabel savedMovieStatus = new JLabel(" ");
+  private final JButton addWarningButton = new JButton("Add Trigger Warning");
+  private final JButton communityWarningsButton = new JButton("View community reports");
   private final JButton saveMovieButton = new JButton("Save this movie");
   private final JTextArea description = textArea("description");
   private final JTextArea metadata = textArea("metadata");
@@ -123,7 +127,18 @@ public final class MovieMetadataPanel extends JPanel {
     final JPanel summary = new JPanel(new BorderLayout(GAP, GAP));
     summary.add(poster, BorderLayout.WEST);
     summary.add(text, BorderLayout.CENTER);
-    final JSplitPane body = new JSplitPane(JSplitPane.VERTICAL_SPLIT, summary, reports);
+    final JPanel communityActions = new JPanel(new FlowLayout(FlowLayout.LEADING, GAP, 4));
+    addWarningButton.setName("addTriggerWarningButton");
+    communityWarningsButton.setName("communityWarningsButton");
+    addWarningButton.setVisible(false);
+    communityWarningsButton.setVisible(false);
+    communityActions.add(CommunityFormStyle.action(addWarningButton, true));
+    communityActions.add(CommunityFormStyle.action(communityWarningsButton, false));
+    communityActions.setBackground(CommunityFormStyle.SURFACE);
+    final JPanel reportSection = new JPanel(new BorderLayout());
+    reportSection.add(reports, BorderLayout.CENTER);
+    reportSection.add(communityActions, BorderLayout.SOUTH);
+    final JSplitPane body = new JSplitPane(JSplitPane.VERTICAL_SPLIT, summary, reportSection);
     body.setResizeWeight(0.6);
     add(body, BorderLayout.CENTER);
     final JPanel footer = new JPanel(new BorderLayout());
@@ -270,6 +285,26 @@ public final class MovieMetadataPanel extends JPanel {
             : plainLabel(model.getErrorMessage()));
   }
 
+  /** Connects Community actions to the currently displayed movie. */
+  public void setCommunityActions(Consumer<String> addWarning, Consumer<String> viewWarnings) {
+    connectCommunityAction(addWarningButton, addWarning);
+    connectCommunityAction(communityWarningsButton, viewWarnings);
+    refresh();
+  }
+
+  private void connectCommunityAction(JButton button, Consumer<String> action) {
+    button.setVisible(true);
+    for (var listener : button.getActionListeners()) {
+      button.removeActionListener(listener);
+    }
+    button.addActionListener(event -> {
+      final Movie movie = viewModel.getMovie();
+      if (movie != null && !viewModel.isLoading()) {
+        action.accept(movie.getId());
+      }
+    });
+  }
+
   /**
    * Renders the newest presentation snapshot after a model notification.
    *
@@ -289,6 +324,9 @@ public final class MovieMetadataPanel extends JPanel {
       return;
     }
     final Movie movie = viewModel.getMovie();
+    final boolean canOpenCommunity = movie != null && !viewModel.isLoading();
+    addWarningButton.setEnabled(canOpenCommunity);
+    communityWarningsButton.setEnabled(canOpenCommunity);
     title.setText(movie == null ? "Select a movie" : plainLabel(movie.getTitle()));
     description.setText(movie == null ? "" : movie.getOverview());
     metadata.setText(movie == null ? "" : metadataText(movie));

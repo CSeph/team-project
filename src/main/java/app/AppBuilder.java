@@ -2,6 +2,10 @@ package app;
 
 import data_access.account.FileSavedMoviesDataAccessObject;
 import data_access.account.FileUserDataAccessObject;
+import data_access.trigger_warning.FileCommunityWarningDataAccessObject;
+import interface_adapter.movie_details.MovieMetadataViewModel;
+import entity.TriggerCategory;
+import use_case.submit_warning.SubmitWarningInteractor;
 import entity.account.UserFactory;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.account.logged_in.ChangePasswordController;
@@ -65,8 +69,13 @@ import use_case.search_movie.SearchMovieInteractor;
 
 import javax.swing.*;
 import java.awt.*;
+import java.nio.file.Path;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class AppBuilder {
+    private static final String COMMUNITY_VIEW = "community warnings";
+    private final JPanel communityCard = new JPanel(new BorderLayout());
     private final JPanel cardPanel = new JPanel();
     private final CardLayout cardLayout = new CardLayout();
     final UserFactory userFactory = new UserFactory();
@@ -75,6 +84,11 @@ public class AppBuilder {
 
     // DAO using local file storage
     final FileUserDataAccessObject userDataAccessObject = new FileUserDataAccessObject("users.csv", userFactory);
+    private final FileCommunityWarningDataAccessObject communityWarnings =
+            new FileCommunityWarningDataAccessObject(
+                    Path.of(System.getProperty("user.home"), ".trigger-warnings", "community.tsv"),
+                    Stream.concat(userDataAccessObject.getAvailableTriggerCategories().stream(), Stream.of(TriggerCategory.OTHER))
+                            .collect(Collectors.toList()));
 
     private SignupView signupView;
     private SignupViewModel signupViewModel;
@@ -202,6 +216,25 @@ public class AppBuilder {
         return this;
     }
 
+    private void showCommunityWarnings(String movieId, boolean openSubmitForm) {
+        final CommunityWarningsView warnings = new CommunityWarningsView(movieId,
+                userDataAccessObject.getCurrentUsername(), communityWarnings);
+        warnings.setSubmitWarning(new SubmitWarningInteractor(communityWarnings, warnings));
+        if (openSubmitForm) {
+            warnings.openSubmitForm();
+        }
+        final JButton back = new JButton("Back to movie details");
+        back.addActionListener(event -> viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME));
+        final JPanel navigation = new JPanel(new FlowLayout(FlowLayout.LEADING));
+        navigation.add(back);
+        communityCard.removeAll();
+        communityCard.add(navigation, BorderLayout.NORTH);
+        communityCard.add(warnings, BorderLayout.CENTER);
+        viewSwitcher.switchTo(COMMUNITY_VIEW);
+        communityCard.revalidate();
+        communityCard.repaint();
+    }
+
     /**
      * Connects the movie provider to the existing search and selected-details screens.
      *
@@ -218,8 +251,12 @@ public class AppBuilder {
     public AppBuilder addSearchMovieUseCase() {
         final MovieApiFactory movies = movieApi == null
                 ? MovieApiFactory.fromConfiguration() : movieApi;
-        new MovieFeature(movies).install(cardPanel, searchMovieView, searchMovieViewModel,
-                profileOverviewView, viewSwitcher, savedMovies(), profileOverviewViewModel);
+        final MovieMetadataPanel movieDetails =
+                new MovieFeature(movies).install(cardPanel, searchMovieView, searchMovieViewModel,
+                        profileOverviewView, viewSwitcher, savedMovies(), profileOverviewViewModel);
+        cardPanel.add(communityCard, COMMUNITY_VIEW);
+        movieDetails.setCommunityActions(
+                id -> showCommunityWarnings(id, true), id -> showCommunityWarnings(id, false));
         if (searchSessionObserver == null) {
             searchSessionObserver = new interface_adapter.ViewManagerModelListener() {
                 private String lastUsername = userDataAccessObject.getCurrentUsername();
@@ -295,8 +332,6 @@ public class AppBuilder {
         profileOverviewView.setProfileOverviewController(controller);
         searchMovieView.setProfileOverviewController(controller);
         profileOverviewView.addComponentListener(new java.awt.event.ComponentAdapter() {
-            /**
-             * Refreshes saved cards after returning from account settings.
             /**
              * Refreshes saved cards after returning from account settings.
              *

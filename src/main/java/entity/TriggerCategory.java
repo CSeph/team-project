@@ -3,13 +3,35 @@ package entity;
 import java.util.Objects;
 
 public final class TriggerCategory {
+    public static final TriggerCategory OTHER = new TriggerCategory("other", "Other");
 
     private final String name;
     private final String displayName;
+    private final String description;
 
     public TriggerCategory(String name, String displayName) {
+        this(name, displayName, null);
+    }
+
+    private TriggerCategory(String name, String displayName, String description) {
         this.name = name;
         this.displayName = displayName;
+        this.description = description;
+    }
+
+    public static TriggerCategory community(String name, String description) {
+        if (name == null || name.isBlank() || description == null || description.isBlank()) {
+            throw new IllegalArgumentException("A community category requires a name and description.");
+        }
+        return new TriggerCategory(name.strip(), name.strip(), description.strip());
+    }
+
+    public boolean isCommunityCreated() {
+        return description != null;
+    }
+
+    public String getDescription() {
+        return description;
     }
 
 
