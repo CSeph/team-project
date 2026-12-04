@@ -8,6 +8,8 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.LayoutManager;
 import java.awt.RenderingHints;
+import java.awt.geom.Ellipse2D;
+import java.awt.image.BufferedImage;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -202,6 +204,8 @@ public final class UiTheme {
 
         private static final long serialVersionUID = 1L;
 
+        private transient BufferedImage image;
+
         /**
          * Creates an avatar.
          *
@@ -216,15 +220,49 @@ public final class UiTheme {
             setForeground(Color.WHITE);
         }
 
+        /**
+         * Shows a photo inside the circle instead of the initials.
+         *
+         * @param image the photo, or null to go back to the initials
+         */
+        public void setImage(BufferedImage image) {
+            this.image = image;
+            repaint();
+        }
+
+        /**
+         * Tells whether a photo is shown.
+         *
+         * @return true when a photo is shown instead of the initials
+         */
+        public boolean hasImage() {
+            return image != null;
+        }
+
         @Override
         protected void paintComponent(Graphics graphics) {
             final Graphics2D g = (Graphics2D) graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(BLUE);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_BICUBIC);
             final int size = Math.min(getWidth(), getHeight());
-            g.fillOval((getWidth() - size) / 2, (getHeight() - size) / 2, size, size);
+            final int left = (getWidth() - size) / 2;
+            final int top = (getHeight() - size) / 2;
+            if (image == null) {
+                g.setColor(BLUE);
+                g.fillOval(left, top, size, size);
+                g.dispose();
+                super.paintComponent(graphics);
+                return;
+            }
+            // Fill the circle like "cover": scale until both sides fit, then crop to the circle.
+            g.setClip(new Ellipse2D.Float(left, top, size, size));
+            final double scale = Math.max((double) size / image.getWidth(),
+                    (double) size / image.getHeight());
+            final int width = (int) Math.round(image.getWidth() * scale);
+            final int height = (int) Math.round(image.getHeight() * scale);
+            g.drawImage(image, left + (size - width) / 2, top + (size - height) / 2, width, height, null);
             g.dispose();
-            super.paintComponent(graphics);
         }
     }
 }

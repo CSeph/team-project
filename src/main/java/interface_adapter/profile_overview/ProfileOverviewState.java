@@ -12,6 +12,7 @@ public class ProfileOverviewState {
     private List<String> reviews = new ArrayList<>();
     private List<MovieResult> savedMovies = new ArrayList<>();
     private String errorMessage;
+    private String profilePicturePath;
 
     public String getUsername() {
         return username;
@@ -53,11 +54,30 @@ public class ProfileOverviewState {
         this.errorMessage = errorMessage;
     }
 
+    /**
+     * Returns where the profile picture is stored.
+     *
+     * @return the picture's file path, or null when there is none
+     */
+    public String getProfilePicturePath() {
+        return profilePicturePath;
+    }
+
+    /**
+     * Sets where the profile picture is stored.
+     *
+     * @param profilePicturePath the picture's file path, or null when there is none
+     */
+    public void setProfilePicturePath(String profilePicturePath) {
+        this.profilePicturePath = profilePicturePath;
+    }
+
     public void reset() {
         username = "";
         triggerPreferences = new ArrayList<>();
         reviews = new ArrayList<>();
         savedMovies = new ArrayList<>();
         errorMessage = null;
+        profilePicturePath = null;
     }
 }
