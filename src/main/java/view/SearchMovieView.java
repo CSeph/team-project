@@ -7,21 +7,26 @@ import interface_adapter.search_movie.SearchMovieViewModel;
 import interface_adapter.search_movie.SearchMovieViewModelListener;
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.FlowLayout;
+import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridLayout;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
+import javax.swing.SwingConstants;
 import use_case.search_movie.MovieResult;
 
 /**
@@ -43,14 +48,15 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
   private static final int NEWEST_YEAR = 2026;
   private static final int OLDEST_YEAR = 1950;
   private static final int[] RATING_STEPS = {5, 6, 7, 8, 9};
-  private static final int GRID_COLUMNS = 4;
-  private static final int GAP = 10;
+  private static final int GRID_COLUMNS = 3;
+  private static final int GAP = 16;
   private static final int SEARCH_COLUMNS = 24;
-  private static final Color ERROR_COLOR = new Color(177, 28, 28);
+  private static final int SIDEBAR_WIDTH = 230;
 
   private final SearchMovieViewModel viewModel;
 
-  private final JTextField searchField = new JTextField(SEARCH_COLUMNS);
+  private final JTextField searchField =
+      new RoundedSearchField(SEARCH_COLUMNS, "Search for a movie title...");
   private final JButton searchButton = new JButton("Search");
   private final JButton profileButton = new JButton("My Profile");
   private final JButton uploadButton = new JButton("+ Upload Media");
@@ -93,19 +99,20 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
     searchButton.setName("movieSearchButton");
     resultsGrid.setName("movieSearchResults");
 
-    setLayout(new BorderLayout(GAP, GAP));
-    setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP));
+    setLayout(new BorderLayout());
+    setBackground(UiTheme.PAGE);
+    add(buildTopBar(), BorderLayout.NORTH);
 
-    final JPanel north = new JPanel(new GridLayout(0, 1, 0, 4));
-    north.add(buildSearchBar());
-    north.add(buildFilterBar());
-    north.add(messageLabel);
-    add(north, BorderLayout.NORTH);
-
-    final JPanel gridHolder = new JPanel(new BorderLayout());
-    gridHolder.add(resultsGrid, BorderLayout.NORTH);
-    add(new JScrollPane(gridHolder), BorderLayout.CENTER);
-    add(sourceLabel, BorderLayout.SOUTH);
+    final JPanel page = new JPanel(new BorderLayout(GAP, GAP));
+    page.setBackground(UiTheme.PAGE);
+    page.setBorder(BorderFactory.createEmptyBorder(20, 28, 16, 28));
+    page.add(buildHeader(), BorderLayout.NORTH);
+    page.add(buildFilterSidebar(), BorderLayout.WEST);
+    page.add(buildResultsArea(), BorderLayout.CENTER);
+    sourceLabel.setFont(UiTheme.font(Font.PLAIN, 12));
+    sourceLabel.setForeground(UiTheme.MUTED);
+    page.add(sourceLabel, BorderLayout.SOUTH);
+    add(page, BorderLayout.CENTER);
 
     fillStaticFilterOptions();
     wireActions();
@@ -113,64 +120,198 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
   }
 
   /**
-   * Assembles the title-search and existing navigation controls.
+   * Assembles the navy bar with the app name and the existing navigation buttons.
    *
    * <ul>
-   *   <li>Input: the view constructor supplies its preconfigured buttons and search field.
-   *   <li>Action: groups title entry, search, profile, and upload actions in a toolbar.
-   *   <li>Output: the toolbar becomes the upper child of the search view.
+   *   <li>Input: the view constructor supplies its preconfigured profile and upload buttons.
+   *   <li>Action: styles the buttons and places them in a shared {@link TopBar}.
+   *   <li>Output: the bar becomes the top child of the search view.
    * </ul>
    *
-   * <p>SOLID — SRP: toolbar layout is separate from search execution. Pattern — Composite: several
-   * controls are exposed as one toolbar panel.
+   * <p>SOLID — SRP: the bar only arranges; this view still owns what the buttons do. Pattern —
+   * Composite: several controls are exposed as one bar.
    *
-   * @return search and navigation toolbar
+   * @return the top navigation bar
    */
-  private JPanel buildSearchBar() {
-    final JPanel bar = new JPanel(new BorderLayout(GAP, 0));
-    final JLabel title = new JLabel("Trigger Warning");
-    title.setFont(title.getFont().deriveFont(Font.BOLD, 18f));
-
-    final JPanel middle = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-    final JLabel searchLabel = new JLabel("Search movie:");
-    searchLabel.setLabelFor(searchField);
-    middle.add(searchLabel);
-    middle.add(searchField);
-    middle.add(searchButton);
-
-    final JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-    right.add(uploadButton);
-    right.add(profileButton);
-
-    bar.add(title, BorderLayout.WEST);
-    bar.add(middle, BorderLayout.CENTER);
-    bar.add(right, BorderLayout.EAST);
-    return bar;
+  private JPanel buildTopBar() {
+    UiTheme.flatButton(uploadButton, Color.WHITE, UiTheme.NAVY_LIGHT);
+    UiTheme.flatButton(profileButton, UiTheme.NAVY, Color.WHITE);
+    return new TopBar("Trigger Warning", uploadButton, profileButton);
   }
 
   /**
-   * Assembles the existing genre, year, and rating controls.
+   * Assembles the page title and its one-line explanation.
+   *
+   * <ul>
+   *   <li>Input: none; the texts are fixed.
+   *   <li>Action: stacks a large title above a muted subtitle.
+   *   <li>Output: the header is placed above the filters and results.
+   * </ul>
+   *
+   * <p>SOLID — SRP: static page text is separate from search state. Pattern — Composite.
+   *
+   * @return page header panel
+   */
+  private static JPanel buildHeader() {
+    final JPanel header = new JPanel();
+    header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
+    header.setOpaque(false);
+    header.add(UiTheme.label("Explore movies", Font.BOLD, 26, UiTheme.TEXT));
+    header.add(Box.createVerticalStrut(4));
+    header.add(
+        UiTheme.label(
+            "Search community trigger reports before you watch.",
+            Font.PLAIN,
+            14,
+            UiTheme.MUTED));
+    return header;
+  }
+
+  /**
+   * Assembles the existing genre, year, and rating controls as a sidebar card.
    *
    * <ul>
    *   <li>Input: the view constructor supplies its filter widgets.
-   *   <li>Action: groups filter controls with labels and the reset action.
-   *   <li>Output: the filter toolbar is embedded above the movie results.
+   *   <li>Action: stacks each filter under a small caption, then the reset action and a short
+   *       explanation of how filters combine.
+   *   <li>Output: the sidebar sits to the left of the results.
    * </ul>
    *
    * <p>SOLID — SRP: filter layout does not perform filtering. Pattern — Composite: filter controls
-   * form one toolbar child.
+   * form one sidebar child. The genre, year and rating controls keep their order, so code that
+   * looks them up in order still finds them.
    *
-   * @return filter toolbar panel
+   * @return filter sidebar panel
    */
-  private JPanel buildFilterBar() {
-    final JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-    bar.add(genreButton);
-    bar.add(labelFor("Year:", yearBox));
-    bar.add(yearBox);
-    bar.add(labelFor("Min rating:", ratingBox));
-    bar.add(ratingBox);
-    bar.add(clearFiltersButton);
-    return bar;
+  private JPanel buildFilterSidebar() {
+    final UiTheme.RoundedPanel card = UiTheme.card(null);
+    card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+    card.setPreferredSize(new Dimension(SIDEBAR_WIDTH, 0));
+
+    UiTheme.flatButton(genreButton, UiTheme.TEXT, UiTheme.ROW);
+    genreButton.setHorizontalAlignment(SwingConstants.LEFT);
+    UiTheme.flatButton(clearFiltersButton, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT);
+    styleChoice(yearBox);
+    styleChoice(ratingBox);
+
+    addLeft(card, UiTheme.label("Filter results", Font.BOLD, 18, UiTheme.TEXT));
+    card.add(Box.createVerticalStrut(14));
+    addLeft(card, caption("GENRES"));
+    addLeft(card, genreButton);
+    card.add(Box.createVerticalStrut(14));
+    addLeft(card, labelFor("RELEASE YEAR", yearBox));
+    addLeft(card, yearBox);
+    card.add(Box.createVerticalStrut(14));
+    addLeft(card, labelFor("MINIMUM RATING", ratingBox));
+    addLeft(card, ratingBox);
+    card.add(Box.createVerticalStrut(18));
+    addLeft(card, clearFiltersButton);
+    card.add(Box.createVerticalGlue());
+    card.add(Box.createVerticalStrut(18));
+    addLeft(card, buildFilterHelp());
+    return card;
+  }
+
+  /**
+   * Creates the pale-blue box explaining how filters combine.
+   *
+   * <p>SOLID — SRP: explanatory text only. Pattern — Composite leaf.
+   *
+   * @return the explanation box
+   */
+  private static JPanel buildFilterHelp() {
+    final UiTheme.RoundedPanel help =
+        new UiTheme.RoundedPanel(new BorderLayout(0, 4), UiTheme.BLUE_SOFT, 12, 12);
+    help.add(UiTheme.label("HOW FILTERS WORK", Font.BOLD, 11, UiTheme.BLUE_TEXT), BorderLayout.NORTH);
+    help.add(
+        UiTheme.label(
+            "<html><div style='width:150px'>A movie is shown only if it matches every "
+                + "filter you pick. Genres appear after your first search.</div></html>",
+            Font.PLAIN,
+            12,
+            UiTheme.TEXT),
+        BorderLayout.CENTER);
+    return help;
+  }
+
+  /**
+   * Assembles the search card, the status line and the scrollable result grid.
+   *
+   * <ul>
+   *   <li>Input: the view constructor supplies the search field, button, message label and grid.
+   *   <li>Action: places the pill search field and button in a white card above the results.
+   *   <li>Output: the area fills the centre of the page.
+   * </ul>
+   *
+   * <p>SOLID — SRP: layout only; searching stays with the controller. Pattern — Composite.
+   *
+   * @return the results area
+   */
+  private JPanel buildResultsArea() {
+    final UiTheme.RoundedPanel searchCard =
+        new UiTheme.RoundedPanel(new BorderLayout(12, 0), UiTheme.CARD, UiTheme.RADIUS, 12);
+    UiTheme.flatButton(searchButton, Color.WHITE, UiTheme.BLUE);
+    searchCard.add(searchField, BorderLayout.CENTER);
+    searchCard.add(searchButton, BorderLayout.EAST);
+
+    messageLabel.setFont(UiTheme.font(Font.BOLD, 15));
+    messageLabel.setBorder(BorderFactory.createEmptyBorder(4, 2, 0, 0));
+
+    final JPanel top = new JPanel(new BorderLayout(0, 12));
+    top.setOpaque(false);
+    top.add(searchCard, BorderLayout.NORTH);
+    top.add(messageLabel, BorderLayout.CENTER);
+
+    resultsGrid.setOpaque(false);
+    final JPanel gridHolder = new JPanel(new BorderLayout());
+    gridHolder.setBackground(UiTheme.PAGE);
+    gridHolder.add(resultsGrid, BorderLayout.NORTH);
+    final JScrollPane scroll = new JScrollPane(gridHolder);
+    scroll.setBorder(BorderFactory.createEmptyBorder());
+    scroll.getViewport().setBackground(UiTheme.PAGE);
+    scroll.getVerticalScrollBar().setUnitIncrement(16);
+
+    final JPanel area = new JPanel(new BorderLayout(0, GAP));
+    area.setOpaque(false);
+    area.add(top, BorderLayout.NORTH);
+    area.add(scroll, BorderLayout.CENTER);
+    return area;
+  }
+
+  /**
+   * Creates a small grey caption above a filter.
+   *
+   * @param text caption text
+   * @return the caption label
+   */
+  private static JLabel caption(String text) {
+    final JLabel label = UiTheme.label(text, Font.BOLD, 11, UiTheme.MUTED);
+    label.setBorder(BorderFactory.createEmptyBorder(0, 0, 6, 0));
+    return label;
+  }
+
+  /**
+   * Gives a filter drop-down the app font and a white background.
+   *
+   * @param box the drop-down to style
+   */
+  private static void styleChoice(JComboBox<String> box) {
+    box.setFont(UiTheme.font(Font.PLAIN, 13));
+    box.setBackground(Color.WHITE);
+  }
+
+  /**
+   * Adds a component to a vertical sidebar, left-aligned and stretched to the sidebar width.
+   *
+   * @param column the vertical panel
+   * @param component the component to add
+   */
+  private static void addLeft(JPanel column, Component component) {
+    if (component instanceof JComponent) {
+      ((JComponent) component).setAlignmentX(Component.LEFT_ALIGNMENT);
+    }
+    component.setMaximumSize(new Dimension(Integer.MAX_VALUE, component.getPreferredSize().height));
+    column.add(component);
   }
 
   /**
@@ -190,7 +331,7 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
    * @return accessible label for the supplied control
    */
   private static JLabel labelFor(String text, JComboBox<String> box) {
-    final JLabel label = new JLabel(text);
+    final JLabel label = caption(text);
     label.setLabelFor(box);
     return label;
   }
@@ -469,7 +610,7 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
    */
   private void showMessage(String message, boolean isError) {
     messageLabel.setText(message);
-    messageLabel.setForeground(isError ? ERROR_COLOR : Color.DARK_GRAY);
+    messageLabel.setForeground(isError ? UiTheme.ERROR : UiTheme.TEXT);
   }
 
   /**
