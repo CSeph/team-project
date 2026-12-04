@@ -428,6 +428,11 @@ The shared Supabase database has tables for categories, warnings, and comments. 
 - **6a.** The user cancels before submitting.
   1. The system discards the warning draft and returns to the warning list.
 
+- **6b.** The user returns to movie details while editing a draft.
+  1. The system offers to keep editing, save the draft, or discard it.
+  2. If saved, the draft stays on this computer for the same account and movie, including after the application restarts.
+  3. When the user opens the warning submission form again, the system offers to restore the saved draft or start fresh.
+
 ### Use Case 15: Comment on a Trigger Warning
 
 **Primary actor:** User writing a comment about a trigger warning

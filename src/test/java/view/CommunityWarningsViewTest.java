@@ -6,6 +6,9 @@ import entity.TriggerCategory;
 import entity.TriggerWarning;
 import entity.WarningComment;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import use_case.submit_warning.SubmitWarningInteractor;
 
 import javax.swing.JButton;
@@ -142,6 +145,102 @@ class CommunityWarningsViewTest {
             undo.doClick(0);
             assertEquals("", description.getText());
             assertFalse(undo.isEnabled());
+        });
+    }
+
+    @Test
+    void rejectedSubmissionKeepsTheDescriptionAndUndoHistory() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            CommunityWarningsView view = open("film-a", "Alice");
+            view.openSubmitForm();
+            combo(view, "Category").setSelectedItem(TriggerCategory.OTHER);
+            combo(view, "Severity").setSelectedItem(SeverityThreshold.HIGH);
+            JTextComponent description = text(view, "Warning description");
+            description.setText("Original text");
+            description.setText("Edited text");
+
+            button(view, "Submit warning").doClick(0);
+            assertTrue(store.findWarningsByMediaId("film-a").isEmpty());
+            assertEquals("Edited text", description.getText());
+            button(view, "Undo").doClick(0);
+            assertEquals("Original text", description.getText());
+
+            spinner(view, "End time seconds").setValue(1);
+            button(view, "Submit warning").doClick(0);
+            assertEquals("Original text", store.findWarningsByMediaId("film-a").get(0).getDescription());
+        });
+    }
+
+    @Test
+    void savedDraftSurvivesRestartOnlyForTheSameUserAndMovie(@TempDir Path folder) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            CommunityWarningsView.Drafts drafts = new CommunityWarningsView.Drafts(folder);
+            CommunityWarningsView draftView = new CommunityWarningsView("film-a", "Alice", store, drafts);
+            draftView.openSubmitForm();
+            combo(draftView, "Category").setSelectedItem(TriggerCategory.OTHER);
+            combo(draftView, "Severity").setSelectedItem(SeverityThreshold.HIGH);
+            text(draftView, "Warning description").setText("A flashing scene");
+            var seconds = (JSpinner.NumberEditor) spinner(draftView, "End time seconds").getEditor();
+            seconds.getTextField().setText("12");
+
+            assertFalse(draftView.confirmLeaving(() -> 0));
+            assertEquals("A flashing scene", text(draftView, "Warning description").getText());
+            assertTrue(draftView.confirmLeaving(() -> 1));
+            assertTrue(store.findWarningsByMediaId("film-a").isEmpty());
+
+            CommunityWarningsView.Drafts afterRestart = new CommunityWarningsView.Drafts(folder);
+            CommunityWarningsView otherUser = new CommunityWarningsView("film-a", "Bob", store, afterRestart);
+            otherUser.openSubmitForm(() -> { throw new AssertionError("Draft leaked to another user"); });
+            assertEquals("", text(otherUser, "Warning description").getText());
+
+            CommunityWarningsView otherMovie = new CommunityWarningsView("film-b", "Alice", store, afterRestart);
+            otherMovie.openSubmitForm(() -> { throw new AssertionError("Draft leaked to another movie"); });
+            assertEquals("", text(otherMovie, "Warning description").getText());
+
+            CommunityWarningsView restored = new CommunityWarningsView("film-a", "Alice", store, afterRestart);
+            restored.setSubmitWarning(new SubmitWarningInteractor(store, restored));
+            restored.openSubmitForm(() -> 0);
+            assertEquals("A flashing scene", text(restored, "Warning description").getText());
+            assertEquals(TriggerCategory.OTHER, combo(restored, "Category").getSelectedItem());
+            assertEquals(SeverityThreshold.HIGH, combo(restored, "Severity").getSelectedItem());
+            var restoredSeconds = (JSpinner.NumberEditor) spinner(restored, "End time seconds").getEditor();
+            assertEquals("12", restoredSeconds.getTextField().getText());
+            button(restored, "Submit warning").doClick(0);
+            assertEquals(12, store.findWarningsByMediaId("film-a").get(0).getEndSeconds());
+            CommunityWarningsView reopened = new CommunityWarningsView("film-a", "Alice", store,
+                    new CommunityWarningsView.Drafts(folder));
+            reopened.openSubmitForm(() -> { throw new AssertionError("Submitted draft reappeared"); });
+            assertEquals("", text(reopened, "Warning description").getText());
+        });
+    }
+
+    @Test
+    void failedDraftSaveKeepsTheFormOpen(@TempDir Path folder) throws Exception {
+        Path notADirectory = Files.createFile(folder.resolve("blocked"));
+        SwingUtilities.invokeAndWait(() -> {
+            CommunityWarningsView view = new CommunityWarningsView("film-a", "Alice", store,
+                    new CommunityWarningsView.Drafts(notADirectory));
+            view.openSubmitForm();
+            text(view, "Warning description").setText("Keep these edits");
+            assertFalse(view.confirmLeaving(() -> 1));
+            assertEquals("Keep these edits", text(view, "Warning description").getText());
+            find(view, JLabel.class, label -> label.getText().contains("Could not save the warning draft"));
+        });
+    }
+
+    @Test
+    void emptyAndDiscardedDraftsDoNotPromptForRestoration() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            CommunityWarningsView.Drafts drafts = new CommunityWarningsView.Drafts();
+            CommunityWarningsView view = new CommunityWarningsView("film-a", "Alice", store, drafts);
+            view.openSubmitForm();
+            assertTrue(view.confirmLeaving(() -> { throw new AssertionError("Empty draft prompted"); }));
+            text(view, "Warning description").setText("Discard this draft");
+            assertTrue(view.confirmLeaving(() -> 2));
+
+            CommunityWarningsView reopened = new CommunityWarningsView("film-a", "Alice", store, drafts);
+            reopened.openSubmitForm(() -> { throw new AssertionError("Discarded draft reappeared"); });
+            assertEquals("", text(reopened, "Warning description").getText());
         });
     }
 

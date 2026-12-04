@@ -76,6 +76,8 @@ import java.util.stream.Stream;
 public class AppBuilder {
     private static final String COMMUNITY_VIEW = "community warnings";
     private final JPanel communityCard = new JPanel(new BorderLayout());
+    private final CommunityWarningsView.Drafts communityDrafts = new CommunityWarningsView.Drafts(
+            Path.of(System.getProperty("user.home"), ".trigger-warnings", "drafts"));
     private final JPanel cardPanel = new JPanel();
     private final CardLayout cardLayout = new CardLayout();
     final UserFactory userFactory = new UserFactory();
@@ -218,13 +220,14 @@ public class AppBuilder {
 
     private void showCommunityWarnings(String movieId, boolean openSubmitForm) {
         final CommunityWarningsView warnings = new CommunityWarningsView(movieId,
-                userDataAccessObject.getCurrentUsername(), communityWarnings);
+                userDataAccessObject.getCurrentUsername(), communityWarnings, communityDrafts);
         warnings.setSubmitWarning(new SubmitWarningInteractor(communityWarnings, warnings));
-        if (openSubmitForm) {
-            warnings.openSubmitForm();
-        }
         final JButton back = new JButton("Back to movie details");
-        back.addActionListener(event -> viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME));
+        back.addActionListener(event -> {
+            if (warnings.confirmLeaving()) {
+                viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME);
+            }
+        });
         final JPanel navigation = new JPanel(new FlowLayout(FlowLayout.LEADING));
         navigation.add(back);
         communityCard.removeAll();
@@ -233,6 +236,9 @@ public class AppBuilder {
         viewSwitcher.switchTo(COMMUNITY_VIEW);
         communityCard.revalidate();
         communityCard.repaint();
+        if (openSubmitForm) {
+            warnings.openSubmitForm();
+        }
     }
 
     /**

@@ -3,6 +3,9 @@ package view;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
 import entity.TriggerWarning;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 import use_case.community.CommunityWarningQueries;
 import use_case.submit_warning.SubmitWarningInputBoundary;
 import use_case.submit_warning.SubmitWarningInputData;
@@ -21,6 +24,7 @@ import javax.swing.JFormattedTextField;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.SpinnerNumberModel;
@@ -34,11 +38,22 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.text.ParseException;
+import java.util.UUID;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Locale;
 import java.util.OptionalInt;
 import java.util.function.Function;
+import java.util.function.IntSupplier;
 
 /** Movie-specific community warning and review forms. */
 public final class CommunityWarningsView extends JPanel implements SubmitWarningOutputBoundary {
@@ -69,6 +84,10 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     private final TimePicker endTime = new TimePicker("End time");
     private final WarningDescriptionEditor description = new WarningDescriptionEditor();
     private final WarningDetailsView warningDetails;
+    private final Drafts drafts;
+    private final Draft emptyDraft;
+    private Draft savedDraft;
+    private String visibleCard = REVIEW;
 
     private SubmitWarningInputBoundary submitWarning;
 
@@ -88,17 +107,28 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     }
 
     public CommunityWarningsView(String movieId, String authorId, CommunityWarningQueries queries) {
-        this(movieId, authorId, queries, warningId -> OptionalInt.empty(), null);
+        this(movieId, authorId, queries, new Drafts());
+    }
+
+    public CommunityWarningsView(String movieId, String authorId, CommunityWarningQueries queries, Drafts drafts) {
+        this(movieId, authorId, queries, warningId -> OptionalInt.empty(), null, drafts);
     }
 
     /** Accepts a community confidence percentage and a review action when available. */
     public CommunityWarningsView(String movieId, String authorId, CommunityWarningQueries queries,
                                  Function<String, OptionalInt> confidenceScore, AccuracyReviewAction submitAccuracy) {
+        this(movieId, authorId, queries, confidenceScore, submitAccuracy, new Drafts());
+    }
+
+    private CommunityWarningsView(String movieId, String authorId, CommunityWarningQueries queries,
+                                  Function<String, OptionalInt> confidenceScore,
+                                  AccuracyReviewAction submitAccuracy, Drafts drafts) {
         super(new BorderLayout(0, 8));
         this.movieId = movieId;
         this.authorId = authorId;
         this.queries = queries;
         this.confidenceScore = confidenceScore;
+        this.drafts = drafts;
 
         setBackground(CommunityFormStyle.PAGE);
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
@@ -111,6 +141,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         add(status, BorderLayout.SOUTH);
         categories.setModel(new DefaultComboBoxModel<>(queries.listCategories().toArray(new TriggerCategory[0])));
         categories.setSelectedItem(null);
+        emptyDraft = captureDraft();
         refreshWarnings(null);
     }
 
@@ -118,12 +149,113 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         this.submitWarning = submitWarning;
     }
 
-    /** Opens a new warning form for the movie associated with this view. */
+    /** Opens the warning form, offering to restore a saved draft for this movie. */
     public void openSubmitForm() {
-        if (!requireSignIn()) {
+        openSubmitForm(() -> chooseDraftOption("Restore your saved warning draft?",
+                "Restore draft", "Start fresh"));
+    }
+
+    void openSubmitForm(IntSupplier choose) {
+        if (!requireSignIn() || WARNING.equals(visibleCard)) {
             return;
         }
+        Draft previous;
+        try {
+            previous = drafts.get(draftKey());
+        } catch (IOException | IllegalArgumentException | JSONException error) {
+            savedDraft = null;
+            showCard(WARNING);
+            prepareFailView("Could not read the saved warning draft.");
+            return;
+        }
+        if (previous != null) {
+            int selection = choose.getAsInt();
+            if (selection == 0) {
+                restoreDraft(previous);
+            } else if (selection == 1) {
+                if (!removeSavedDraft()) {
+                    return;
+                }
+                clearWarning();
+                previous = null;
+            } else {
+                return;
+            }
+        }
+        savedDraft = previous;
         showCard(WARNING);
+    }
+
+    /** Handles attempts to leave the Community screen for movie details. */
+    public boolean confirmLeaving() {
+        return confirmLeaving(() -> chooseDraftOption("Save your warning draft before leaving?",
+                "Keep editing", "Save draft", "Discard draft"));
+    }
+
+    boolean confirmLeaving(IntSupplier choose) {
+        if (!WARNING.equals(visibleCard)) {
+            return true;
+        }
+        Draft current = captureDraft();
+        Draft saved = savedDraft == null ? emptyDraft : savedDraft;
+        if (current.equals(saved)) {
+            return true;
+        }
+        int selection = choose.getAsInt();
+        if (selection == 1) {
+            try {
+                drafts.put(draftKey(), current);
+                return true;
+            } catch (IOException error) {
+                prepareFailView("Could not save the warning draft. Your edits are still here.");
+                return false;
+            }
+        }
+        if (selection == 2) {
+            return removeSavedDraft();
+        }
+        return false;
+    }
+
+    private int chooseDraftOption(String message, String... options) {
+        return JOptionPane.showOptionDialog(this, message, "Warning draft", JOptionPane.DEFAULT_OPTION,
+                JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+    }
+
+    private boolean removeSavedDraft() {
+        try {
+            drafts.remove(draftKey());
+            savedDraft = null;
+            return true;
+        } catch (IOException error) {
+            prepareFailView("Could not delete the saved warning draft.");
+            return false;
+        }
+    }
+
+    private List<String> draftKey() {
+        return List.of(authorId, movieId);
+    }
+
+    private Draft captureDraft() {
+        TriggerCategory category = (TriggerCategory) categories.getSelectedItem();
+        return new Draft(category == null ? null : category.getName(),
+                (SeverityThreshold) severity.getSelectedItem(), startTime.draftValues(),
+                endTime.draftValues(), description.getText());
+    }
+
+    private void restoreDraft(Draft draft) {
+        clearWarning();
+        for (int i = 0; i < categories.getItemCount(); i++) {
+            if (categories.getItemAt(i).getName().equals(draft.category)) {
+                categories.setSelectedIndex(i);
+                break;
+            }
+        }
+        severity.setSelectedItem(draft.severity);
+        startTime.restoreDraftValues(draft.start);
+        endTime.restoreDraftValues(draft.end);
+        description.loadDraft(draft.description);
     }
 
     /** Opens details and optional accuracy feedback for a warning on this movie. */
@@ -189,8 +321,10 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         panel.add(actions(new JButton(description.undoAction())));
         panel.add(actions(CommunityFormStyle.action(button("Submit warning", this::submitWarning), true),
                 button("Cancel", () -> {
-                    clearWarning();
-                    showCard(REVIEW);
+                    if (removeSavedDraft()) {
+                        clearWarning();
+                        showCard(REVIEW);
+                    }
                 })));
         return panel;
     }
@@ -228,10 +362,12 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
 
     @Override
     public void prepareSuccessView(SubmitWarningOutputData result) {
+        boolean draftRemoved = removeSavedDraft();
         clearWarning();
         refreshWarnings(result.getWarningId());
         showCard(REVIEW);
-        status.setText(result.getConfirmation());
+        status.setText(draftRemoved ? result.getConfirmation()
+                : result.getConfirmation() + " The saved draft could not be deleted.");
     }
 
     @Override
@@ -277,6 +413,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     private void showCard(String name) {
         status.setText(" ");
         layout.show(cards, name);
+        visibleCard = name;
     }
 
     private void clearWarning() {
@@ -354,6 +491,109 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         return row;
     }
 
+    /** Stores warning drafts by account and movie. */
+    public static final class Drafts {
+        private final Map<List<String>, Draft> saved = new HashMap<>();
+        private final Path folder;
+
+        public Drafts() {
+            this(null);
+        }
+
+        public Drafts(Path folder) {
+            this.folder = folder;
+        }
+
+        private Path file(List<String> key) {
+            byte[] encoded = new JSONArray(key).toString().getBytes(StandardCharsets.UTF_8);
+            return folder.resolve(UUID.nameUUIDFromBytes(encoded) + ".json");
+        }
+
+        private Draft get(List<String> key) throws IOException {
+            if (folder == null) {
+                return saved.get(key);
+            }
+            try {
+                JSONObject data = new JSONObject(Files.readString(file(key)));
+                return new Draft(data.optString("category", null),
+                        data.has("severity") ? SeverityThreshold.valueOf(data.getString("severity")) : null,
+                        timeFields(data.getJSONArray("start")), timeFields(data.getJSONArray("end")),
+                        data.getString("description"));
+            } catch (NoSuchFileException missing) {
+                return null;
+            }
+        }
+
+        private void put(List<String> key, Draft draft) throws IOException {
+            if (folder == null) {
+                saved.put(key, draft);
+                return;
+            }
+            JSONObject data = new JSONObject()
+                    .put("category", draft.category)
+                    .put("severity", draft.severity == null ? null : draft.severity.name())
+                    .put("start", new JSONArray(draft.start))
+                    .put("end", new JSONArray(draft.end))
+                    .put("description", draft.description);
+            Files.createDirectories(folder);
+            Path temporary = Files.createTempFile(folder, "draft-", ".tmp");
+            try {
+                Files.writeString(temporary, data.toString());
+                try {
+                    Files.move(temporary, file(key), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException error) {
+                    Files.move(temporary, file(key), StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+        }
+
+        private void remove(List<String> key) throws IOException {
+            if (folder == null) {
+                saved.remove(key);
+            } else {
+                Files.deleteIfExists(file(key));
+            }
+        }
+
+        private static List<String> timeFields(JSONArray data) {
+            return List.of(data.getString(0), data.getString(1), data.getString(2));
+        }
+    }
+
+    private static final class Draft {
+        private final String category;
+        private final SeverityThreshold severity;
+        private final List<String> start;
+        private final List<String> end;
+        private final String description;
+
+        Draft(String category, SeverityThreshold severity, List<String> start,
+              List<String> end, String description) {
+            this.category = category;
+            this.severity = severity;
+            this.start = start;
+            this.end = end;
+            this.description = description;
+        }
+
+        @Override
+        public boolean equals(Object object) {
+            if (!(object instanceof Draft)) {
+                return false;
+            }
+            Draft other = (Draft) object;
+            return java.util.Objects.equals(category, other.category) && severity == other.severity
+                    && start.equals(other.start) && end.equals(other.end) && description.equals(other.description);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(category, severity, start, end, description);
+        }
+    }
+
     private static final class TimePicker extends JPanel {
         private final JSpinner hours;
         private final JSpinner minutes;
@@ -405,10 +645,24 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
             return readValue(hours) * 3600 + readValue(minutes) * 60 + readValue(seconds);
         }
 
+        List<String> draftValues() {
+            return List.of(editor(hours).getText(), editor(minutes).getText(), editor(seconds).getText());
+        }
+
+        void restoreDraftValues(List<String> values) {
+            editor(hours).setText(values.get(0));
+            editor(minutes).setText(values.get(1));
+            editor(seconds).setText(values.get(2));
+        }
+
+        private static JFormattedTextField editor(JSpinner spinner) {
+            return ((JSpinner.NumberEditor) spinner.getEditor()).getTextField();
+        }
+
         void reset() {
             for (JSpinner spinner : List.of(hours, minutes, seconds)) {
                 spinner.setValue(0);
-                ((JSpinner.NumberEditor) spinner.getEditor()).getTextField().setValue(0);
+                editor(spinner).setValue(0);
             }
         }
     }

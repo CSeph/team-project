@@ -59,7 +59,7 @@ final class WarningDescriptionEditor extends JTextArea {
                           AttributeSet attrs) throws BadLocationException {
         String replacement = text == null ? "" : text;
         if (!restoring && !getDocument().getText(offset, length).equals(replacement)) {
-          Snapshot previous = new Snapshot(getText(), getCaretPosition());
+          Snapshot previous = new Snapshot(getText(), getCaret().getDot(), getCaret().getMark());
           editor.replace(offset, length, replacement, attrs);
           history.addFirst(previous);
           if (history.size() > HISTORY_LIMIT) {
@@ -78,7 +78,11 @@ final class WarningDescriptionEditor extends JTextArea {
   }
 
   void clearDraft() {
-    restore(new Snapshot("", 0));
+    loadDraft("");
+  }
+
+  void loadDraft(String text) {
+    restore(new Snapshot(text, text.length(), text.length()));
     history.clear();
     undo.setEnabled(false);
   }
@@ -87,7 +91,8 @@ final class WarningDescriptionEditor extends JTextArea {
     restoring = true;
     try {
       setText(snapshot.text);
-      setCaretPosition(snapshot.caret);
+      setCaretPosition(snapshot.mark);
+      moveCaretPosition(snapshot.dot);
     } finally {
       restoring = false;
     }
@@ -96,11 +101,13 @@ final class WarningDescriptionEditor extends JTextArea {
   /** Immutable memento owned by the description editor. */
   private static final class Snapshot {
     private final String text;
-    private final int caret;
+    private final int dot;
+    private final int mark;
 
-    private Snapshot(String text, int caret) {
+    private Snapshot(String text, int dot, int mark) {
       this.text = text;
-      this.caret = caret;
+      this.dot = dot;
+      this.mark = mark;
     }
   }
 }
