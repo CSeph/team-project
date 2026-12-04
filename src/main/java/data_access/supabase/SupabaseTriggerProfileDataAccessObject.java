@@ -289,10 +289,15 @@ public class SupabaseTriggerProfileDataAccessObject implements TriggerProfileDat
             }
         }
 
-        // 4. Update password only if the user entered one.
+        // 4. Update password only if the user entered a different one.
         if (newPassword != null && !newPassword.isBlank()) {
             try {
-                changePasswordDataAccessObject.changePassword(newPassword);
+                boolean isSamePassword =
+                        authDataAccessObject.isCurrentPassword(newPassword);
+
+                if (!isSamePassword) {
+                    changePasswordDataAccessObject.changePassword(newPassword);
+                }
             }
             catch (RuntimeException exception) {
                 throw new TriggerProfileDataAccessException(

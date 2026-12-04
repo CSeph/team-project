@@ -305,4 +305,73 @@ public final class SupabaseAuthDataAccessObject {
         }
         currentSession = currentSession.withUsername(newUsername);
     }
+
+    /**
+     * Checks whether the supplied password is the current user's password.
+     * This does not replace or modify the current session.
+     *
+     * @param password the password to check
+     * @return true if it is the current password, false otherwise
+     */
+    public boolean isCurrentPassword(String password) {
+
+        if (currentSession == null) {
+            throw new IllegalStateException(
+                    "You must be logged in to check your password.");
+        }
+
+        if (password == null || password.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Password cannot be empty.");
+        }
+
+        try {
+            // Look up the user's internal Supabase email.
+            final String email =
+                    findInternalEmail(currentSession.getUsername());
+
+            final JSONObject body = new JSONObject()
+                    .put("email", email)
+                    .put("password", password);
+
+            // Authenticate separately without changing currentSession.
+            final HttpResponse<String> response = httpClient.request(
+                    "POST",
+                    "auth/v1/token?grant_type=password",
+                    null,
+                    body.toString(),
+                    null
+            );
+
+            if (response.statusCode() >= 200
+                    && response.statusCode() < 300) {
+                return true;
+            }
+
+            // Only treat an invalid-password response as a mismatch.
+            final String responseBody = response.body();
+
+            if (responseBody != null
+                    && responseBody.toLowerCase().contains(
+                    "invalid login credentials")) {
+                return false;
+            }
+
+            throw new IllegalStateException(
+                    "Could not verify the password. HTTP status: "
+                            + response.statusCode());
+
+        } catch (IOException exception) {
+            throw new IllegalStateException(
+                    "Could not connect to Supabase while checking the password.",
+                    exception);
+
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+
+            throw new IllegalStateException(
+                    "Password verification was interrupted.",
+                    exception);
+        }
+    }
 }
