@@ -2,6 +2,10 @@ package use_case.timeline;
 
 import entity.warning.ConsolidatedTriggerWarning;
 import entity.warning.TriggerWarningEntry;
+import entity.TriggerCategory;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,13 +51,10 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     if (entries == null || entries.isEmpty()) {
       return List.of();
     }
-    // TODO(consolidation-2): Partition entries by (mediaId, category), and separate entries whose
-    //   location.isSpecified() is true (e.g., TimeSpanLocation / PageSpanLocation) from
-    //   UnspecifiedLocation entries so untimed DTDD/whole-media entries merge only with other
-    //   untimed entries in the same category.
-    List<TriggerWarningEntry> orderedEntries = new ArrayList<>();
-    List<TriggerWarningEntry> unorderedEntries = new ArrayList<>();
 
+    final Map<PartitionKey, List<TriggerWarningEntry>> partitions = partition(entries);
+    throw new UnsupportedOperationException("TODO: implement SmartWarningConsolidator.consolidate");
+  }
     // TODO(consolidation-3): Within each timed partition, sort by startMillis then endMillis and
     //   split into clusters whenever ANY split condition holds:
     //     a) gap between current entry's startMillis and cluster's maxEndMillis > maxGapMillis,
@@ -86,7 +87,48 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     //       confidence = round(clamp(100 * ((1 - w_rev) * S_base + w_rev * S_review), 0, 100))
     //
     // TODO(consolidation-6): Sort final warnings deterministically (specified TimeSpanLocations by
-    //   startMillis first, then remaining warnings) and return List.copyOf(result).
-    throw new UnsupportedOperationException("TODO: implement SmartWarningConsolidator.consolidate");
+    //   startMillis first, then remaining warnings) and return List.copyOf(result)
+
+  private static Map<PartitionKey, List<TriggerWarningEntry>> partition(
+          List<TriggerWarningEntry> entries) {
+    final Map<PartitionKey, List<TriggerWarningEntry>> partitions = new LinkedHashMap<>();
+    for (TriggerWarningEntry entry : entries) {
+      final PartitionKey key = new PartitionKey(
+              entry.getMediaId(), entry.getCategory(), entry.getLocation().isSpecified()
+      );
+      partitions.computeIfAbsent(key, k -> new ArrayList<>()).add(entry);
+    }
+    return partitions;
+  }
+
+  private static final class PartitionKey {
+    private final String mediaId;
+    private final TriggerCategory category;
+    private final boolean specified;
+
+    private PartitionKey(String mediaId, TriggerCategory category, boolean specified) {
+      this.mediaId = mediaId;
+      this.category = category;
+      this.specified = specified;
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+      if (this == obj) {
+        return true;
+      }
+      if (!(obj instanceof PartitionKey)) {
+        return false;
+      }
+      final PartitionKey other = (PartitionKey) obj;
+      return specified == other.specified
+              && mediaId.equals(other.mediaId)
+              && category == other.category;
+    }
+
+    @Override
+    public int hashCode() {
+      return Objects.hash(mediaId, category, specified);
+    }
   }
 }
