@@ -1,0 +1,334 @@
+package view;
+
+import data_access.trigger_warning.InMemoryWarningDataAccessObject;
+import entity.SeverityThreshold;
+import entity.TriggerCategory;
+import entity.TriggerWarning;
+import entity.WarningComment;
+import org.junit.jupiter.api.Test;
+import use_case.submit_warning.SubmitWarningInteractor;
+
+import javax.swing.JButton;
+import javax.swing.KeyStroke;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JRadioButton;
+import javax.swing.JSpinner;
+import javax.swing.JTextArea;
+import javax.swing.SwingUtilities;
+import javax.swing.text.JTextComponent;
+import java.awt.Component;
+import java.awt.Container;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.OptionalInt;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CommunityWarningsViewTest {
+    private final InMemoryWarningDataAccessObject store = new InMemoryWarningDataAccessObject(List.of(TriggerCategory.OTHER));
+
+    @Test
+    void guestsCanViewWarningsButCannotSubmitOrReview() throws Exception {
+        TriggerCategory category = TriggerCategory.OTHER;
+        store.saveWarning(new TriggerWarning("first", "film-a", "Alice", category,
+                10, 15, "Flashes in the hallway", SeverityThreshold.HIGH));
+        SwingUtilities.invokeAndWait(() -> {
+            List<String> reviewed = new java.util.ArrayList<>();
+            CommunityWarningsView guest = new CommunityWarningsView("film-a", null, store,
+                    warningId -> java.util.OptionalInt.empty(),
+                    (id, start, end, description, severity) -> reviewed.add(id));
+            guest.openSubmitForm();
+            find(guest, JLabel.class, label -> "Sign in to submit a trigger warning.".equals(label.getText()));
+            button(guest, "View warning details").doClick(0);
+            find(guest, JLabel.class, label -> "Sign in to submit a review.".equals(label.getText()));
+            radio(guest, "Start time: Good").doClick(0);
+            assertFalse(button(guest, "Submit review").isEnabled());
+            button(guest, "Submit review").doClick(0);
+            assertTrue(reviewed.isEmpty());
+            assertEquals(1, store.findWarningsByMediaId("film-a").size());
+        });
+    }
+
+    @Test
+    void usersCanSubmitOtherWarningAndOpenDetails() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            CommunityWarningsView author = open("film-a", "Alice");
+            author.openSubmitForm();
+            text(author, "Warning description").setText("A sequence of flashing lights.");
+            combo(author, "Severity").setSelectedItem(SeverityThreshold.HIGH);
+            combo(author, "Category").setSelectedItem(TriggerCategory.OTHER);
+            assertFalse(visible(author).filter(JButton.class::isInstance).map(JButton.class::cast)
+                    .anyMatch(control -> "New category".equals(control.getText())));
+            spinner(author, "End time seconds").setValue(10);
+            button(author, "Submit warning").doClick(0);
+            author.openSubmitForm();
+            assertFalse(button(author, "Undo").isEnabled());
+
+            CommunityWarningsView reviewer = open("film-a", "Bob");
+            TriggerWarning saved = (TriggerWarning) warnings(reviewer).getSelectedValue();
+            assertEquals("film-a", saved.getMediaId());
+            assertEquals(0, saved.getStartSeconds());
+            assertEquals(10, saved.getEndSeconds());
+            assertEquals("Alice", saved.getAuthorId());
+            assertEquals("other", saved.getCategory().getName());
+            assertEquals("Other", saved.getCategory().getDisplayName());
+            assertEquals(SeverityThreshold.HIGH, saved.getSeverity());
+            button(reviewer, "View warning details").doClick(0);
+            find(reviewer, JLabel.class, label -> label.getText().contains("00:00:00 – 00:00:10"));
+            assertEquals("A sequence of flashing lights.",
+                    find(reviewer, JTextArea.class, area -> !area.isEditable()).getText());
+            button(reviewer, "Back to warning").doClick(0);
+            assertTrue(button(reviewer, "View warning details").isEnabled());
+
+            CommunityWarningsView otherMovie = open("film-b", "Bob");
+            assertEquals(0, warnings(otherMovie).getModel().getSize());
+            assertFalse(button(otherMovie, "View warning details").isEnabled());
+        });
+    }
+
+    @Test
+    void cancellingDiscardsTheWarningDraft() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            CommunityWarningsView view = open("film-a", "Alice");
+            button(view, "Add warning").doClick(0);
+            text(view, "Warning description").setText("A flashing scene.");
+            button(view, "Cancel").doClick(0);
+            assertTrue(store.findWarningsByMediaId("film-a").isEmpty());
+
+            button(view, "Add warning").doClick(0);
+            assertEquals("", text(view, "Warning description").getText());
+            assertFalse(button(view, "Undo").isEnabled());
+        });
+    }
+
+    @Test
+    void restoresDescriptionEditsThroughButtonAndShortcut() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            CommunityWarningsView view = open("film-a", "Alice");
+            view.openSubmitForm();
+            JTextComponent description = text(view, "Warning description");
+            JButton undo = button(view, "Undo");
+            assertFalse(undo.isEnabled());
+
+            combo(view, "Severity").setSelectedItem(SeverityThreshold.HIGH);
+            description.setText("Flashing lights");
+            description.setCaretPosition(description.getDocument().getLength());
+            description.replaceSelection(" in the hallway");
+            description.selectAll();
+            description.replaceSelection("A dark room");
+
+            undo.doClick(0);
+            assertEquals("Flashing lights in the hallway", description.getText());
+
+            KeyStroke ctrlZ = KeyStroke.getKeyStroke(KeyEvent.VK_Z, InputEvent.CTRL_DOWN_MASK);
+            KeyStroke commandZ = KeyStroke.getKeyStroke(KeyEvent.VK_Z, InputEvent.META_DOWN_MASK);
+            Object binding = description.getInputMap().get(ctrlZ);
+            assertEquals(binding, description.getInputMap().get(commandZ));
+            description.getActionMap().get(binding)
+                    .actionPerformed(new ActionEvent(description, ActionEvent.ACTION_PERFORMED, "undo"));
+            assertEquals("Flashing lights", description.getText());
+            assertEquals(SeverityThreshold.HIGH, combo(view, "Severity").getSelectedItem());
+
+            undo.doClick(0);
+            assertEquals("", description.getText());
+            assertFalse(undo.isEnabled());
+        });
+    }
+
+    @Test
+    void directReviewTargetsTheRequestedWarningOnThisMovie() throws Exception {
+        TriggerCategory category = TriggerCategory.community("Flashes", "Flashing lights");
+        store.saveWarning(new TriggerWarning("first", "film-a", "Alice", category,
+                10, 15, "First scene", SeverityThreshold.LOW));
+        store.saveWarning(new TriggerWarning("second", "film-a", "Alice", category,
+                20, 25, "Second scene", SeverityThreshold.HIGH));
+        store.saveWarning(new TriggerWarning("foreign", "film-b", "Alice", category,
+                20, 25, "Different movie", SeverityThreshold.HIGH));
+        SwingUtilities.invokeAndWait(() -> {
+            CommunityWarningsView view = open("film-a", "Bob");
+            view.openReviewForm("foreign");
+            assertFalse(button(view, "View warning details").isEnabled());
+            view.openReviewForm("second");
+            find(view, JLabel.class, label -> label.getText().contains("00:00:20 – 00:00:25"));
+            assertEquals("Second scene", find(view, JTextArea.class, area -> !area.isEditable()).getText());
+        });
+    }
+
+    @Test
+    void detailsOfferAccuracyReviewWithoutCommunityComments() throws Exception {
+        TriggerCategory category = TriggerCategory.community("Flashes", "Flashing lights");
+        store.saveWarning(new TriggerWarning("first", "film-a", "Alice", category,
+                10, 15, "First scene", SeverityThreshold.HIGH));
+        SwingUtilities.invokeAndWait(() -> {
+            store.addCommentIfWarningExists(new WarningComment("first", "Alice", "Existing comment"));
+
+            List<String> submitted = new ArrayList<>();
+            CommunityWarningsView view = new CommunityWarningsView("film-a", "Bob", store,
+                    id -> OptionalInt.of(87), (id, start, end, description, severity) ->
+                            submitted.add(id + "/" + start + "/" + end + "/" + description + "/" + severity));
+            assertFalse(find(view, JTextArea.class, area -> !area.isEditable()).getText().contains("Existing comment"));
+            button(view, "View warning details").doClick(0);
+            find(view, JLabel.class, label -> "Community confidence score: 87%".equals(label.getText()));
+            assertEquals("First scene", find(view, JTextArea.class, area -> !area.isEditable()).getText());
+            assertFalse(visible(view).filter(JButton.class::isInstance).map(JButton.class::cast)
+                    .anyMatch(button -> "Post comment".equals(button.getText())));
+            assertFalse(visible(view).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                    .anyMatch(label -> "Community comments".equals(label.getText())));
+            assertEquals(1, visible(view).filter(JTextArea.class::isInstance).count());
+            assertFalse(button(view, "Submit review").isEnabled());
+            radio(view, "Start time: Good").doClick(0);
+            button(view, "Submit review").doClick(0);
+            radio(view, "Start time: Too early").doClick(0);
+            radio(view, "End time: Too late").doClick(0);
+            radio(view, "Description: Inaccurate").doClick(0);
+            radio(view, "Severity: Accurate").doClick(0);
+            assertFalse(radio(view, "Start time: Good").isSelected());
+            assertTrue(radio(view, "Start time: Too early").isSelected());
+            assertTrue(radio(view, "End time: Too late").isSelected());
+            assertTrue(radio(view, "Description: Inaccurate").isSelected());
+            assertTrue(radio(view, "Severity: Accurate").isSelected());
+            button(view, "Submit review").doClick(0);
+            button(view, "Cancel review").doClick(0);
+
+            assertFalse(visible(view).filter(JRadioButton.class::isInstance).map(JRadioButton.class::cast)
+                    .anyMatch(JRadioButton::isSelected));
+            assertFalse(button(view, "Submit review").isEnabled());
+            assertEquals(List.of("first/GOOD/null/null/null", "first/TOO_EARLY/TOO_LATE/INACCURATE/ACCURATE"),
+                    submitted);
+            assertEquals(1, store.findCommentsByWarningId("first").size());
+
+            CommunityWarningsView unconnected = open("film-a", "Alice");
+            unconnected.openReviewForm("first");
+            find(unconnected, JLabel.class, label -> "Community confidence score: Unavailable".equals(label.getText()));
+            radio(unconnected, "Description: Accurate").doClick(0);
+            assertFalse(button(unconnected, "Submit review").isEnabled());
+        });
+    }
+
+    @Test
+    void warningFormAcceptsClockTimesAndDisplaysThemInDetails() throws Exception {
+        store.addCategoryIfAbsent(TriggerCategory.community("Flashes", "Flashing lights"));
+        SwingUtilities.invokeAndWait(() -> {
+            CommunityWarningsView view = open("film-a", "Alice");
+            button(view, "Add warning").doClick(0);
+            combo(view, "Category").setSelectedIndex(0);
+            combo(view, "Severity").setSelectedItem(SeverityThreshold.HIGH);
+            text(view, "Warning description").setText("Flashes near the end.");
+            JSpinner startHours = spinner(view, "Start time hours");
+            assertTrue(startHours.isEnabled());
+            startHours.setValue(1);
+            spinner(view, "Start time minutes").setValue(2);
+            spinner(view, "Start time seconds").setValue(11);
+            spinner(view, "End time hours").setValue(1);
+            spinner(view, "End time minutes").setValue(2);
+            spinner(view, "End time seconds").setValue(10);
+            button(view, "Submit warning").doClick(0);
+            assertTrue(store.findWarningsByMediaId("film-a").isEmpty());
+
+            var editor = (JSpinner.NumberEditor) spinner(view, "Start time seconds").getEditor();
+            editor.getTextField().setText("10");
+            button(view, "Submit warning").doClick(0);
+            assertTrue(store.findWarningsByMediaId("film-a").isEmpty());
+
+            editor.getTextField().setText("60");
+            button(view, "Submit warning").doClick(0);
+            assertTrue(store.findWarningsByMediaId("film-a").isEmpty());
+
+            editor.getTextField().setText("3");
+            button(view, "Submit warning").doClick(0);
+            TriggerWarning saved = store.findWarningsByMediaId("film-a").get(0);
+            assertEquals(3723, saved.getStartSeconds());
+            assertEquals(3730, saved.getEndSeconds());
+            button(view, "View warning details").doClick(0);
+            find(view, JLabel.class, label -> label.getText().contains("01:02:03 – 01:02:10"));
+        });
+    }
+
+    @Test
+    void previousWarningsFromDifferentAuthorsRemainVisible() throws Exception {
+        TriggerCategory category = TriggerCategory.community("Flashes", "Flashing lights");
+        store.addCategoryIfAbsent(category);
+        store.saveWarning(new TriggerWarning("first", "film-a", "Alice", category, null, null,
+                "First warning", SeverityThreshold.HIGH));
+        SwingUtilities.invokeAndWait(() -> {
+            CommunityWarningsView bob = open("film-a", "Bob");
+            button(bob, "Add warning").doClick(0);
+            combo(bob, "Category").setSelectedIndex(0);
+            combo(bob, "Severity").setSelectedItem(SeverityThreshold.LOW);
+            text(bob, "Warning description").setText("Second warning");
+            spinner(bob, "End time seconds").setValue(10);
+            button(bob, "Submit warning").doClick(0);
+
+            JList<?> entries = warnings(bob);
+            assertEquals(2, entries.getModel().getSize());
+            assertEquals("Bob", ((TriggerWarning) entries.getSelectedValue()).getAuthorId());
+            entries.setSelectedIndex(0);
+            assertEquals("Alice", ((TriggerWarning) entries.getSelectedValue()).getAuthorId());
+            button(bob, "View warning details").doClick(0);
+            assertEquals("First warning", find(bob, JTextArea.class, area -> !area.isEditable()).getText());
+            button(bob, "Back to warning").doClick(0);
+            assertEquals(2, warnings(bob).getModel().getSize());
+            warnings(bob).setSelectedIndex(1);
+            button(bob, "View warning details").doClick(0);
+            assertEquals("Second warning", find(bob, JTextArea.class, area -> !area.isEditable()).getText());
+        });
+    }
+
+    private static JList<?> warnings(Container root) {
+        return (JList<?>) field(root, "Submitted warnings");
+    }
+
+    private static JRadioButton radio(Container root, String name) {
+        return find(root, JRadioButton.class, option -> name.equals(option.getAccessibleContext().getAccessibleName()));
+    }
+
+    private CommunityWarningsView open(String movieId, String authorId) {
+        CommunityWarningsView view = new CommunityWarningsView(movieId, authorId, store);
+        view.setSubmitWarning(new SubmitWarningInteractor(store, view));
+        return view;
+    }
+
+    private static JSpinner spinner(Container root, String label) {
+        return find(root, JSpinner.class, control -> label.equals(control.getAccessibleContext().getAccessibleName()));
+    }
+
+    private static JButton button(Container root, String caption) {
+        return find(root, JButton.class, component -> caption.equals(component.getText()));
+    }
+
+    private static Component field(Container root, String caption) {
+        return find(root, JLabel.class, label -> caption.equals(label.getText())).getLabelFor();
+    }
+
+    private static JTextComponent text(Container root, String caption) {
+        return (JTextComponent) field(root, caption);
+    }
+
+    private static JComboBox<?> combo(Container root, String caption) {
+        return (JComboBox<?>) field(root, caption);
+    }
+
+    private static <T extends Component> T find(Container root, Class<T> type, Predicate<T> matches) {
+        return visible(root).filter(type::isInstance).map(type::cast).filter(matches).findFirst()
+                .orElseThrow(() -> new AssertionError("Missing visible " + type.getSimpleName()));
+    }
+
+    private static Stream<Component> visible(Component component) {
+        if (component instanceof Container) {
+            Stream<Component> children = Arrays.stream(((Container) component).getComponents())
+                    .filter(Component::isVisible).flatMap(CommunityWarningsViewTest::visible);
+            return Stream.concat(Stream.of(component), children);
+        }
+        return Stream.of(component);
+    }
+}

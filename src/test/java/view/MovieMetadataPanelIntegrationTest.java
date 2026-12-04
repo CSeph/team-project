@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.ArrayList;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JTable;
@@ -27,6 +28,27 @@ import org.junit.jupiter.api.Test;
 
 @Tag("integration")
 class MovieMetadataPanelIntegrationTest {
+  @Test
+  void communityActionsUseTheLoadedMovieId() throws Exception {
+    SwingUtilities.invokeAndWait(() -> {
+      final MovieMetadataViewModel model = new MovieMetadataViewModel();
+      final MovieMetadataPanel panel = new MovieMetadataPanel(model, id -> {});
+      final List<String> opened = new ArrayList<>();
+      panel.setCommunityActions(id -> opened.add("submit:" + id), id -> opened.add("view:" + id));
+
+      final JButton add = (JButton) named(panel, "addTriggerWarningButton");
+      final JButton view = (JButton) named(panel, "communityWarningsButton");
+      assertFalse(add.isEnabled());
+
+      model.showMovie(new Movie("film-42", "Example", 2020, null, List.of(), 0, ""));
+      add.doClick(0);
+      view.doClick(0);
+      model.beginLoading();
+      assertFalse(add.isEnabled());
+      assertEquals(List.of("submit:film-42", "view:film-42"), opened);
+    });
+  }
+
   /**
    * Checks behavior with movie metadata with raw provider IDs, HTML-like text, and timed/untimed
    * warnings.

@@ -2,6 +2,10 @@ package app;
 
 import data_access.account.FileSavedMoviesDataAccessObject;
 import data_access.account.FileUserDataAccessObject;
+import data_access.trigger_warning.FileCommunityWarningDataAccessObject;
+import interface_adapter.movie_details.MovieMetadataViewModel;
+import entity.TriggerCategory;
+import use_case.submit_warning.SubmitWarningInteractor;
 import data_access.supabase.*;
 
 import entity.account.UserFactory;
@@ -67,8 +71,13 @@ import use_case.saved_movies.SavedMoviesDataAccessInterface;
 
 import javax.swing.*;
 import java.awt.*;
+import java.nio.file.Path;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class AppBuilder {
+    private static final String COMMUNITY_VIEW = "community warnings";
+    private final JPanel communityCard = new JPanel(new BorderLayout());
 
     private final JPanel cardPanel = new JPanel();
     private final CardLayout cardLayout = new CardLayout();
@@ -93,6 +102,12 @@ public class AppBuilder {
             supabaseChangePasswordDataAccessObject;
 
     private ProfileOverviewController profileOverviewController;
+    // DAO using local file storage
+    private final FileCommunityWarningDataAccessObject communityWarnings =
+            new FileCommunityWarningDataAccessObject(
+                    Path.of(System.getProperty("user.home"), ".trigger-warnings", "community.tsv"),
+                    Stream.concat(userDataAccessObject.getAvailableTriggerCategories().stream(), Stream.of(TriggerCategory.OTHER))
+                            .collect(Collectors.toList()));
 
     private SignupView signupView;
     private SignupViewModel signupViewModel;
@@ -211,6 +226,43 @@ public class AppBuilder {
         }
 
         return supabaseChangePasswordDataAccessObject;
+    }
+
+    /**
+     * Supplies movie retrieval and the pending-action presenter for an isolated UI test.
+     * <ul>
+     *   <li>Input: composition supplies movie ports and an informational-message callback.</li>
+     *   <li>Action: delegates construction and retains the parent-owned presenter.</li>
+     *   <li>Output: pending collection actions can be observed without a native dialog.</li>
+     * </ul>
+     *
+     * <p>SOLID: DIP injects presentation without changing account behavior. Pattern: Builder.</p>
+     *
+     * @param movies configured movie-provider ports
+     * @param unavailableAction callback receiving the unconnected collection action name
+     */
+    AppBuilder(MovieApiFactory movies, java.util.function.Consumer<String> unavailableAction) {
+        this(movies);
+        savedMoviesUnavailableAction = java.util.Objects.requireNonNull(unavailableAction);
+    }
+
+    /**
+     * Activates collection actions only when composition explicitly supplies ready storage.
+     * <ul>
+     *   <li>Input: the integrating feature supplies its authenticated saved-movie port.</li>
+     *   <li>Action: shares that port between movie details and the profile.</li>
+     *   <li>Output: subsequently installed views use connected Save and Remove behavior.</li>
+     * </ul>
+     *
+     * <p>SOLID: DIP selects storage through an interface. Pattern: Builder.</p>
+     *
+     * @param store ready saved-movie persistence supplied before installing the use cases
+     * @return this application builder
+     */
+    public AppBuilder withSavedMovies(SavedMoviesDataAccessInterface store) {
+        savedMovies = java.util.Objects.requireNonNull(store);
+        savedMoviesConnected = true;
+        return this;
     }
 
     public AppBuilder addSignupView() {
@@ -360,6 +412,38 @@ public class AppBuilder {
         return this;
     }
 
+    private void showCommunityWarnings(String movieId, boolean openSubmitForm) {
+        final CommunityWarningsView warnings = new CommunityWarningsView(movieId,
+                userDataAccessObject.getCurrentUsername(), communityWarnings);
+        warnings.setSubmitWarning(new SubmitWarningInteractor(communityWarnings, warnings));
+        if (openSubmitForm) {
+            warnings.openSubmitForm();
+        }
+        final JButton back = new JButton("Back to movie details");
+        back.addActionListener(event -> viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME));
+        final JPanel navigation = new JPanel(new FlowLayout(FlowLayout.LEADING));
+        navigation.add(back);
+        communityCard.removeAll();
+        communityCard.add(navigation, BorderLayout.NORTH);
+        communityCard.add(warnings, BorderLayout.CENTER);
+        viewSwitcher.switchTo(COMMUNITY_VIEW);
+        communityCard.revalidate();
+        communityCard.repaint();
+    }
+
+    /**
+     * Connects the movie provider to the existing search and selected-details screens.
+     *
+     * <ul>
+     *   <li>Input: configured movie ports and views registered through this builder.</li>
+     *   <li>Action: installs search/details and selects connected or pending saved actions.</li>
+     *   <li>Output: movie results appear normally; pending saves show an information dialog.</li>
+     * </ul>
+     *
+     * <p>SOLID: SRP delegates movie wiring to one composition component. Pattern: Builder.
+     *
+     * @return this builder for the existing application chain
+     */
     public AppBuilder addSearchMovieUseCase() {
 
         final MovieApiFactory movies = movieApi == null
@@ -386,6 +470,12 @@ public class AppBuilder {
                     viewSwitcher,
                     savedMoviesUnavailableAction);
         }
+        final MovieMetadataPanel movieDetails =
+                new MovieFeature(movies).install(cardPanel, searchMovieView, searchMovieViewModel,
+                        profileOverviewView, viewSwitcher, savedMovies(), profileOverviewViewModel);
+        cardPanel.add(communityCard, COMMUNITY_VIEW);
+        movieDetails.setCommunityActions(
+                id -> showCommunityWarnings(id, true), id -> showCommunityWarnings(id, false));
 
         if (searchSessionObserver == null) {
 
