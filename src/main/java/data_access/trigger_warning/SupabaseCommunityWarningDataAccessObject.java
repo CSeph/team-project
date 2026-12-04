@@ -88,18 +88,19 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
         JSONObject body = new JSONObject().put("id", warning.getId()).put("media_id", warning.getMediaId())
                 .put("category_name", warning.getCategory().getName()).put("description", warning.getDescription())
                 .put("severity", warning.getSeverity().name()).put("start_seconds", warning.getStartSeconds())
-                .put("end_seconds", warning.getEndSeconds());
+                .put("end_seconds", warning.getEndSeconds())
+                .put("contains_spoilers", warning.containsSpoilers());
         insert(WARNINGS, body, null);
     }
 
     @Override
     public List<TriggerWarning> findWarningsByMediaId(String mediaId) {
-        String query = "select=id,media_id,author_id,description,severity,start_seconds,end_seconds,"
+        String query = "select=id,media_id,author_id,description,severity,start_seconds,end_seconds,contains_spoilers,"
                 + CATEGORIES + "(name,display_name,description)&order=created_at,id&media_id=" + equalTo(mediaId);
         return read(WARNINGS, query, row -> new TriggerWarning(row.getString("id"), row.getString("media_id"),
                 row.getString("author_id"), category(row.getJSONObject(CATEGORIES)),
                 seconds(row, "start_seconds"), seconds(row, "end_seconds"), row.getString("description"),
-                SeverityThreshold.valueOf(row.getString("severity"))));
+                SeverityThreshold.valueOf(row.getString("severity")), row.optBoolean("contains_spoilers")));
     }
 
     @Override

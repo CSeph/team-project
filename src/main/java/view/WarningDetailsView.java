@@ -24,6 +24,9 @@ final class WarningDetailsView extends JPanel {
     private final JLabel level = label("", 12, Font.BOLD, ACCENT);
     private final JLabel metadata = label("", 13, Font.PLAIN, MUTED);
     private final JTextArea scene = area(2, SURFACE);
+    private final JButton revealSpoiler = new JButton("Reveal spoiler");
+    private JScrollPane descriptionPane;
+    private TriggerWarning displayedWarning;
     private final JLabel confidence = label("", 13, Font.BOLD, ACCENT);
     private final ButtonGroup startTime = new ButtonGroup();
     private final ButtonGroup endTime = new ButtonGroup();
@@ -74,8 +77,14 @@ final class WarningDetailsView extends JPanel {
         append(summary, metadata, 6);
         scene.setEditable(false);
         scene.setMargin(new Insets(2, 0, 2, 0));
-        JScrollPane descriptionPane = new JScrollPane(scene);
+        descriptionPane = new JScrollPane(scene);
         descriptionPane.setBorder(BorderFactory.createEmptyBorder());
+        revealSpoiler.setBackground(INK);
+        revealSpoiler.setForeground(Color.WHITE);
+        revealSpoiler.setOpaque(true);
+        revealSpoiler.setContentAreaFilled(false);
+        revealSpoiler.addActionListener(event -> showDescription());
+        append(summary, revealSpoiler, 6);
         append(summary, descriptionPane, 6);
         append(summary, confidence, 0);
         return summary;
@@ -159,10 +168,23 @@ final class WarningDetailsView extends JPanel {
         metadata.setToolTipText(metadata.getText());
         confidence.setText("Community confidence score: "
                 + (score.isPresent() ? score.getAsInt() + "%" : "Unavailable"));
-        scene.setText(warning.getDescription());
-        scene.setCaretPosition(0);
+        displayedWarning = warning;
+        if (warning.containsSpoilers()) {
+            scene.setText("");
+            descriptionPane.setVisible(false);
+            revealSpoiler.setVisible(true);
+        } else {
+            showDescription();
+        }
         resetReview();
         page.getViewport().setViewPosition(new Point());
+    }
+
+    private void showDescription() {
+        scene.setText(displayedWarning.getDescription());
+        scene.setCaretPosition(0);
+        revealSpoiler.setVisible(false);
+        descriptionPane.setVisible(true);
     }
 
     private static JPanel stack() {

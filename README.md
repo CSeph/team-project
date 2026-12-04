@@ -415,11 +415,13 @@ with their categories, timestamps, confidence score, and the ability to accept o
 
 ## 6) Wenxiao — Community Trigger Warnings
 
-This section follows the Community numbering in the updated use-case draft. Catherine owns viewing consolidated warnings and submitting accuracy feedback (UC10 and UC11 in that draft, titled “View and Review Consolidated Trigger Warnings” and “Submit Trigger Warning Feedback” above). Viewing warning details requires no feedback or comment. Accuracy feedback is optional and separate from the UC15 text comment.
+This section follows the Community numbering in the updated use-case draft. Catherine owns viewing consolidated warnings and submitting accuracy feedback (UC10 and UC11 in that draft, titled “View and Review Consolidated Trigger Warnings” and “Submit Trigger Warning Feedback” above). Viewing warning details requires no feedback or comment. Accuracy feedback is optional and separate from the UC14 text comment.
 
-The shared Supabase database has tables for categories, warnings, and comments. The Supabase data access adapter uses the current app user’s Supabase Auth access token. The current Swing startup still uses local file storage while shared app sign-in is being integrated. Consolidation and accuracy feedback require Catherine’s use-case wiring. UC15 has a separate comment interactor and storage support, with the comment screen pending.
+The shared Supabase database has tables for categories, warnings, and comments. The Supabase data access adapter uses the current app user’s Supabase Auth access token. The current Swing startup still uses local file storage while shared app sign-in is being integrated. Consolidation and accuracy feedback require Catherine’s use-case wiring. UC14 has a separate comment interactor and storage support, with the comment screen pending.
 
 ### Use Case 12: Submit Trigger Warning
+
+The MVP uses a fixed list of categories plus Other.
 
 **Primary actor:** User submitting a trigger warning
 
@@ -439,22 +441,19 @@ The shared Supabase database has tables for categories, warnings, and comments. 
 2. The system displays a trigger warning submission form.
 3. The system displays the available trigger categories.
 4. The user selects a trigger category.
-5. The user enters or selects the required start and end times in HH:mm:ss, adds a description, and chooses a severity level (Low, Medium, or High).
+5. The user enters or selects the required start and end times in HH:mm:ss, adds a description, and chooses a severity level (Low, Medium, or High). If the description contains spoilers, the user can select “Contains spoilers.”
 6. The user submits the trigger warning.
 7. The system validates the submission, including that the start time is strictly earlier than the end time.
 8. The system saves the trigger warning with the selected movie’s ID and the signed-in user as its author.
 9. The system confirms that the trigger warning was successfully submitted.
+
+For warnings marked as spoilers, readers can see the category, severity, and timestamps. They can select “Reveal spoiler” in the warning details to read the description.
 
 **Extensions:**
 
 - **4a.** No listed category fits the triggering content.
   1. The user selects Other.
   2. The user explains the trigger in the warning description and continues with the same submission form.
-- **4a.** No existing trigger category accurately describes the content.
-  1. The user chooses to create a new community trigger category.
-  2. The system initiates the Create Community Trigger Category use case (Use Case 13).
-  3. After successfully creating the category, the user returns to the submission form and selects the new category.
-
 - **7a.** The submitted information is incomplete or invalid.
   1. The system informs the user which information is missing or invalid.
   2. The user corrects the information and resubmits the form.
@@ -469,7 +468,7 @@ The shared Supabase database has tables for categories, warnings, and comments. 
   2. If the user leaves the form, the system discards unsaved edits and returns to the warning list.
 
 - **6b.** The user returns to movie details or closes the app with unsaved edits.
-  1. The system offers to keep editing, save the draft, or discard it.
+  1. The system offers to keep editing, save the draft, or discard unsaved changes. Any previously saved draft is kept when unsaved changes are discarded.
   2. If saved, the draft stays on this computer for the same account and movie, including after the application restarts.
   3. When the user opens the warning submission form again, the system offers to restore the saved draft or start fresh.
 

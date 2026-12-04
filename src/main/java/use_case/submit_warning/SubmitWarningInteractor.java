@@ -88,7 +88,8 @@ public final class SubmitWarningInteractor
                     inputData.getStartSeconds(),
                     inputData.getEndSeconds(),
                     inputData.getDescription(),
-                    inputData.getSeverity()
+                    inputData.getSeverity(),
+                    inputData.containsSpoilers()
             );
 
             // Step 5: Save through the data access interface.

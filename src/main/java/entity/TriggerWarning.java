@@ -15,6 +15,7 @@ public final class TriggerWarning {
     private final Integer startSeconds;
     private final Integer endSeconds;
     private final String description;
+    private final boolean containsSpoilers;
     private final SeverityThreshold severity;
 
     public TriggerWarning(
@@ -26,6 +27,19 @@ public final class TriggerWarning {
             Integer endSeconds,
             String description,
             SeverityThreshold severity) {
+        this(id, mediaId, authorId, category, startSeconds, endSeconds, description, severity, false);
+    }
+
+    public TriggerWarning(
+            String id,
+            String mediaId,
+            String authorId,
+            TriggerCategory category,
+            Integer startSeconds,
+            Integer endSeconds,
+            String description,
+            SeverityThreshold severity,
+            boolean containsSpoilers) {
 
         if (!isValidTimeRange(startSeconds, endSeconds)) {
             throw new IllegalArgumentException(
@@ -40,6 +54,7 @@ public final class TriggerWarning {
         this.startSeconds = startSeconds;
         this.endSeconds = endSeconds;
         this.severity = Objects.requireNonNull(severity);
+        this.containsSpoilers = containsSpoilers;
     }
 
     /** Timestamps may both be absent for a warning about the entire movie. */
@@ -72,6 +87,10 @@ public final class TriggerWarning {
 
     public Integer getEndSeconds() {
         return endSeconds;
+    }
+
+    public boolean containsSpoilers() {
+        return containsSpoilers;
     }
 
     public String getDescription() {
