@@ -3,11 +3,14 @@ package data_access.profile;
 import entity.TriggerCategory;
 import entity.TriggerPreference;
 import entity.TriggerProfile;
+import entity.WarningResponse;
 import use_case.account.edit_trigger_profile.TriggerProfileDataAccessInterface;
 import use_case.analyze.SelectedTriggersDataAccessInterface;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class CurrentUserSelectedTriggersDataAccessObject implements SelectedTriggersDataAccessInterface {
 
@@ -19,27 +22,34 @@ public class CurrentUserSelectedTriggersDataAccessObject implements SelectedTrig
 
     @Override
     public List<TriggerCategory> getSelectedTriggers() {
-        List<TriggerCategory> selected = new ArrayList<>();
-        String username = profiles.getCurrentUsername();
-        if (username == null) {
-            return selected;
-        }
+        return new ArrayList<>(getWarningResponses().keySet());
+    }
 
-        TriggerProfile profile;
-        try {
-            profile = profiles.getTriggerProfile(username);
-        } catch (IllegalArgumentException e) {
-            return selected;
-        }
+    @Override
+    public Map<TriggerCategory, WarningResponse> getWarningResponses() {
+        Map<TriggerCategory, WarningResponse> responses = new LinkedHashMap<>();
+        TriggerProfile profile = currentProfile();
         if (profile == null) {
-            return selected;
+            return responses;
         }
 
         for (TriggerPreference preference : profile.getPreferences().values()) {
             if (preference.isSelected()) {
-                selected.add(preference.getCategory());
+                responses.put(preference.getCategory(), preference.getWarningResponse());
             }
         }
-        return selected;
+        return responses;
+    }
+
+    private TriggerProfile currentProfile() {
+        String username = profiles.getCurrentUsername();
+        if (username == null) {
+            return null;
+        }
+        try {
+            return profiles.getTriggerProfile(username);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 }
