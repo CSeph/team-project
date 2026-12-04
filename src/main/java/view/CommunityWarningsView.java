@@ -105,7 +105,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         severity.setSelectedItem(null);
         cards.add(reviewForm(), REVIEW);
         cards.add(warningForm(), WARNING);
-        warningDetails = new WarningDetailsView(() -> showCard(REVIEW), submitAccuracy);
+        warningDetails = new WarningDetailsView(() -> showCard(REVIEW), canContribute(), submitAccuracy);
         cards.add(warningDetails, DETAILS);
         add(cards, BorderLayout.CENTER);
         add(status, BorderLayout.SOUTH);
@@ -120,6 +120,9 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
 
     /** Opens a new warning form for the movie associated with this view. */
     public void openSubmitForm() {
+        if (!requireSignIn()) {
+            return;
+        }
         showCard(WARNING);
     }
 
@@ -192,7 +195,22 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         return panel;
     }
 
+    private boolean canContribute() {
+        return authorId != null && !authorId.isBlank();
+    }
+
+    private boolean requireSignIn() {
+        if (canContribute()) {
+            return true;
+        }
+        prepareFailView("Sign in to submit a trigger warning.");
+        return false;
+    }
+
     private void submitWarning() {
+        if (!requireSignIn()) {
+            return;
+        }
         int start;
         int end;
         try {

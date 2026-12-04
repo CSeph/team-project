@@ -38,6 +38,28 @@ class CommunityWarningsViewTest {
     private final InMemoryWarningDataAccessObject store = new InMemoryWarningDataAccessObject(List.of(TriggerCategory.OTHER));
 
     @Test
+    void guestsCanViewWarningsButCannotSubmitOrReview() throws Exception {
+        TriggerCategory category = TriggerCategory.OTHER;
+        store.saveWarning(new TriggerWarning("first", "film-a", "Alice", category,
+                10, 15, "Flashes in the hallway", SeverityThreshold.HIGH));
+        SwingUtilities.invokeAndWait(() -> {
+            List<String> reviewed = new java.util.ArrayList<>();
+            CommunityWarningsView guest = new CommunityWarningsView("film-a", null, store,
+                    warningId -> java.util.OptionalInt.empty(),
+                    (id, start, end, description, severity) -> reviewed.add(id));
+            guest.openSubmitForm();
+            find(guest, JLabel.class, label -> "Sign in to submit a trigger warning.".equals(label.getText()));
+            button(guest, "View warning details").doClick(0);
+            find(guest, JLabel.class, label -> "Sign in to submit a review.".equals(label.getText()));
+            radio(guest, "Start time: Good").doClick(0);
+            assertFalse(button(guest, "Submit review").isEnabled());
+            button(guest, "Submit review").doClick(0);
+            assertTrue(reviewed.isEmpty());
+            assertEquals(1, store.findWarningsByMediaId("film-a").size());
+        });
+    }
+
+    @Test
     void usersCanSubmitOtherWarningAndOpenDetails() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             CommunityWarningsView author = open("film-a", "Alice");

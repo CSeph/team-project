@@ -34,7 +34,7 @@ final class WarningDetailsView extends JPanel {
     private final JButton submitReview = new JButton("Submit review");
     private String warningId;
 
-    WarningDetailsView(Runnable back, AccuracyReviewAction submitAccuracy) {
+    WarningDetailsView(Runnable back, boolean signedIn, AccuracyReviewAction submitAccuracy) {
         super(new BorderLayout(0, 10));
         setBackground(PAGE);
         setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
@@ -48,7 +48,7 @@ final class WarningDetailsView extends JPanel {
 
         JPanel content = stack();
         append(content, summary(), 12);
-        append(content, accuracyForm(submitAccuracy), 0);
+        append(content, accuracyForm(signedIn, submitAccuracy), 0);
         page.setViewportView(content);
         page.setBorder(BorderFactory.createEmptyBorder());
         page.setPreferredSize(new Dimension(540, 380));
@@ -81,7 +81,7 @@ final class WarningDetailsView extends JPanel {
         return summary;
     }
 
-    private JPanel accuracyForm(AccuracyReviewAction submitAccuracy) {
+    private JPanel accuracyForm(boolean signedIn, AccuracyReviewAction submitAccuracy) {
         JPanel form = card();
         append(form, label("Review this warning", 16, Font.BOLD, INK), 6);
 
@@ -98,7 +98,9 @@ final class WarningDetailsView extends JPanel {
         cancel.addActionListener(event -> resetReview());
         actions.add(submitReview);
         actions.add(cancel);
-        if (submitAccuracy == null) {
+        if (!signedIn) {
+            actions.add(label("Sign in to submit a review.", 12, Font.PLAIN, MUTED));
+        } else if (submitAccuracy == null) {
             actions.add(label("Review submission is unavailable.", 12, Font.PLAIN, MUTED));
         } else {
             submitReview.addActionListener(event -> submitAccuracy.submit(warningId,
