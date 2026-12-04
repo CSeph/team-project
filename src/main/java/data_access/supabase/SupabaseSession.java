@@ -1,4 +1,3 @@
-
 package data_access.supabase;
 
 public class SupabaseSession {
@@ -34,5 +33,9 @@ public class SupabaseSession {
 
     public String getRefreshToken() {
         return refreshToken;
+    }
+
+    public SupabaseSession withUsername(String newUsername) {
+        return new SupabaseSession(userId, newUsername, accessToken, refreshToken);
     }
 }

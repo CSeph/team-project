@@ -8,9 +8,7 @@ import use_case.account.login.LoginAuthenticationDataAccessInterface;
 /**
  * Supabase data access object for login authentication.
  */
-public final class SupabaseLoginUserDataAccessObject
-        implements LoginAuthenticationDataAccessInterface {
-
+public final class SupabaseLoginUserDataAccessObject implements LoginAuthenticationDataAccessInterface {
     private final SupabaseAuthDataAccessObject authDataAccessObject;
 
     public SupabaseLoginUserDataAccessObject(
@@ -28,10 +26,7 @@ public final class SupabaseLoginUserDataAccessObject
             if (exception instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-
-            throw new IllegalStateException(
-                    "Could not connect to Supabase.",
-                    exception);
+            throw new IllegalStateException("Could not connect to Supabase.", exception);
         }
     }
 }

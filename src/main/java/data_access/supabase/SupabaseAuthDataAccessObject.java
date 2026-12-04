@@ -2,10 +2,8 @@ package data_access.supabase;
 
 import java.io.IOException;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
-import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -78,7 +76,8 @@ public final class SupabaseAuthDataAccessObject {
 
         validateCredentials(username, password);
 
-        final String email = generateInternalEmail(username);
+        // Look up the account's original internal email using its current username.
+        final String email = findInternalEmail(username.trim());
 
         final JSONObject body = new JSONObject()
                 .put("email", email)
@@ -167,17 +166,8 @@ public final class SupabaseAuthDataAccessObject {
      * @return the generated email identifier
      */
     private String generateInternalEmail(String username) {
-
-        final String normalizedUsername =
-                username.trim().toLowerCase(Locale.ROOT);
-
-        final String encodedUsername = Base64.getUrlEncoder()
-                .withoutPadding()
-                .encodeToString(
-                        normalizedUsername.getBytes(StandardCharsets.UTF_8)
-                );
-
-        return "u-" + encodedUsername + "@users.triggerwarning.app";
+        return "u-" + UUID.randomUUID()
+                + "@users.triggerwarning.app";
     }
 
     /**
@@ -267,5 +257,52 @@ public final class SupabaseAuthDataAccessObject {
 
             throw new IllegalStateException(message);
         }
+    }
+
+    //Helper function
+    private String findInternalEmail(String username)
+            throws IOException, InterruptedException {
+
+        final JSONObject body = new JSONObject()
+                .put("p_username", username);
+
+        final HttpResponse<String> response = httpClient.request(
+                "POST",
+                "rest/v1/rpc/get_login_email",
+                null,
+                body.toString(),
+                null
+        );
+
+        checkResponse(response);
+
+        try {
+            final Object result =
+                    new org.json.JSONTokener(response.body()).nextValue();
+
+            if (!(result instanceof String)
+                    || ((String) result).trim().isEmpty()) {
+                throw new IllegalStateException(
+                        "Invalid username or password."
+                );
+            }
+
+            return (String) result;
+        }
+        catch (JSONException exception) {
+            throw new IllegalStateException(
+                    "Could not look up the account. Please try again.",
+                    exception
+            );
+        }
+    }
+
+    public void updateCurrentUsername(String newUsername) {
+        if (currentSession == null) {
+            throw new IllegalStateException(
+                    "No user is currently logged in."
+            );
+        }
+        currentSession = currentSession.withUsername(newUsername);
     }
 }
