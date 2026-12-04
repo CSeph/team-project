@@ -1,7 +1,10 @@
 package data_access.supabase;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.http.HttpResponse;
+import java.time.DateTimeException;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -143,9 +146,10 @@ public final class SupabaseAuthDataAccessObject {
      * @return the username, or null if nobody is logged in
      */
     public String getCurrentUsername() {
-        return currentSession == null
+        final SupabaseSession session = currentSession;
+        return session == null
                 ? null
-                : currentSession.getUsername();
+                : session.getUsername();
     }
 
     /**
@@ -154,9 +158,10 @@ public final class SupabaseAuthDataAccessObject {
      * @return the UUID, or null if nobody is logged in
      */
     public String getCurrentUserId() {
-        return currentSession == null
+        final SupabaseSession session = currentSession;
+        return session == null
                 ? null
-                : currentSession.getUserId();
+                : session.getUserId();
     }
 
     /**
@@ -215,7 +220,8 @@ public final class SupabaseAuthDataAccessObject {
                     userId,
                     username.trim(),
                     accessToken,
-                    refreshToken
+                    refreshToken,
+                    sessionExpiry(response)
             );
         }
         catch (JSONException exception) {
@@ -224,6 +230,45 @@ public final class SupabaseAuthDataAccessObject {
                             + "Check whether email confirmation is disabled.",
                     exception
             );
+        }
+    }
+
+    /**
+     * Reads the access-token lifetime in Supabase Auth's documented response fields.
+     * <ul>
+     *   <li>Input: signup or login supplies its successful authentication JSON response.</li>
+     *   <li>Action: prefers epoch seconds, falling back to positive remaining seconds.</li>
+     *   <li>Output: sessions carry real expiry or an expired marker for missing data.</li>
+     * </ul>
+     *
+     * <p>SOLID: SRP keeps provider JSON interpretation in this adapter. Pattern: Adapter.</p>
+     *
+     * @param response successful Supabase authentication response
+     * @return access-token expiration; invalid or absent lifetime data fails closed
+     */
+    private Instant sessionExpiry(JSONObject response) {
+        try {
+            final long absolute = positiveSeconds(response.opt("expires_at"));
+            if (absolute > 0) {
+                return Instant.ofEpochSecond(absolute);
+            }
+            final long remaining = positiveSeconds(response.opt("expires_in"));
+            return remaining > 0 ? Instant.now().plusSeconds(remaining) : Instant.EPOCH;
+        } catch (DateTimeException | ArithmeticException exception) {
+            return Instant.EPOCH;
+        }
+    }
+
+    /** Converts an exact positive JSON number to seconds without accepting text or fractions. */
+    private long positiveSeconds(Object value) {
+        if (!(value instanceof Number)) {
+            return 0;
+        }
+        try {
+            final long seconds = new BigDecimal(value.toString()).longValueExact();
+            return Math.max(seconds, 0);
+        } catch (NumberFormatException | ArithmeticException exception) {
+            return 0;
         }
     }
 
