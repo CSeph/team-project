@@ -22,6 +22,7 @@ import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
@@ -44,6 +45,8 @@ import use_case.search_movie.MovieResult;
 public class SearchMovieView extends JPanel implements SearchMovieViewModelListener {
 
   static final String ANY = "Any";
+  static final String NO_GENRES_YET = "Search for a movie first to see its genres";
+  static final String RATINGS_UNAVAILABLE = "Not offered by this source.";
 
   private static final int NEWEST_YEAR = 2026;
   private static final int OLDEST_YEAR = 1950;
@@ -62,12 +65,14 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
   private final JButton uploadButton = new JButton("+ Upload Media");
   private final JButton genreButton = new JButton("Genres: Any ▾");
   private final JPopupMenu genreMenu = new JPopupMenu();
+  private final JPopupMenu noGenresMenu = new JPopupMenu();
   private final List<JCheckBox> genreChecks = new ArrayList<>();
   private final JComboBox<String> yearBox = new JComboBox<>();
   private final JComboBox<String> ratingBox = new JComboBox<>();
   private final JButton clearFiltersButton = new JButton("Clear filters");
   private final JLabel messageLabel = new JLabel(" ");
   private final JLabel sourceLabel = new JLabel();
+  private final JLabel ratingNote = UiTheme.label(RATINGS_UNAVAILABLE, Font.PLAIN, 11, UiTheme.MUTED);
   private final JPanel resultsGrid = new JPanel(new GridLayout(0, GRID_COLUMNS, GAP, GAP));
 
   private SearchMovieController searchMovieController;
@@ -204,6 +209,9 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
     card.add(Box.createVerticalStrut(14));
     addLeft(card, labelFor("MINIMUM RATING", ratingBox));
     addLeft(card, ratingBox);
+    ratingNote.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
+    ratingNote.setVisible(false);
+    addLeft(card, ratingNote);
     card.add(Box.createVerticalStrut(18));
     addLeft(card, clearFiltersButton);
     card.add(Box.createVerticalGlue());
@@ -375,7 +383,10 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
   private void wireActions() {
     searchButton.addActionListener(event -> runSearch());
     searchField.addActionListener(event -> runSearch());
-    genreButton.addActionListener(event -> genreMenu.show(genreButton, 0, genreButton.getHeight()));
+    final JMenuItem noGenres = new JMenuItem(NO_GENRES_YET);
+    noGenres.setEnabled(false);
+    noGenresMenu.add(noGenres);
+    genreButton.addActionListener(event -> genreMenuToShow().show(genreButton, 0, genreButton.getHeight()));
     yearBox.addActionListener(event -> rerunIfSearched());
     ratingBox.addActionListener(event -> rerunIfSearched());
     clearFiltersButton.addActionListener(
@@ -397,6 +408,23 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
           }
         });
     uploadButton.addActionListener(event -> uploadAction.run());
+  }
+
+  /**
+   * Chooses which menu the genre button opens.
+   *
+   * <ul>
+   *   <li>Input: the current genre checkboxes.
+   *   <li>Action: picks the real genre menu, or a one-line hint when no genres are known yet.
+   *   <li>Output: the genre button never opens an empty, invisible menu.
+   * </ul>
+   *
+   * <p>Genres come from search results, so before the first search there are none.
+   *
+   * @return the menu to show under the genre button
+   */
+  JPopupMenu genreMenuToShow() {
+    return genreChecks.isEmpty() ? noGenresMenu : genreMenu;
   }
 
   /**
@@ -790,6 +818,7 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
    */
   public void setMovieRatingsAvailable(boolean available) {
     ratingBox.setEnabled(available);
+    ratingNote.setVisible(!available);
     ratingBox.setToolTipText(
         available ? null : "DoesTheDogDie provides trigger reports, not movie review scores.");
     if (!available) {
