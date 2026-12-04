@@ -69,6 +69,8 @@ import view.*;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -78,8 +80,11 @@ public class AppBuilder {
 
     private static final String COMMUNITY_VIEW = "community warnings";
 
+    private CommunityWarningsView activeCommunityWarnings;
     private final JPanel communityCard = new JPanel(new BorderLayout());
 
+    private final CommunityWarningsView.Drafts communityDrafts = new CommunityWarningsView.Drafts(
+            Path.of(System.getProperty("user.home"), ".trigger-warnings", "drafts"));
     private final JPanel cardPanel = new JPanel();
     private final CardLayout cardLayout = new CardLayout();
 
@@ -368,41 +373,31 @@ public class AppBuilder {
         return this;
     }
 
-    private void showCommunityWarnings(
-            String movieId,
-            boolean openSubmitForm) {
-
-        final CommunityWarningsView warnings =
-                new CommunityWarningsView(
-                        movieId,
-                        userDataAccessObject.getCurrentUsername(),
-                        communityWarnings);
-
-        warnings.setSubmitWarning(
-                new SubmitWarningInteractor(communityWarnings, warnings));
-
-        if (openSubmitForm) {
-            warnings.openSubmitForm();
-        }
-
+    private void showCommunityWarnings(String movieId, boolean openSubmitForm) {
+        final CommunityWarningsView warnings = new CommunityWarningsView(movieId,
+                userDataAccessObject.getCurrentUsername(), communityWarnings, communityDrafts);
+        warnings.setSubmitWarning(new SubmitWarningInteractor(communityWarnings, warnings));
         final JButton back = new JButton("Back to movie details");
-
-        back.addActionListener(
-                event -> viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME));
-
-        final JPanel navigation =
-                new JPanel(new FlowLayout(FlowLayout.LEADING));
-
+        back.addActionListener(event -> {
+            if (warnings.confirmLeaving()) {
+                viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME);
+            }
+        });
+        final JPanel navigation = new JPanel(new FlowLayout(FlowLayout.LEADING));
         navigation.add(back);
 
         communityCard.removeAll();
         communityCard.add(navigation, BorderLayout.NORTH);
         communityCard.add(warnings, BorderLayout.CENTER);
 
+        activeCommunityWarnings = warnings;
         viewSwitcher.switchTo(COMMUNITY_VIEW);
 
         communityCard.revalidate();
         communityCard.repaint();
+        if (openSubmitForm) {
+            warnings.openSubmitForm();
+        }
     }
 
     public AppBuilder addSearchMovieUseCase() {
@@ -567,13 +562,17 @@ public class AppBuilder {
     }
 
     public JFrame build() {
-
-        final JFrame application =
-                new JFrame("User Login Example");
-
-        application.setDefaultCloseOperation(
-                WindowConstants.EXIT_ON_CLOSE);
-
+        final JFrame application = new JFrame("User Login Example");
+        application.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        application.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent event) {
+                boolean canClose = !COMMUNITY_VIEW.equals(viewManagerModel.getCurrentViewName())
+                        || activeCommunityWarnings == null || activeCommunityWarnings.confirmLeaving();
+                application.setDefaultCloseOperation(canClose
+                        ? WindowConstants.EXIT_ON_CLOSE : WindowConstants.DO_NOTHING_ON_CLOSE);
+            }
+        });
         application.add(cardPanel);
 
         viewManagerModel.setState(LoginViewModel.VIEW_NAME);

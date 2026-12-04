@@ -20,6 +20,22 @@ class FileCommunityWarningDataAccessObjectTest {
     Path folder;
 
     @Test
+    void otherWarningRemainsReadableWhenDefaultCategoriesChange() {
+        Path file = folder.resolve("community.tsv");
+        FileCommunityWarningDataAccessObject first =
+                new FileCommunityWarningDataAccessObject(file, List.of(TriggerCategory.OTHER));
+        first.saveWarning(new TriggerWarning("warning", "film-a", "Alex", TriggerCategory.OTHER,
+                62, 75, "Sudden loud alarms.", SeverityThreshold.MEDIUM));
+
+        FileCommunityWarningDataAccessObject reopened =
+                new FileCommunityWarningDataAccessObject(file, List.of(new TriggerCategory("violence", "Violence")));
+        TriggerWarning saved = reopened.findWarningsByMediaId("film-a").get(0);
+        assertEquals("Other", saved.getCategory().getDisplayName());
+        assertEquals("Sudden loud alarms.", saved.getDescription());
+        assertTrue(reopened.findWarningsByMediaId("film-b").isEmpty());
+    }
+
+    @Test
     void reopeningPreservesCategoriesWarningsAndCommentsFromDifferentAuthors() {
         Path file = folder.resolve("community.tsv");
         FileCommunityWarningDataAccessObject first = new FileCommunityWarningDataAccessObject(file, List.of());
