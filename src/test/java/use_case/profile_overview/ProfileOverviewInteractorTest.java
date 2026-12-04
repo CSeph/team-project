@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import data_access.movie.SampleMovies;
 import data_access.profile.InMemoryProfileDataAccessObject;
 import entity.movie.Movie;
+import use_case.mainpage_overview.OverviewDataAccessInterface;
 import use_case.mainpage_overview.OverviewInteractor;
 import use_case.mainpage_overview.OverviewOutputBoundary;
 import use_case.mainpage_overview.OverviewOutputData;
@@ -33,6 +34,52 @@ class ProfileOverviewInteractorTest {
         assertEquals(List.of("Great warnings"), presenter.successData.getReviews());
         assertEquals("Get Out", presenter.successData.getSavedMovies().get(0).getTitle());
         assertNull(presenter.errorMessage);
+    }
+
+    @Test
+    void profilePicturePathIsPassedToThePresenter() {
+        final InMemoryProfileDataAccessObject profile = new InMemoryProfileDataAccessObject(
+                "seph", List.of(), List.of(), List.of());
+        final OverviewDataAccessInterface data = new OverviewDataAccessInterface() {
+            @Override
+            public String getCurrentUsername() {
+                return profile.getCurrentUsername();
+            }
+
+            @Override
+            public List<String> getTriggerPreferenceSummaries(String username) {
+                return profile.getTriggerPreferenceSummaries(username);
+            }
+
+            @Override
+            public List<String> getReviews(String username) {
+                return profile.getReviews(username);
+            }
+
+            @Override
+            public List<Movie> getSavedMovies(String username) {
+                return profile.getSavedMovies(username);
+            }
+
+            @Override
+            public String getProfilePicturePath(String username) {
+                return "/pictures/seph.png";
+            }
+        };
+
+        new OverviewInteractor(data, presenter).execute();
+
+        assertEquals("/pictures/seph.png", presenter.successData.getProfilePicturePath());
+    }
+
+    @Test
+    void userWithoutPictureGetsNoPath() {
+        final InMemoryProfileDataAccessObject data = new InMemoryProfileDataAccessObject(
+                "seph", List.of(), List.of(), List.of());
+
+        new OverviewInteractor(data, presenter).execute();
+
+        assertNull(presenter.successData.getProfilePicturePath());
     }
 
     @Test

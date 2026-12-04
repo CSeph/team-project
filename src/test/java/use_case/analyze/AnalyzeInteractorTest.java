@@ -9,6 +9,9 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+import entity.WarningResponse;
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -127,5 +130,26 @@ class AnalyzeInteractorTest {
         List<TriggerDetection> result = presenter.success.getDetections();
         assertEquals(1, result.size());
         assertEquals(violence, result.get(0).getCategory());
+    }
+    @Test
+    void passesTheUsersWarningResponsesToThePresenter() {
+        RecordingPresenter presenter = new RecordingPresenter();
+        SelectedTriggersDataAccessInterface profile = new SelectedTriggersDataAccessInterface() {
+            @Override
+            public List<TriggerCategory> getSelectedTriggers() {
+                return List.of(violence);
+            }
+
+            @Override
+            public Map<TriggerCategory, WarningResponse> getWarningResponses() {
+                return Map.of(violence, WarningResponse.SKIP_CONTENT);
+            }
+        };
+        AnalyzeInteractor interactor = new AnalyzeInteractor(
+                sourceReturning(List.of(early, late)), detectorReturning(), presenter, profile);
+
+        interactor.execute(new AnalyzeInputData("movie.srt", List.of()));
+
+        assertEquals(WarningResponse.SKIP_CONTENT, presenter.success.getWarningResponse(violence));
     }
 }

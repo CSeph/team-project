@@ -1,12 +1,18 @@
 package data_access.profile;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
 
@@ -15,17 +21,20 @@ import entity.TriggerCategory;
 import entity.TriggerPreference;
 import entity.TriggerProfile;
 import entity.WarningResponse;
-import entity.account.User;
 import use_case.account.edit_trigger_profile.TriggerProfileDataAccessInterface;
-import use_case.account.login.LoginUserDataAccessInterface;
-import use_case.mainpage_overview.ProfileDataAccessException;
 
 class LoggedInUserProfileDataAccessObjectTest {
 
     private final Map<String, TriggerProfile> saved = new HashMap<>();
 
     private final LoggedInUserProfileDataAccessObject dao = new LoggedInUserProfileDataAccessObject(
-            new FakeAccounts(), new FakeTriggerProfiles(), InMemoryProfileDataAccessObject.withSampleUser());
+            () -> "seph", () -> "user-1", new FakeTriggerProfiles(),
+            InMemoryProfileDataAccessObject.withSampleUser(), null);
+
+    @Test
+    void usernameComesFromTheSession() {
+        assertEquals("seph", dao.getCurrentUsername());
+    }
 
     @Test
     void showsTheSavedPreferencesNotTheSampleOnes() {
@@ -52,17 +61,27 @@ class LoggedInUserProfileDataAccessObjectTest {
     }
 
     @Test
-    void unknownUserBecomesAProfileLoadFailure() {
-        assertThrows(ProfileDataAccessException.class, () -> dao.getTriggerPreferenceSummaries("nobody"));
+    void userWithoutSavedPreferencesSeesAnEmptyList() {
+        assertTrue(dao.getTriggerPreferenceSummaries("nobody").isEmpty());
     }
 
     @Test
-    void oldTwoArgumentVersionStillReadsTheOtherSource() {
-        final LoggedInUserProfileDataAccessObject old = new LoggedInUserProfileDataAccessObject(
-                new FakeAccounts(), InMemoryProfileDataAccessObject.withSampleUser());
+    void profilePictureComesFromThePictureStoreByUserId() throws IOException {
+        final Path folder = Files.createTempDirectory("pictures");
+        final LocalProfilePictureStore store = new LocalProfilePictureStore(folder.resolve("store"));
+        final Path picture = folder.resolve("me.png");
+        ImageIO.write(new BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB), "png", picture.toFile());
+        final String stored = store.save("user-1", picture.toString());
+        final LoggedInUserProfileDataAccessObject withPictures = new LoggedInUserProfileDataAccessObject(
+                () -> "seph", () -> "user-1", new FakeTriggerProfiles(),
+                InMemoryProfileDataAccessObject.withSampleUser(), store);
 
-        assertEquals(InMemoryProfileDataAccessObject.withSampleUser().getTriggerPreferenceSummaries("seph"),
-                old.getTriggerPreferenceSummaries("seph"));
+        assertEquals(stored, withPictures.getProfilePicturePath("seph"));
+    }
+
+    @Test
+    void noPictureStoreMeansNoPicture() {
+        assertNull(dao.getProfilePicturePath("seph"));
     }
 
     private static TriggerCategory category(String name, String displayName) {
@@ -74,31 +93,6 @@ class LoggedInUserProfileDataAccessObjectTest {
         final TriggerPreference preference = new TriggerPreference(category(name, displayName), threshold, response);
         preference.selected();
         return preference;
-    }
-
-    private static final class FakeAccounts implements LoginUserDataAccessInterface {
-        @Override
-        public boolean existsByName(String username) {
-            return true;
-        }
-
-        @Override
-        public void save(User user) {
-        }
-
-        @Override
-        public User get(String username) {
-            return null;
-        }
-
-        @Override
-        public void setCurrentUsername(String name) {
-        }
-
-        @Override
-        public String getCurrentUsername() {
-            return "seph";
-        }
     }
 
     private final class FakeTriggerProfiles implements TriggerProfileDataAccessInterface {

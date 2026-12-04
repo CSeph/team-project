@@ -1,6 +1,7 @@
 package interface_adapter.analyze;
 
 import entity.TriggerDetection;
+import entity.WarningResponse;
 import use_case.analyze.AnalyzeOutputBoundary;
 import use_case.analyze.AnalyzeOutputData;
 
@@ -26,7 +27,8 @@ public class AnalyzePresenter implements AnalyzeOutputBoundary {
                     d.getCategory().getDisplayName(),
                     d.getSegment().getText(),
                     d.getMatchedTerm(),
-                    Math.round(d.getConfidence() * 100) + "%"));
+                    Math.round(d.getConfidence() * 100) + "%",
+                    describe(outputData.getWarningResponse(d.getCategory()))));
         }
 
         AnalyzeState state = viewModel.getState();
@@ -47,5 +49,21 @@ public class AnalyzePresenter implements AnalyzeOutputBoundary {
         state.setMessage("");
         state.setError(errorMessage);
         viewModel.notifyStateChanged();
+    }
+
+    static String describe(WarningResponse response) {
+        if (response == null) {
+            return "Not set";
+        }
+        switch (response) {
+            case SHOW_WARNING:
+                return "Show warning";
+            case SKIP_CONTENT:
+                return "Skip content";
+            case MUTE_CONTENT:
+                return "Mute content";
+            default:
+                return response.toString();
+        }
     }
 }

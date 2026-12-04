@@ -51,3 +51,6 @@ build/
 /supabase/.temp/
 /supabase/.branches/
 /supabase/tests/node_modules/
+
+# Profile pictures users choose on this computer.
+/profile_pictures/

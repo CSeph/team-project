@@ -4,9 +4,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.function.Supplier;
 
 import data_access.supabase.SupabaseAuthDataAccessObject;
-import data_access.supabase.SupabaseSession;
 
 import entity.TriggerPreference;
 import entity.TriggerProfile;
@@ -18,19 +19,25 @@ import use_case.mainpage_overview.OverviewDataAccessInterface;
 /**
  * Profile data for whoever is logged in right now.
  *
- * The username comes from the Supabase authentication session.
- * Trigger preferences, reviews, and saved movies still use their
- * existing data sources until those features are migrated.
+ * The username and user id come from the Supabase authentication session.
+ * Trigger preferences come from the saved trigger profile, the profile
+ * picture from the local picture store, and reviews and saved movies still
+ * use their existing data sources until those features are migrated.
+ *
+ * <p>The session is reached through two small functions instead of the
+ * Supabase class itself, so this class can be tested without a network.</p>
  */
 public class LoggedInUserProfileDataAccessObject
         implements OverviewDataAccessInterface {
 
-    private final SupabaseAuthDataAccessObject accounts;
+    private final Supplier<String> currentUsername;
+    private final Supplier<String> currentUserId;
     private final TriggerProfileDataAccessInterface triggerProfiles;
     private final OverviewDataAccessInterface profileData;
+    private final LocalProfilePictureStore profilePictures;
 
     /**
-     * Creates the data access object.
+     * Creates the data access object without a picture store.
      *
      * @param accounts Supabase authentication and session storage
      * @param triggerProfiles source of saved trigger preferences
@@ -41,9 +48,48 @@ public class LoggedInUserProfileDataAccessObject
             TriggerProfileDataAccessInterface triggerProfiles,
             OverviewDataAccessInterface profileData) {
 
-        this.accounts = accounts;
+        this(accounts, triggerProfiles, profileData, null);
+    }
+
+    /**
+     * Creates the data access object.
+     *
+     * @param accounts Supabase authentication and session storage
+     * @param triggerProfiles source of saved trigger preferences
+     * @param profileData source of reviews and saved movies
+     * @param profilePictures where profile pictures are kept, or null for none
+     */
+    public LoggedInUserProfileDataAccessObject(
+            SupabaseAuthDataAccessObject accounts,
+            TriggerProfileDataAccessInterface triggerProfiles,
+            OverviewDataAccessInterface profileData,
+            LocalProfilePictureStore profilePictures) {
+
+        this(accounts::getCurrentUsername, accounts::getCurrentUserId,
+                triggerProfiles, profileData, profilePictures);
+    }
+
+    /**
+     * Creates the data access object from two functions that describe the session.
+     *
+     * @param currentUsername gives the logged-in username, or null when nobody is logged in
+     * @param currentUserId gives the logged-in user's id, or null when nobody is logged in
+     * @param triggerProfiles source of saved trigger preferences
+     * @param profileData source of reviews and saved movies
+     * @param profilePictures where profile pictures are kept, or null for none
+     */
+    public LoggedInUserProfileDataAccessObject(
+            Supplier<String> currentUsername,
+            Supplier<String> currentUserId,
+            TriggerProfileDataAccessInterface triggerProfiles,
+            OverviewDataAccessInterface profileData,
+            LocalProfilePictureStore profilePictures) {
+
+        this.currentUsername = Objects.requireNonNull(currentUsername);
+        this.currentUserId = Objects.requireNonNull(currentUserId);
         this.triggerProfiles = triggerProfiles;
         this.profileData = profileData;
+        this.profilePictures = profilePictures;
     }
 
     /**
@@ -53,14 +99,23 @@ public class LoggedInUserProfileDataAccessObject
      */
     @Override
     public String getCurrentUsername() {
+        return currentUsername.get();
+    }
 
-        final SupabaseSession session = accounts.getCurrentSession();
+    /**
+     * Gets the logged-in user's profile picture from the picture store.
+     *
+     * @param username current username
+     * @return the picture's file path, or null when there is none
+     */
+    @Override
+    public String getProfilePicturePath(String username) {
 
-        if (session == null) {
-            return null;
+        if (profilePictures == null) {
+            return profileData.getProfilePicturePath(username);
         }
 
-        return session.getUsername();
+        return profilePictures.find(currentUserId.get());
     }
 
     /**

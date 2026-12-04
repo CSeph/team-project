@@ -10,10 +10,13 @@ import java.awt.GridLayout;
 import java.awt.Rectangle;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.io.File;
+import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 
+import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -74,6 +77,9 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
     private Runnable managePreferencesAction = () -> { };
 
     private LogoutController logoutController;
+
+    /** The picture file (and its version) currently drawn in the avatar. */
+    private String shownPicture;
 
     /**
      * Builds the screen and starts listening to the view model.
@@ -258,6 +264,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
         final List<String> preferences = state.getTriggerPreferences();
         nameLabel.setText(textOrSpace(state.getUsername()));
         avatar.setText(initials(state.getUsername()));
+        showPicture(state.getProfilePicturePath());
         heroSubtitle.setText(preferences.size() + " active trigger "
                 + (preferences.size() == 1 ? "filter" : "filters"));
         heroBadge.setText(preferences.isEmpty() ? "Set up your filters" : "✓ Personalized profile");
@@ -277,6 +284,33 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
         }
         savedMoviesRow.revalidate();
         savedMoviesRow.repaint();
+    }
+
+    /**
+     * Shows the user's photo in the avatar, or the initials when there is none.
+     * The file is read again only when it changed, so redrawing the page stays cheap.
+     *
+     * @param path where the picture is stored, or null
+     */
+    private void showPicture(String path) {
+        if (path == null) {
+            shownPicture = null;
+            avatar.setImage(null);
+            return;
+        }
+        final File file = new File(path);
+        final String version = path + "@" + file.lastModified();
+        if (version.equals(shownPicture)) {
+            return;
+        }
+        try {
+            avatar.setImage(ImageIO.read(file));
+            shownPicture = version;
+        }
+        catch (IOException exception) {
+            avatar.setImage(null);
+            shownPicture = null;
+        }
     }
 
     /** One pale row per preference. */

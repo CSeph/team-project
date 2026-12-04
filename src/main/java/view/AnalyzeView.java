@@ -38,7 +38,7 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
     private static final Color PAGE = new Color(245, 245, 250);
     private static final Color BORDER_COLOR = new Color(225, 230, 238);
 
-    private static final String[] COLUMNS = {"Start", "End", "Category", "Caption", "Matched", "Confidence"};
+    private static final String[] COLUMNS = {"Start", "End", "Category", "Caption", "Matched", "Confidence", "Your setting"};
 
     private final AnalyzeViewModel viewModel;
     private final JButton chooseButton = new JButton("Choose .srt file");
@@ -225,7 +225,7 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
         tableModel.setRowCount(0);
         for (DetectionRow row : state.getRows()) {
             tableModel.addRow(new Object[] {row.getStart(), row.getEnd(), row.getCategory(),
-                    row.getCaptionText(), row.getMatchedTerm(), row.getConfidence()});
+                    row.getCaptionText(), row.getMatchedTerm(), row.getConfidence(), row.getResponse()});
         }
 
         if (state.getError().isEmpty()) {

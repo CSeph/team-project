@@ -25,6 +25,7 @@ public class ProfileOverviewPresenter implements OverviewOutputBoundary {
         state.setTriggerPreferences(outputData.getTriggerPreferences());
         state.setReviews(outputData.getReviews());
         state.setSavedMovies(outputData.getSavedMovies());
+        state.setProfilePicturePath(outputData.getProfilePicturePath());
         state.setErrorMessage(null);
         viewModel.notifyStateChanged();
         viewSwitcher.switchTo(ProfileOverviewViewModel.VIEW_NAME);
