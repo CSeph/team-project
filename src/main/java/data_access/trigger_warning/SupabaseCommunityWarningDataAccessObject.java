@@ -1,0 +1,194 @@
+package data_access.trigger_warning;
+
+import entity.SeverityThreshold;
+import entity.TriggerCategory;
+import entity.TriggerWarning;
+import entity.WarningComment;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import use_case.comment_on_warning.CommentOnWarningDataAccessInterface;
+import use_case.community.CommunityWarningQueries;
+import use_case.create_category.CreateCategoryDataAccessInterface;
+import use_case.submit_warning.SubmitWarningDataAccessInterface;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+/** Stores Community reports using the signed-in user's Supabase Auth session. */
+public final class SupabaseCommunityWarningDataAccessObject implements SubmitWarningDataAccessInterface,
+        CreateCategoryDataAccessInterface, CommentOnWarningDataAccessInterface, CommunityWarningQueries {
+    private static final Duration TIMEOUT = Duration.ofSeconds(10);
+    private static final int PAGE_SIZE = 100;
+    private static final String CATEGORIES = "community_trigger_categories";
+    private static final String WARNINGS = "community_trigger_warnings";
+    private static final String COMMENTS = "community_warning_comments";
+
+    private final HttpClient client = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
+    private final URI endpoint;
+    private final String publishableKey;
+    private final String userId;
+    private final Supplier<String> accessToken;
+
+    /** The token supplier returns the current access token for this user, including after refresh. */
+    public SupabaseCommunityWarningDataAccessObject(URI projectUrl, String publishableKey,
+                                                   UUID userId, Supplier<String> accessToken) {
+        String host = projectUrl.getHost();
+        boolean local = "localhost".equals(host) || "127.0.0.1".equals(host);
+        if (host == null || projectUrl.getUserInfo() != null
+                || !("https".equals(projectUrl.getScheme()) || (local && "http".equals(projectUrl.getScheme())))) {
+            throw new IllegalArgumentException("Use an HTTPS Supabase project URL.");
+        }
+        this.endpoint = projectUrl.resolve("/rest/v1/");
+        if (publishableKey == null || !publishableKey.startsWith("sb_publishable_")) {
+            throw new IllegalArgumentException("A Supabase publishable key is required.");
+        }
+        this.publishableKey = publishableKey;
+        this.userId = userId.toString();
+        this.accessToken = Objects.requireNonNull(accessToken);
+    }
+
+    @Override
+    public List<TriggerCategory> listCategories() {
+        return read(CATEGORIES, "select=name,display_name,description&order=name", this::category);
+    }
+
+    @Override
+    public Optional<TriggerCategory> findCategoryByName(String name) {
+        if (name == null || name.isBlank()) {
+            return Optional.empty();
+        }
+        return listCategories().stream().filter(category -> category.getName().equalsIgnoreCase(name.strip()))
+                .findFirst();
+    }
+
+    @Override
+    public boolean addCategoryIfAbsent(TriggerCategory category) {
+        JSONObject body = new JSONObject().put("name", category.getName())
+                .put("display_name", category.getDisplayName()).put("description", category.getDescription());
+        return insert(CATEGORIES, body, "23505");
+    }
+
+    @Override
+    public void saveWarning(TriggerWarning warning) {
+        requireAuthor(warning.getAuthorId());
+        JSONObject body = new JSONObject().put("id", warning.getId()).put("media_id", warning.getMediaId())
+                .put("category_name", warning.getCategory().getName()).put("description", warning.getDescription())
+                .put("severity", warning.getSeverity().name()).put("start_seconds", warning.getStartSeconds())
+                .put("end_seconds", warning.getEndSeconds());
+        insert(WARNINGS, body, null);
+    }
+
+    @Override
+    public List<TriggerWarning> findWarningsByMediaId(String mediaId) {
+        String query = "select=id,media_id,author_id,description,severity,start_seconds,end_seconds,"
+                + CATEGORIES + "(name,display_name,description)&order=created_at,id&media_id=" + equalTo(mediaId);
+        return read(WARNINGS, query, row -> new TriggerWarning(row.getString("id"), row.getString("media_id"),
+                row.getString("author_id"), category(row.getJSONObject(CATEGORIES)),
+                seconds(row, "start_seconds"), seconds(row, "end_seconds"), row.getString("description"),
+                SeverityThreshold.valueOf(row.getString("severity"))));
+    }
+
+    @Override
+    public boolean addCommentIfWarningExists(WarningComment comment) {
+        requireAuthor(comment.getAuthorId());
+        return insert(COMMENTS, new JSONObject().put("warning_id", comment.getWarningId())
+                .put("text", comment.getText()), "23503");
+    }
+
+    @Override
+    public List<WarningComment> findCommentsByWarningId(String warningId) {
+        return read(COMMENTS, "select=warning_id,author_id,text&order=created_at,id&warning_id=" + equalTo(warningId),
+                row -> new WarningComment(row.getString("warning_id"), row.getString("author_id"),
+                        row.getString("text")));
+    }
+
+    private TriggerCategory category(JSONObject row) {
+        String name = row.getString("name");
+        return row.isNull("description") ? new TriggerCategory(name, row.getString("display_name"))
+                : TriggerCategory.community(name, row.getString("description"));
+    }
+
+    private static Integer seconds(JSONObject row, String key) {
+        return row.isNull(key) ? null : row.getInt(key);
+    }
+
+    private static String equalTo(String value) {
+        return "eq." + URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    private void requireAuthor(String authorId) {
+        if (!userId.equals(authorId)) {
+            throw new IllegalArgumentException("The author must match the signed-in Supabase user.");
+        }
+    }
+
+    private <T> List<T> read(String table, String query, Function<JSONObject, T> decode) {
+        List<T> result = new ArrayList<>();
+        while (true) {
+            HttpResponse<String> response = send(request(table + "?" + query + "&limit=" + PAGE_SIZE
+                    + "&offset=" + result.size()).GET().build());
+            if (response.statusCode() != 200) {
+                throw failure(response);
+            }
+            JSONArray page = new JSONArray(response.body());
+            for (int index = 0; index < page.length(); index++) {
+                result.add(decode.apply(page.getJSONObject(index)));
+            }
+            if (page.isEmpty()) {
+                return List.copyOf(result);
+            }
+        }
+    }
+
+    private boolean insert(String table, JSONObject body, String conflictCode) {
+        HttpResponse<String> response = send(request(table).header("Content-Type", "application/json")
+                .header("Prefer", "return=minimal,missing=default")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build());
+        if (response.statusCode() == 201) {
+            return true;
+        }
+        if (response.statusCode() == 409 && conflictCode != null
+                && conflictCode.equals(new JSONObject(response.body()).optString("code"))) {
+            return false;
+        }
+        throw failure(response);
+    }
+
+    private HttpRequest.Builder request(String resource) {
+        String token = accessToken.get();
+        if (token == null || token.isBlank()) {
+            throw new IllegalStateException("Sign in to Supabase to access Community warnings.");
+        }
+        return HttpRequest.newBuilder(endpoint.resolve(resource)).timeout(TIMEOUT)
+                .header("apikey", publishableKey).header("Authorization", "Bearer " + token);
+    }
+
+    private HttpResponse<String> send(HttpRequest request) {
+        try {
+            return client.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (IOException error) {
+            throw new UncheckedIOException("Could not reach Supabase.", error);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Supabase request was interrupted.", error);
+        }
+    }
+
+    private static IllegalStateException failure(HttpResponse<String> response) {
+        return new IllegalStateException("Supabase Community request failed (HTTP " + response.statusCode() + ").");
+    }
+}

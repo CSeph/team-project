@@ -8,15 +8,18 @@ public final class DetectionRow {
     private final String captionText;
     private final String matchedTerm;
     private final String confidence;
+    private final String response;
 
     public DetectionRow(String start, String end, String category,
-                        String captionText, String matchedTerm, String confidence) {
+                        String captionText, String matchedTerm, String confidence,
+                        String response) {
         this.start = start;
         this.end = end;
         this.category = category;
         this.captionText = captionText;
         this.matchedTerm = matchedTerm;
         this.confidence = confidence;
+        this.response = response;
     }
 
     public String getStart() {
@@ -41,5 +44,9 @@ public final class DetectionRow {
 
     public String getConfidence() {
         return confidence;
+    }
+
+    public String getResponse() {
+        return response;
     }
 }

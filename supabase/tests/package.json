@@ -1,0 +1,15 @@
+{
+  "name": "team-project-movie-backend-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@supabase/server": "1.10.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

@@ -1,27 +1,34 @@
-
 package interface_adapter.account.settings;
 
+import java.util.Objects;
 import interface_adapter.navigation.ViewSwitcher;
-import interface_adapter.profile_overview.ProfileOverviewViewModel;
 import use_case.account.edit_trigger_profile.EditTriggerProfileOutputBoundary;
 import use_case.account.edit_trigger_profile.EditTriggerProfileOutputData;
 
-public class EditTriggerProfilePresenter implements EditTriggerProfileOutputBoundary {
+public class EditTriggerProfilePresenter
+        implements EditTriggerProfileOutputBoundary {
+
     private final EditTriggerProfileViewModel viewModel;
     private final ViewSwitcher viewSwitcher;
+    private final Runnable refreshProfileOverview;
 
-    public EditTriggerProfilePresenter(EditTriggerProfileViewModel viewModel, ViewSwitcher viewSwitcher) {
-        this.viewModel = viewModel;
-        this.viewSwitcher = viewSwitcher;
+    public EditTriggerProfilePresenter(
+            EditTriggerProfileViewModel viewModel,
+            ViewSwitcher viewSwitcher,
+            Runnable refreshProfileOverview) {
+
+        this.viewModel = Objects.requireNonNull(viewModel);
+        this.viewSwitcher = Objects.requireNonNull(viewSwitcher);
+        this.refreshProfileOverview =
+                Objects.requireNonNull(refreshProfileOverview);
     }
 
     @Override
     public void prepareSuccessView(EditTriggerProfileOutputData outputData) {
         EditTriggerProfileState state = viewModel.getState();
+
         state.setAvailableCategories(outputData.getAvailableTriggers());
         state.setTriggerProfile(outputData.getTriggerProfile());
-
-        // Pass the existing username to the view.
         state.setUsername(outputData.getUsername());
         state.setErrorMessage(null);
 
@@ -31,7 +38,8 @@ public class EditTriggerProfilePresenter implements EditTriggerProfileOutputBoun
 
     @Override
     public void prepareSaveSuccessView() {
-        viewSwitcher.switchTo(ProfileOverviewViewModel.VIEW_NAME);
+        // Reload the latest data from Supabase.
+        refreshProfileOverview.run();
     }
 
     @Override

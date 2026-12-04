@@ -1,5 +1,6 @@
 package app;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -143,6 +144,57 @@ class AppBuilderApiIntegrationTest {
   }
 
   /**
+   * Scenario: a guest clicks Save before the account team's cloud connection is available.
+   *
+   * <ul>
+   *   <li>Input: Guest Explore, a loopback movie, and another account's existing local collection.
+   *   <li>Action: Open the movie details and click the pending Save action.
+   *   <li>Output: The connection callback runs once, CSV bytes stay unchanged, and only the search
+   *       and details retrievals call the API.
+   * </ul>
+   */
+  @Test
+  void guestSaveReportsPendingConnectionWithoutChangingExistingLocalMovies() throws Exception {
+    runScenario("pending-guest-save");
+    assertEquals(3, requests.size());
+    assertEquals("90001", savedMovies("main-test-user").get(0).getId());
+  }
+
+  /**
+   * Scenario: local CSV login does not enable saving before authenticated cloud sessions are wired.
+   *
+   * <ul>
+   *   <li>Input: A logged-in synthetic account, loaded API details, and a seeded saved-movie CSV.
+   *   <li>Action: Click Save in Main's default composition without selecting a ready saved store.
+   *   <li>Output: The pending callback replaces persistence, preserves the file byte-for-byte, and
+   *       causes no metadata refetch.
+   * </ul>
+   */
+  @Test
+  void localLoginSaveReportsPendingConnectionWithoutWritingOrRefetching() throws Exception {
+    runScenario("pending-logged-save");
+    assertEquals(3, requests.size());
+    assertEquals("90001", savedMovies("main-test-user").get(0).getId());
+  }
+
+  /**
+   * Scenario: an existing saved card remains readable while profile removal is not connected.
+   *
+   * <ul>
+   *   <li>Input: A synthetic local account and a movie seeded before Main's composition starts.
+   *   <li>Action: Open the profile and click Remove beneath View details.
+   *   <li>Output: The pending removal callback runs once; the card and exact CSV bytes remain, and
+   *       the profile action makes no movie-details API request.
+   * </ul>
+   */
+  @Test
+  void profileRemoveReportsPendingConnectionAndPreservesTheExistingSavedCard() throws Exception {
+    runScenario("pending-profile-remove");
+    assertEquals(1, requests.size());
+    assertEquals("90001", savedMovies("main-test-user").get(0).getId());
+  }
+
+  /**
    * Scenario: signup creates and authenticates a new account, opens the existing profile, and
    * persists the account for reload.
    *
@@ -201,12 +253,12 @@ class AppBuilderApiIntegrationTest {
   }
 
   /**
-   * Scenario: the account saves a loaded movie and removes it through both detail and profile
-   * controls; disk state follows the UI without extra save requests.
+   * Scenario: an explicitly selected ready saved store supports detail and profile removals; disk
+   * state follows the UI without extra save requests.
    *
    * <ul>
-   *   <li>Input: One logged-in synthetic account, a loaded API movie, and temporary saved- movie
-   *       storage.
+   *   <li>Input: One logged-in synthetic account, a loaded API movie, and an explicitly injected
+   *       temporary saved-movie store.
    *   <li>Action: Save the movie and remove it through both the details page and the profile card.
    *   <li>Output: Assertions verify button order, synchronized membership, empty disk state, and
    *       request counts.
@@ -220,11 +272,12 @@ class AppBuilderApiIntegrationTest {
   }
 
   /**
-   * Scenario: one application session saves a movie and a fresh child JVM reloads and removes it,
-   * demonstrating persistent membership without redundant API fetches.
+   * Scenario: an explicitly connected application saves a movie and another connected child JVM
+   * reloads and removes it without redundant API fetches.
    *
    * <ul>
-   *   <li>Input: An account and temporary files shared by two otherwise separate child JVMs.
+   *   <li>Input: An account and temporary ready-store files explicitly selected in two separate
+   *       child JVMs.
    *   <li>Action: Save in the first application process, then reload and remove in the second.
    *   <li>Output: Assertions verify persistent membership and that saving adds no metadata API
    *       requests.
@@ -245,7 +298,8 @@ class AppBuilderApiIntegrationTest {
    * and cannot remove the first account’s entry.
    *
    * <ul>
-   *   <li>Input: Two existing synthetic accounts and one movie saved only by the first account.
+   *   <li>Input: Two existing synthetic accounts, an explicitly selected ready store, and one movie
+   *       saved only by the first account.
    *   <li>Action: Switch accounts through the existing logout/login controls and inspect both
    *       collections.
    *   <li>Output: Assertions verify that the second account remains empty and the first saved entry
@@ -265,7 +319,8 @@ class AppBuilderApiIntegrationTest {
    * ownership and a new application process retains the collection.
    *
    * <ul>
-   *   <li>Input: An account with a saved movie and the original account-settings screen.
+   *   <li>Input: An explicitly selected ready store, an account with a saved movie, and the
+   *       original account-settings screen.
    *   <li>Action: Edit the username, save settings, refresh the profile, and restart the child
    *       application.
    *   <li>Output: Assertions verify that the movie follows the new username and remains available
@@ -330,15 +385,15 @@ class AppBuilderApiIntegrationTest {
   }
 
   /**
-   * Scenario: an explicitly enabled live test searches the actual provider and saves/removes the
-   * returned movie using isolated local storage.
+   * Scenario: an explicitly enabled live test reads real metadata while Main's Save action remains
+   * pending until the account team connects authenticated cloud sessions.
    *
    * <ul>
    *   <li>Input: Explicitly enabled live API configuration and an isolated child application
    *       directory.
-   *   <li>Action: Search the real provider, open its result, and save/remove the loaded movie.
-   *   <li>Output: Assertions verify actual metadata and temporary CSV changes without using the
-   *       loopback fixture.
+   *   <li>Action: Search the real provider, open its result, and click the pending Save action.
+   *   <li>Output: Assertions verify actual metadata and the pending callback without creating a
+   *       saved-movie CSV or using the loopback fixture.
    * </ul>
    */
   @Test
@@ -346,7 +401,10 @@ class AppBuilderApiIntegrationTest {
     assumeTrue(
         "true".equalsIgnoreCase(System.getenv("DDD_LIVE_TEST")),
         "Set DDD_LIVE_TEST=true to run the explicitly configured live API regression.");
-    assertNotNull(MovieApiFactory.resolveKey(System.getenv(), System.getProperties()));
+    assertTrue(
+        MovieSupabaseBackend.fromConfiguration().isPresent()
+            || MovieApiFactory.resolveKey(System.getenv(), System.getProperties()) != null,
+        "Configure a public Supabase backend or an explicit development credential.");
     runScenario("live");
     assertTrue(requests.isEmpty(), "The live scenario must not use the loopback fixture.");
   }
@@ -424,12 +482,35 @@ class AppBuilderApiIntegrationTest {
         if (!seed.existsByName("other-test-user")) {
           seed.save(users.create("other-test-user", "test-password"));
         }
+        if (args[0].startsWith("pending-")) {
+          new FileSavedMoviesDataAccessObject(Path.of("saved_movies.csv"), seed)
+              .saveMovie(
+                  "main-test-user",
+                  new Movie(
+                      "90001",
+                      "Existing Saved Movie",
+                      2001,
+                      null,
+                      List.of("drama"),
+                      Double.NaN,
+                      "Saved before the application starts."));
+        }
+        final List<String> unavailableActions = new CopyOnWriteArrayList<>();
         final AtomicReference<AppBuilder> composition = new AtomicReference<>();
         final AtomicReference<JPanel> content = new AtomicReference<>();
         SwingUtilities.invokeAndWait(
             () -> {
               final AppBuilder builder =
-                  "live".equals(args[0]) ? new AppBuilder() : new AppBuilder(provider(args[1]));
+                  new AppBuilder(
+                      "live".equals(args[0])
+                          ? MovieApiFactory.fromConfiguration()
+                          : provider(args[1]),
+                      unavailableActions::add);
+              if (args[0].startsWith("saved-")) {
+                builder.withSavedMovies(
+                    new FileSavedMoviesDataAccessObject(
+                        Path.of("saved_movies.csv"), builder.userDataAccessObject));
+              }
               composition.set(builder);
               content.set(
                   builder
@@ -457,7 +538,9 @@ class AppBuilderApiIntegrationTest {
         } else {
           enterSearch(
               application,
-              "guest".equals(args[0]) || "search-guest".equals(args[0]),
+              "guest".equals(args[0])
+                  || "search-guest".equals(args[0])
+                  || "pending-guest-save".equals(args[0]),
               "saved-renamed-restart".equals(args[0]) ? "renamed-user" : "main-test-user");
           if ("rejected".equals(args[0]) || "empty".equals(args[0])) {
             final String expected =
@@ -472,8 +555,10 @@ class AppBuilderApiIntegrationTest {
             searchSessionScenario(application, builder, args[0]);
           } else if (args[0].startsWith("saved-")) {
             savedScenario(application, builder, args[0]);
+          } else if (args[0].startsWith("pending-")) {
+            pendingSavedScenario(application, builder, args[0], unavailableActions);
           } else {
-            showDetailsAndReturn(application, "live".equals(args[0]));
+            showDetailsAndReturn(application, "live".equals(args[0]), unavailableActions);
             if ("guest".equals(args[0])) {
               assertNull(builder.userDataAccessObject.getCurrentUsername());
               SwingUtilities.invokeAndWait(
@@ -583,16 +668,17 @@ class AppBuilderApiIntegrationTest {
           });
     }
 
-    private static void showDetailsAndReturn(JPanel application, boolean live) throws Exception {
+    private static void showDetailsAndReturn(
+        JPanel application, boolean live, List<String> unavailableActions) throws Exception {
       showDetails(application, live);
       if (live) {
+        final Path savedFile = Path.of("saved_movies.csv");
+        assertFalse(Files.exists(savedFile));
         awaitSavedButton(application, "Save this movie");
         changeSavedMovie(application);
-        awaitSavedButton(application, "Remove from saved");
-        assertEquals(1, savedOnDisk("main-test-user").size());
-        changeSavedMovie(application);
+        assertEquals(List.of("Saving movies"), unavailableActions);
         awaitSavedButton(application, "Save this movie");
-        assertTrue(savedOnDisk("main-test-user").isEmpty());
+        assertFalse(Files.exists(savedFile), "A pending Save must not create local storage.");
       }
       SwingUtilities.invokeAndWait(
           () -> {
@@ -622,6 +708,64 @@ class AppBuilderApiIntegrationTest {
             assertTrue(fields.contains("Release Year: 2015"));
             assertTrue(fields.contains("Category: Movie"));
           });
+    }
+
+    /**
+     * Exercises pending controls against a collection seeded before application composition.
+     *
+     * <ul>
+     *   <li>Input: Main's default movie screens, a captured callback, and existing CSV bytes.
+     *   <li>Action: Click Save as a guest/account or Remove from the existing profile card.
+     *   <li>Output: The callback names the pending action and disk/cards remain unchanged.
+     * </ul>
+     *
+     * @param application composed application panels
+     * @param builder existing account composition
+     * @param scenario requested guest, account, or profile scenario
+     * @param unavailableActions captured not-connected callbacks
+     * @throws Exception if Swing interaction or isolated file inspection fails
+     */
+    private static void pendingSavedScenario(
+        JPanel application, AppBuilder builder, String scenario, List<String> unavailableActions)
+        throws Exception {
+      final Path savedFile = Path.of("saved_movies.csv");
+      final byte[] before = Files.readAllBytes(savedFile);
+      if ("pending-profile-remove".equals(scenario)) {
+        await(() -> results(application).getComponentCount() == 1);
+        SwingUtilities.invokeAndWait(
+            () -> button(first(application, SearchMovieView.class), "My Profile").doClick());
+        await(
+            () ->
+                all(first(application, ProfileOverviewView.class), MovieCardPanel.class).size()
+                    == 1);
+        SwingUtilities.invokeAndWait(
+            () -> {
+              final ProfileOverviewView profile = first(application, ProfileOverviewView.class);
+              assertTrue(profile.isVisible());
+              final List<JButton> actions =
+                  all(first(profile, MovieCardPanel.class), JButton.class);
+              assertEquals(
+                  List.of("View details", "Remove"),
+                  actions.stream().map(JButton::getText).collect(Collectors.toList()));
+              assertTrue(actions.get(1).getY() >= actions.get(0).getY());
+              actions.get(1).doClick();
+              assertEquals(1, all(profile, MovieCardPanel.class).size());
+            });
+        assertEquals(List.of("Removing saved movies"), unavailableActions);
+      } else {
+        showDetails(application, false);
+        awaitSavedButton(application, "Save this movie");
+        assertEquals(
+            "pending-guest-save".equals(scenario) ? null : "main-test-user",
+            builder.userDataAccessObject.getCurrentUsername());
+        changeSavedMovie(application);
+        assertEquals(List.of("Saving movies"), unavailableActions);
+        awaitSavedButton(application, "Save this movie");
+      }
+      assertArrayEquals(
+          before, Files.readAllBytes(savedFile), "Pending actions must not rewrite CSV.");
+      assertEquals(1, savedOnDisk("main-test-user").size());
+      assertTrue(savedOnDisk("other-test-user").isEmpty());
     }
 
     private static void savedScenario(JPanel application, AppBuilder builder, String scenario)

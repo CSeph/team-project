@@ -12,13 +12,30 @@ public class OverviewOutputData {
     private final List<String> triggerPreferences;
     private final List<String> reviews;
     private final List<MovieResult> savedMovies;
+    private final String profilePicturePath;
 
     public OverviewOutputData(String username, List<String> triggerPreferences,
                                      List<String> reviews, List<MovieResult> savedMovies) {
+        this(username, triggerPreferences, reviews, savedMovies, null);
+    }
+
+    /**
+     * Creates the output data including the user's profile picture.
+     *
+     * @param username           the logged-in user
+     * @param triggerPreferences readable trigger preference lines
+     * @param reviews            the user's reviews
+     * @param savedMovies        the user's saved movies
+     * @param profilePicturePath where the profile picture is stored, or null if there is none
+     */
+    public OverviewOutputData(String username, List<String> triggerPreferences,
+                              List<String> reviews, List<MovieResult> savedMovies,
+                              String profilePicturePath) {
         this.username = username;
         this.triggerPreferences = new ArrayList<>(triggerPreferences);
         this.reviews = new ArrayList<>(reviews);
         this.savedMovies = new ArrayList<>(savedMovies);
+        this.profilePicturePath = profilePicturePath;
     }
 
     public String getUsername() {
@@ -35,5 +52,14 @@ public class OverviewOutputData {
 
     public List<MovieResult> getSavedMovies() {
         return Collections.unmodifiableList(savedMovies);
+    }
+
+    /**
+     * Returns where the user's profile picture is stored.
+     *
+     * @return the picture's file path, or null when the user has no picture
+     */
+    public String getProfilePicturePath() {
+        return profilePicturePath;
     }
 }

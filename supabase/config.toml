@@ -1,0 +1,6 @@
+project_id = "team-project"
+
+# Guest movie searches use the public client key. The function wrapper validates that key.
+# Private saved-movie data is served separately by the Data API and authenticated RLS policies.
+[functions.movie-api]
+verify_jwt = false

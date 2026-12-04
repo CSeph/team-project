@@ -1,8 +1,10 @@
 package data_access.profile;
 
 import entity.movie.Movie;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Objects;
+import use_case.mainpage_overview.MovieDataAccessException;
 import use_case.mainpage_overview.OverviewDataAccessInterface;
 import use_case.mainpage_overview.ProfileDataAccessException;
 import use_case.saved_movies.SavedMoviesDataAccessInterface;
@@ -94,6 +96,17 @@ public final class SavedMoviesProfileDataAccessObject implements OverviewDataAcc
    * @param username account requested by the overview use case
    * @return the existing provider's reviews
    */
+  /**
+   * Forwards the profile picture lookup to the wrapped profile source.
+   *
+   * @param username the user whose picture is wanted
+   * @return the wrapped source's picture path, or null
+   */
+  @Override
+  public String getProfilePicturePath(String username) {
+    return profile.getProfilePicturePath(username);
+  }
+
   @Override
   public List<String> getReviews(String username) {
     return profile.getReviews(username);
@@ -110,6 +123,10 @@ public final class SavedMoviesProfileDataAccessObject implements OverviewDataAcc
    *
    * <p>SOLID: SRP changes only movie retrieval. Pattern: Decorator overrides one operation.
    *
+   * <p>Failure handling: missing-item API failures and wrapped IOExceptions are translated to
+   * ProfileDataAccessException so the existing overview use case prepares its failure view. Invalid
+   * null collections are rejected before the overview attempts to render them.
+   *
    * @param username account whose collection is requested
    * @return that account's persistent saved movies
    * @throws ProfileDataAccessException if the collection cannot be read
@@ -117,8 +134,19 @@ public final class SavedMoviesProfileDataAccessObject implements OverviewDataAcc
   @Override
   public List<Movie> getSavedMovies(String username) {
     try {
-      return movies.getSavedMovies(username);
-    } catch (IllegalArgumentException | IllegalStateException exception) {
+      final List<Movie> saved = movies.getSavedMovies(username);
+      if (saved == null || saved.stream().anyMatch(Objects::isNull)) {
+        throw new IllegalStateException("The saved movie collection is invalid.");
+      }
+      return List.copyOf(saved);
+    } catch (MovieDataAccessException
+        | IllegalArgumentException
+        | IllegalStateException
+        | UncheckedIOException exception) {
+      System.err.println("===== SAVED MOVIES ERROR =====");
+      System.err.println("Username: " + username);
+      exception.printStackTrace();
+      System.err.println("==============================");
       throw new ProfileDataAccessException("Cannot load saved movies. Please try again.");
     }
   }
