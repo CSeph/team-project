@@ -583,7 +583,7 @@ public class AppBuilder {
     }
 
     public JFrame build() {
-        final JFrame application = new JFrame("User Login Example");
+        final JFrame application = new JFrame("Trigger Warning");
         application.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         application.addWindowListener(new WindowAdapter() {
             @Override
