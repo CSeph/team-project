@@ -2,13 +2,7 @@ package app;
 
 import data_access.account.FileSavedMoviesDataAccessObject;
 import data_access.account.FileUserDataAccessObject;
-import data_access.supabase.SupabaseConfig;
-import data_access.supabase.SupabaseHttpClient;
-import data_access.supabase.SupabaseAuthDataAccessObject;
-import data_access.supabase.SupabaseProfileDataAccessObject;
-import data_access.supabase.SupabaseSignupUserDataAccessObject;
-import data_access.supabase.SupabaseLoginUserDataAccessObject;
-import data_access.supabase.SupabaseChangePasswordUserDataAccessObject;
+import data_access.supabase.*;
 
 import entity.account.UserFactory;
 
@@ -27,6 +21,7 @@ import interface_adapter.account.settings.EditTriggerProfileViewModel;
 import interface_adapter.account.signup.SignupController;
 import interface_adapter.account.signup.SignupPresenter;
 import interface_adapter.account.signup.SignupViewModel;
+import interface_adapter.search_movie.SearchMovieViewModel;
 
 import use_case.account.change_password.ChangePasswordInputBoundary;
 import use_case.account.change_password.ChangePasswordInteractor;
@@ -34,6 +29,7 @@ import use_case.account.change_password.ChangePasswordOutputBoundary;
 import use_case.account.edit_trigger_profile.EditTriggerProfileInputBoundary;
 import use_case.account.edit_trigger_profile.EditTriggerProfileInteractor;
 import use_case.account.edit_trigger_profile.EditTriggerProfileOutputBoundary;
+import use_case.account.edit_trigger_profile.TriggerProfileDataAccessInterface;
 import use_case.account.login.LoginInputBoundary;
 import use_case.account.login.LoginInteractor;
 import use_case.account.login.LoginOutputBoundary;
@@ -46,8 +42,6 @@ import use_case.account.signup.SignupOutputBoundary;
 
 import view.*;
 
-import data_access.movie.InMemoryMovieDataAccessObject;
-import data_access.movie.SampleMovies;
 import data_access.profile.InMemoryProfileDataAccessObject;
 import data_access.profile.LoggedInUserProfileDataAccessObject;
 import data_access.profile.SavedMoviesProfileDataAccessObject;
@@ -57,19 +51,12 @@ import interface_adapter.navigation.ViewSwitcher;
 import interface_adapter.profile_overview.ProfileOverviewController;
 import interface_adapter.profile_overview.ProfileOverviewPresenter;
 import interface_adapter.profile_overview.ProfileOverviewViewModel;
-import interface_adapter.search_movie.SearchMovieController;
-import interface_adapter.search_movie.SearchMoviePresenter;
-import interface_adapter.search_movie.SearchMovieViewModel;
 
 import use_case.mainpage_overview.OverviewInteractor;
 import use_case.saved_movies.SavedMoviesDataAccessInterface;
-import use_case.search_movie.SearchMovieInteractor;
 
 import javax.swing.*;
 import java.awt.*;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.time.Duration;
 
 public class AppBuilder {
 
@@ -92,7 +79,10 @@ public class AppBuilder {
     private SupabaseAuthDataAccessObject supabaseAuthDataAccessObject;
     private SupabaseProfileDataAccessObject supabaseProfileDataAccessObject;
     private SupabaseSignupUserDataAccessObject supabaseSignupDataAccessObject;
-    private SupabaseChangePasswordUserDataAccessObject supabaseChangePasswordDataAccessObject;
+    private SupabaseChangePasswordUserDataAccessObject
+            supabaseChangePasswordDataAccessObject;
+
+    private ProfileOverviewController profileOverviewController;
 
     private SignupView signupView;
     private SignupViewModel signupViewModel;
@@ -162,29 +152,51 @@ public class AppBuilder {
                         "Supabase environment variables are not configured.");
             }
 
-            final HttpClient client = HttpClient.newBuilder()
-                    .followRedirects(HttpClient.Redirect.NEVER)
-                    .connectTimeout(Duration.ofSeconds(15))
-                    .build();
-
+            // Initialize the shared Supabase HTTP client.
             supabaseHttpClient = new SupabaseHttpClient(
-                    client,
-                    URI.create(SupabaseConfig.SUPABASE_URL),
-                    SupabaseConfig.SUPABASE_KEY);
+                    SupabaseConfig.SUPABASE_URL,
+                    SupabaseConfig.SUPABASE_KEY
+            );
 
+            // Initialize authentication.
             supabaseAuthDataAccessObject =
                     new SupabaseAuthDataAccessObject(supabaseHttpClient);
 
+            // Initialize profile access.
             supabaseProfileDataAccessObject =
-                    new SupabaseProfileDataAccessObject(supabaseHttpClient);
+                    new SupabaseProfileDataAccessObject(
+                            supabaseHttpClient,
+                            supabaseAuthDataAccessObject
+                    );
 
+            // Initialize signup.
             supabaseSignupDataAccessObject =
                     new SupabaseSignupUserDataAccessObject(
                             supabaseAuthDataAccessObject,
-                            supabaseProfileDataAccessObject);
+                            supabaseProfileDataAccessObject
+                    );
         }
 
         return supabaseSignupDataAccessObject;
+    }
+
+    /*
+     * Initializes and returns the shared password-change DAO.
+     */
+    private SupabaseChangePasswordUserDataAccessObject
+    supabaseChangePasswordDataAccessObject() {
+
+        supabaseSignupDataAccessObject();
+
+        if (supabaseChangePasswordDataAccessObject == null) {
+            supabaseChangePasswordDataAccessObject =
+                    new SupabaseChangePasswordUserDataAccessObject(
+                            supabaseAuthDataAccessObject,
+                            supabaseHttpClient
+                    );
+        }
+
+        return supabaseChangePasswordDataAccessObject;
     }
 
     public AppBuilder addSignupView() {
@@ -231,7 +243,6 @@ public class AppBuilder {
 
     public AppBuilder addLoginUseCase() {
 
-        // Initialize Supabase and reuse the authentication DAO already used by signup.
         supabaseSignupDataAccessObject();
 
         final SupabaseLoginUserDataAccessObject loginDataAccessObject =
@@ -258,26 +269,25 @@ public class AppBuilder {
     }
 
     public AppBuilder addChangePasswordUseCase() {
-        // Initialize the shared Supabase session and HTTP client.
+
         supabaseSignupDataAccessObject();
 
-        supabaseChangePasswordDataAccessObject =
-                new SupabaseChangePasswordUserDataAccessObject(
-                        supabaseAuthDataAccessObject,
-                        supabaseHttpClient);
+        final SupabaseChangePasswordUserDataAccessObject passwordDataAccess =
+                supabaseChangePasswordDataAccessObject();
 
         final ChangePasswordOutputBoundary changePasswordOutputBoundary =
                 new ChangePasswordPresenter(loggedInViewModel);
 
         final ChangePasswordInputBoundary changePasswordInteractor =
                 new ChangePasswordInteractor(
-                        supabaseChangePasswordDataAccessObject,
+                        passwordDataAccess,
                         changePasswordOutputBoundary);
 
         final ChangePasswordController changePasswordController =
                 new ChangePasswordController(changePasswordInteractor);
 
         loggedInView.setChangePasswordController(changePasswordController);
+
         return this;
     }
 
@@ -352,8 +362,7 @@ public class AppBuilder {
                     viewSwitcher,
                     savedMovies(),
                     profileOverviewViewModel);
-        }
-        else {
+        } else {
             feature.installPendingSavedMovies(
                     cardPanel,
                     searchMovieView,
@@ -364,16 +373,19 @@ public class AppBuilder {
         }
 
         if (searchSessionObserver == null) {
+
+            supabaseSignupDataAccessObject();
+
             searchSessionObserver =
                     new interface_adapter.ViewManagerModelListener() {
 
                         private String lastUsername =
-                                userDataAccessObject.getCurrentUsername();
+                                supabaseAuthDataAccessObject.getCurrentUsername();
 
                         @Override
                         public void viewChanged() {
                             final String username =
-                                    userDataAccessObject.getCurrentUsername();
+                                    supabaseAuthDataAccessObject.getCurrentUsername();
 
                             if (!java.util.Objects.equals(lastUsername, username)) {
                                 lastUsername = username;
@@ -396,36 +408,54 @@ public class AppBuilder {
 
     public AppBuilder addProfileOverviewUseCase() {
 
+        supabaseSignupDataAccessObject();
+
         final ProfileOverviewPresenter presenter =
                 new ProfileOverviewPresenter(
                         profileOverviewViewModel,
                         viewSwitcher);
 
+        final TriggerProfileDataAccessInterface triggerProfileDataAccess =
+                new SupabaseTriggerProfileDataAccessObject(
+                        supabaseHttpClient,
+                        supabaseAuthDataAccessObject,
+                        supabaseChangePasswordDataAccessObject()
+                );
+
+        final LoggedInUserProfileDataAccessObject profileData =
+                new LoggedInUserProfileDataAccessObject(
+                        supabaseAuthDataAccessObject,
+                        triggerProfileDataAccess,
+                        InMemoryProfileDataAccessObject.withSampleUser());
+
         final OverviewInteractor interactor =
                 new OverviewInteractor(
                         new SavedMoviesProfileDataAccessObject(
-                                new LoggedInUserProfileDataAccessObject(
-                                        userDataAccessObject,
-                                        userDataAccessObject,
-                                        InMemoryProfileDataAccessObject.withSampleUser()),
+                                profileData,
                                 savedMovies()),
                         presenter);
 
-        final ProfileOverviewController controller =
+        profileOverviewController =
                 new ProfileOverviewController(interactor);
 
-        profileOverviewView.setProfileOverviewController(controller);
-        searchMovieView.setProfileOverviewController(controller);
+        profileOverviewView.setProfileOverviewController(
+                profileOverviewController);
+
+        searchMovieView.setProfileOverviewController(
+                profileOverviewController);
 
         return this;
     }
 
     private SavedMoviesDataAccessInterface savedMovies() {
         if (savedMovies == null) {
+            supabaseSignupDataAccessObject();
+
             savedMovies = new FileSavedMoviesDataAccessObject(
                     java.nio.file.Path.of("saved_movies.csv"),
-                    userDataAccessObject);
+                    supabaseAuthDataAccessObject);
         }
+
         return savedMovies;
     }
 
@@ -463,23 +493,36 @@ public class AppBuilder {
     }
 
     public AppBuilder addEditTriggerProfileUseCase() {
+
+        supabaseSignupDataAccessObject();
+
         final EditTriggerProfileOutputBoundary presenter =
                 new EditTriggerProfilePresenter(
                         editTriggerProfileViewModel,
-                        viewSwitcher);
+                        viewSwitcher,
+                        () -> profileOverviewController.execute());
+
+        final TriggerProfileDataAccessInterface profileDataAccess =
+                new SupabaseTriggerProfileDataAccessObject(
+                        supabaseHttpClient,
+                        supabaseAuthDataAccessObject,
+                        supabaseChangePasswordDataAccessObject()
+                );
 
         final EditTriggerProfileInputBoundary interactor =
                 new EditTriggerProfileInteractor(
-                        userDataAccessObject,
+                        profileDataAccess,
                         presenter);
 
         editTriggerProfileController =
                 new EditTriggerProfileController(interactor);
 
-        editTriggerProfileView.setController(editTriggerProfileController);
+        editTriggerProfileView.setController(
+                editTriggerProfileController);
 
         editTriggerProfileView.setCancelAction(
-                () -> viewSwitcher.switchTo(ProfileOverviewViewModel.VIEW_NAME));
+                () -> viewSwitcher.switchTo(
+                        ProfileOverviewViewModel.VIEW_NAME));
 
         return this;
     }
