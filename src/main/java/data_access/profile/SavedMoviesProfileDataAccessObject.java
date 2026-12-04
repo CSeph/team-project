@@ -132,6 +132,10 @@ public final class SavedMoviesProfileDataAccessObject implements OverviewDataAcc
         | IllegalArgumentException
         | IllegalStateException
         | UncheckedIOException exception) {
+      System.err.println("===== SAVED MOVIES ERROR =====");
+      System.err.println("Username: " + username);
+      exception.printStackTrace();
+      System.err.println("==============================");
       throw new ProfileDataAccessException("Cannot load saved movies. Please try again.");
     }
   }

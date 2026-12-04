@@ -9,11 +9,9 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -52,18 +50,19 @@ public final class MovieSupabaseBackend {
    * @param publishableKey public client identifier, not a server secret
    * @param functionName deployed movie proxy function name
    */
-  public MovieSupabaseBackend(URI projectUrl, String publishableKey, String functionName) {
-    this(
-        new SupabaseHttpClient(
-            HttpClient.newBuilder()
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .connectTimeout(Duration.ofSeconds(8))
-                .build(),
-            projectUrl,
-            publishableKey),
-        functionName);
-  }
+  public MovieSupabaseBackend(
+          URI projectUrl,
+          String publishableKey,
+          String functionName) {
 
+    this(
+            new SupabaseHttpClient(
+                    projectUrl.toString(),
+                    publishableKey
+            ),
+            functionName
+    );
+  }
   /**
    * Accepts the shared transport for deterministic integration tests and alternate composition.
    *
