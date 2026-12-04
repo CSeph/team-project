@@ -373,17 +373,35 @@ public class AppBuilder {
         return this;
     }
 
+
     private void showCommunityWarnings(String movieId, boolean openSubmitForm) {
-        final CommunityWarningsView warnings = new CommunityWarningsView(movieId,
-                userDataAccessObject.getCurrentUsername(), communityWarnings, communityDrafts);
-        warnings.setSubmitWarning(new SubmitWarningInteractor(communityWarnings, warnings));
+
+        supabaseSignupDataAccessObject();
+
+        final String currentUsername =
+                supabaseAuthDataAccessObject.getCurrentUsername();
+
+        final CommunityWarningsView warnings =
+                new CommunityWarningsView(
+                        movieId,
+                        currentUsername,
+                        communityWarnings,
+                        communityDrafts);
+
+        warnings.setSubmitWarning(
+                new SubmitWarningInteractor(communityWarnings, warnings));
+
         final JButton back = new JButton("Back to movie details");
+
         back.addActionListener(event -> {
             if (warnings.confirmLeaving()) {
                 viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME);
             }
         });
-        final JPanel navigation = new JPanel(new FlowLayout(FlowLayout.LEADING));
+
+        final JPanel navigation =
+                new JPanel(new FlowLayout(FlowLayout.LEADING));
+
         navigation.add(back);
 
         communityCard.removeAll();
@@ -391,14 +409,17 @@ public class AppBuilder {
         communityCard.add(warnings, BorderLayout.CENTER);
 
         activeCommunityWarnings = warnings;
+
         viewSwitcher.switchTo(COMMUNITY_VIEW);
 
         communityCard.revalidate();
         communityCard.repaint();
+
         if (openSubmitForm) {
             warnings.openSubmitForm();
         }
     }
+
 
     public AppBuilder addSearchMovieUseCase() {
 
