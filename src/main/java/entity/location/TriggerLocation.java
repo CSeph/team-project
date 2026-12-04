@@ -1,4 +1,4 @@
-package entity;
+package entity.location;
 
 /**
  * Represents where a trigger occurs within a piece of media.

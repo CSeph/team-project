@@ -1,4 +1,8 @@
-package entity;
+package entity.warning;
+
+import entity.SeverityThreshold;
+import entity.TriggerCategory;
+import entity.location.TriggerLocation;
 
 /**
  * Unified contract for all trigger warnings in the application, covering both individual entries

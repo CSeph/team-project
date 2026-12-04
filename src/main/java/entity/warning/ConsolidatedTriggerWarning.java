@@ -1,5 +1,9 @@
-package entity;
+package entity.warning;
 
+import entity.SeverityThreshold;
+import entity.TriggerCategory;
+import entity.location.TriggerLocation;
+import entity.location.UnspecifiedLocation;
 import java.util.List;
 import java.util.Objects;
 

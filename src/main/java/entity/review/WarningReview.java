@@ -1,9 +1,9 @@
-package entity;
+package entity.review;
 
 import java.util.Objects;
 
 /**
- * Stores one user's review of a {@link TriggerWarningEntry}'s timing, description, and severity.
+ * Stores one user's review of a trigger warning entry's timing, description, and severity.
  */
 public class WarningReview {
   private final String id;
@@ -18,7 +18,7 @@ public class WarningReview {
    * Creates a warning review with optional per-dimension feedback ratings.
    *
    * @param id unique review identifier
-   * @param warningEntryId identifier of the reviewed {@link TriggerWarningEntry}
+   * @param warningEntryId identifier of the reviewed trigger warning entry
    * @param reviewerId identifier of the user who submitted this review
    * @param startTiming timing feedback for the start boundary (nullable for untimed warnings)
    * @param endTiming timing feedback for the end boundary (nullable for untimed warnings)

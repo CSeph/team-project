@@ -1,8 +1,8 @@
 package use_case.timeline;
 
-import entity.ConsolidatedTriggerWarning;
-import entity.MediaTimelineState;
-import entity.TriggerWarningEntry;
+import entity.media.MediaTimelineState;
+import entity.warning.ConsolidatedTriggerWarning;
+import entity.warning.TriggerWarningEntry;
 import java.util.List;
 
 /**

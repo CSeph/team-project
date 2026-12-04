@@ -1,7 +1,9 @@
 package use_case.timeline;
 
-import entity.ConsolidatedTriggerWarning;
-import entity.TriggerWarningEntry;
+import entity.warning.ConsolidatedTriggerWarning;
+import entity.warning.TriggerWarningEntry;
+
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -42,13 +44,16 @@ public class SmartWarningConsolidator implements WarningConsolidator {
 
   @Override
   public List<ConsolidatedTriggerWarning> consolidate(List<TriggerWarningEntry> entries) {
-    // TODO(consolidation-1): Handle null or empty input cleanly by returning List.of().
-    //
+    if (entries == null || entries.isEmpty()) {
+      return List.of();
+    }
     // TODO(consolidation-2): Partition entries by (mediaId, category), and separate entries whose
     //   location.isSpecified() is true (e.g., TimeSpanLocation / PageSpanLocation) from
     //   UnspecifiedLocation entries so untimed DTDD/whole-media entries merge only with other
     //   untimed entries in the same category.
-    //
+    List<TriggerWarningEntry> orderedEntries = new ArrayList<>();
+    List<TriggerWarningEntry> unorderedEntries = new ArrayList<>();
+
     // TODO(consolidation-3): Within each timed partition, sort by startMillis then endMillis and
     //   split into clusters whenever ANY split condition holds:
     //     a) gap between current entry's startMillis and cluster's maxEndMillis > maxGapMillis,

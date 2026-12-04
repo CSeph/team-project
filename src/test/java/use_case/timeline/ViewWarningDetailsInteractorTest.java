@@ -3,12 +3,12 @@ package use_case.timeline;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import entity.ConsolidatedTriggerWarning;
-import entity.MediaTimelineState;
 import entity.SeverityThreshold;
-import entity.TimeSpanLocation;
 import entity.TriggerCategory;
-import entity.TriggerWarningEntry;
+import entity.location.TimeSpanLocation;
+import entity.media.MediaTimelineState;
+import entity.warning.ConsolidatedTriggerWarning;
+import entity.warning.TriggerWarningEntry;
 import java.util.List;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;

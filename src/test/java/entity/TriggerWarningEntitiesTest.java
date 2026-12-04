@@ -5,7 +5,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import entity.location.PageSpanLocation;
+import entity.location.TimeSpanLocation;
+import entity.location.UnspecifiedLocation;
+import entity.media.Media;
+import entity.media.MediaTimelineState;
 import entity.movie.Movie;
+import entity.review.AccuracyReview;
+import entity.review.TimingReview;
+import entity.review.WarningReview;
+import entity.warning.ConsolidatedTriggerWarning;
+import entity.warning.TriggerWarning;
+import entity.warning.TriggerWarningEntry;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

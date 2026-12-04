@@ -1,4 +1,4 @@
-package entity;
+package entity.location;
 
 import java.util.Objects;
 

@@ -1,8 +1,8 @@
 package view;
 
-import entity.ConsolidatedTriggerWarning;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
+import entity.warning.ConsolidatedTriggerWarning;
 import interface_adapter.timeline.TimelineController;
 import interface_adapter.timeline.TimelineState;
 import interface_adapter.timeline.TimelineViewModel;

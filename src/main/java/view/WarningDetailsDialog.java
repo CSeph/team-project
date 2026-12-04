@@ -1,7 +1,7 @@
 package view;
 
-import entity.ConsolidatedTriggerWarning;
-import entity.TriggerWarningEntry;
+import entity.warning.ConsolidatedTriggerWarning;
+import entity.warning.TriggerWarningEntry;
 import interface_adapter.timeline.WarningDetailsState;
 import interface_adapter.timeline.WarningDetailsViewModel;
 import java.awt.BorderLayout;

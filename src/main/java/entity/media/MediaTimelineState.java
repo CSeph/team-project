@@ -1,5 +1,6 @@
-package entity;
+package entity.media;
 
+import entity.warning.ConsolidatedTriggerWarning;
 import java.util.List;
 import java.util.Objects;
 

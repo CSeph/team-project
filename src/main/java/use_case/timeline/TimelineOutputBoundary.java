@@ -1,8 +1,8 @@
 package use_case.timeline;
 
-import entity.ConsolidatedTriggerWarning;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
+import entity.warning.ConsolidatedTriggerWarning;
 import java.util.List;
 import java.util.Set;
 

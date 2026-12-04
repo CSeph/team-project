@@ -1,6 +1,6 @@
 package entity.movie;
 
-import entity.Media;
+import entity.media.Media;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;

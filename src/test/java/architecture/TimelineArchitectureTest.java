@@ -21,18 +21,18 @@ class TimelineArchitectureTest {
   void timelineEntitiesAndUseCasesDependOnlyOnInnerLayers() throws IOException {
     for (String file :
         List.of(
-            "Media.java",
-            "TriggerLocation.java",
-            "TimeSpanLocation.java",
-            "PageSpanLocation.java",
-            "UnspecifiedLocation.java",
-            "TriggerWarning.java",
-            "TriggerWarningEntry.java",
-            "ConsolidatedTriggerWarning.java",
-            "WarningReview.java",
-            "TimingReview.java",
-            "AccuracyReview.java",
-            "MediaTimelineState.java")) {
+            "media/Media.java",
+            "media/MediaTimelineState.java",
+            "location/TriggerLocation.java",
+            "location/TimeSpanLocation.java",
+            "location/PageSpanLocation.java",
+            "location/UnspecifiedLocation.java",
+            "warning/TriggerWarning.java",
+            "warning/TriggerWarningEntry.java",
+            "warning/ConsolidatedTriggerWarning.java",
+            "review/WarningReview.java",
+            "review/TimingReview.java",
+            "review/AccuracyReview.java")) {
       final Path path = Path.of("src/main/java/entity", file);
       final Matcher matcher = IMPORTS.matcher(Files.readString(path));
       while (matcher.find()) {

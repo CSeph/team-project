@@ -1,12 +1,12 @@
-package entity;
+package entity.media;
 
 import java.util.List;
 
 /**
  * Represents a piece of media whose trigger warnings can be viewed on a timeline.
  *
- * <p>SOLID: DIP and OCP let timeline features depend on {@code Media} so future media types
- * (for example, books) can be added without modifying timeline logic.
+ * <p>SOLID: DIP and OCP let timeline features depend on {@code Media} so future media types (for
+ * example, books) can be added without modifying timeline logic.
  */
 public interface Media {
   /**

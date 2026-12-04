@@ -1,7 +1,7 @@
 package interface_adapter.timeline;
 
-import entity.ConsolidatedTriggerWarning;
-import entity.TriggerWarningEntry;
+import entity.warning.ConsolidatedTriggerWarning;
+import entity.warning.TriggerWarningEntry;
 import java.util.List;
 import java.util.Objects;
 import use_case.timeline.WarningDetailsOutputBoundary;

@@ -1,8 +1,8 @@
 package data_access.timeline;
 
-import entity.ConsolidatedTriggerWarning;
-import entity.MediaTimelineState;
-import entity.TriggerWarningEntry;
+import entity.media.MediaTimelineState;
+import entity.warning.ConsolidatedTriggerWarning;
+import entity.warning.TriggerWarningEntry;
 import java.util.List;
 import java.util.Objects;
 import use_case.timeline.TimelineDataAccess;
