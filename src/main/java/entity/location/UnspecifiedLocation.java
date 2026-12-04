@@ -40,6 +40,18 @@ public final class UnspecifiedLocation implements TriggerLocation {
   }
 
   @Override
+  public int compareTo(TriggerLocation other) {
+    Objects.requireNonNull(other, "other must not be null");
+    if (other.isSpecified()) {
+      return 1; // untimed sorts after any specific location
+    }
+    if (other instanceof UnspecifiedLocation) {
+      return label.compareTo(((UnspecifiedLocation) other).label);
+    }
+    return 0;
+  }
+
+  @Override
   public String formatLocation() {
     return label;
   }

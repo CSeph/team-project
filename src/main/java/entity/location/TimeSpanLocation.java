@@ -48,6 +48,21 @@ public final class TimeSpanLocation implements TriggerLocation {
   }
 
   @Override
+  public int compareTo(TriggerLocation other) {
+    Objects.requireNonNull(other, "other must not be null");
+    if (!other.isSpecified()) {
+      return -1; // timed locations always sort before untimed ones
+    }
+    if (!(other instanceof TimeSpanLocation)) {
+      throw new IllegalArgumentException(
+              "Cannot compare TimeSpanLocation with " + other.getClass().getSimpleName());
+    }
+    final TimeSpanLocation that = (TimeSpanLocation) other;
+    final int byStart = Long.compare(startMillis, that.startMillis);
+    return byStart != 0 ? byStart : Long.compare(endMillis, that.endMillis);
+  }
+
+  @Override
   public String formatLocation() {
     return formatTimestamp(startMillis) + " - " + formatTimestamp(endMillis);
   }
