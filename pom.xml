@@ -196,6 +196,54 @@
                 </plugins>
             </build>
         </profile>
+        <!-- Feature checks remain runnable while legacy account/CSV tests are updated. -->
+        <profile>
+            <id>cloud-storage-tests</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <configuration>
+                            <testIncludes>
+                                    <testInclude>**/SupabaseSavedMovieHttpIntegrationTest.java</testInclude>
+                                    <testInclude>**/SupabaseSessionExpiryTest.java</testInclude>
+                                    <testInclude>**/SupabaseSavedMoviesDataAccessObjectTest.java</testInclude>
+                                    <testInclude>**/SupabaseCommunityPersistenceIntegrationTest.java</testInclude>
+                                    <testInclude>**/SupabaseCommunityWarningDataAccessObjectTest.java</testInclude>
+                                    <testInclude>**/CommunityCloudFailureViewTest.java</testInclude>
+                                    <testInclude>**/CommunityWarningsViewTest.java</testInclude>
+                                    <testInclude>**/SavedMoviesViewIntegrationTest.java</testInclude>
+                                    <testInclude>**/MovieMetadataPanelIntegrationTest.java</testInclude>
+                                    <testInclude>**/SavedMoviesInteractorTest.java</testInclude>
+                                    <testInclude>**/SupabaseConfigTest.java</testInclude>
+                                    <testInclude>**/SupabaseStorageApplicationIntegrationTest.java</testInclude>
+                            </testIncludes>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                    <include>**/SupabaseSavedMovieHttpIntegrationTest.java</include>
+                                    <include>**/SupabaseSessionExpiryTest.java</include>
+                                    <include>**/SupabaseSavedMoviesDataAccessObjectTest.java</include>
+                                    <include>**/SupabaseCommunityPersistenceIntegrationTest.java</include>
+                                    <include>**/SupabaseCommunityWarningDataAccessObjectTest.java</include>
+                                    <include>**/CommunityCloudFailureViewTest.java</include>
+                                    <include>**/CommunityWarningsViewTest.java</include>
+                                    <include>**/SavedMoviesViewIntegrationTest.java</include>
+                                    <include>**/MovieMetadataPanelIntegrationTest.java</include>
+                                    <include>**/SavedMoviesInteractorTest.java</include>
+                                    <include>**/SupabaseConfigTest.java</include>
+                                    <include>**/SupabaseStorageApplicationIntegrationTest.java</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
     </profiles>
 
 </project>
