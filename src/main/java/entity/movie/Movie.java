@@ -1,5 +1,6 @@
 package entity.movie;
 
+import entity.Media;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -19,7 +20,7 @@ import java.util.Map;
  *
  * <p>Pattern: Immutable value object used by the Adapter structure.
  */
-public class Movie {
+public class Movie implements Media {
   public static final int UNKNOWN_YEAR = 0;
   private final String id;
   private final String title;
