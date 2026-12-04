@@ -48,6 +48,16 @@ import data_access.profile.SavedMoviesProfileDataAccessObject;
 
 import interface_adapter.navigation.ViewManagerSwitcher;
 import interface_adapter.navigation.ViewSwitcher;
+
+import data_access.SrtCaptionSource;
+import data_access.profile.CurrentUserSelectedTriggersDataAccessObject;
+import detection.DefaultLexicon;
+import detection.KeywordTriggerDetector;
+import interface_adapter.analyze.AnalyzeController;
+import interface_adapter.analyze.AnalyzePresenter;
+import interface_adapter.analyze.AnalyzeViewModel;
+import use_case.analyze.AnalyzeInteractor;
+
 import interface_adapter.profile_overview.ProfileOverviewController;
 import interface_adapter.profile_overview.ProfileOverviewPresenter;
 import interface_adapter.profile_overview.ProfileOverviewViewModel;
@@ -101,6 +111,10 @@ public class AppBuilder {
 
     private EditTriggerProfileViewModel editTriggerProfileViewModel;
     private EditTriggerProfileView editTriggerProfileView;
+
+    private AnalyzeViewModel analyzeViewModel;
+    private AnalyzeView analyzeView;
+
     private EditTriggerProfileController editTriggerProfileController;
 
     private MovieApiFactory movieApi;
@@ -324,6 +338,8 @@ public class AppBuilder {
         searchMovieView.setUploadAction(
                 () -> showComingSoon("Upload Your Own Media (Emirhan)"));
 
+        searchMovieView.setMovieSelectedAction(movieId -> showComingSoon("Movie Details (Toby)"));
+        searchMovieView.setUploadAction(() -> viewSwitcher.switchTo(AnalyzeViewModel.VIEW_NAME));
         cardPanel.add(searchMovieView, SearchMovieViewModel.VIEW_NAME);
         return this;
     }
@@ -428,6 +444,32 @@ public class AppBuilder {
                         triggerProfileDataAccess,
                         InMemoryProfileDataAccessObject.withSampleUser());
 
+        final ProfileOverviewController controller = new ProfileOverviewController(interactor);
+        profileOverviewView.setProfileOverviewController(controller);
+        searchMovieView.setProfileOverviewController(controller);
+        profileOverviewView.addComponentListener(new java.awt.event.ComponentAdapter() {
+            /**
+             * Refreshes saved cards after returning from account settings.
+            /**
+             * Refreshes saved cards after returning from account settings.
+             *
+             * <ul>
+             *   <li>Input: Swing reports that the existing profile card is now visible.</li>
+             *   <li>Action: invokes the existing overview controller.</li>
+             *   <li>Output: saved cards and owner updates reach the profile model.</li>
+             * </ul>
+             *
+             * <p>SOLID: DIP reuses the profile input boundary. Pattern: Observer.
+             *
+             * @param event Swing component-visibility notification
+             */
+            @Override
+            public void componentShown(java.awt.event.ComponentEvent event) {
+                if (profileOverviewView.isVisible()) {
+                    controller.execute();
+                }
+            }
+        });
         final OverviewInteractor interactor =
                 new OverviewInteractor(
                         new SavedMoviesProfileDataAccessObject(
@@ -466,6 +508,26 @@ public class AppBuilder {
                 "Coming soon",
                 JOptionPane.INFORMATION_MESSAGE);
     }
+
+    public AppBuilder addAnalyzeView() {
+        analyzeViewModel = new AnalyzeViewModel();
+        analyzeView = new AnalyzeView(analyzeViewModel);
+        analyzeView.setBackAction(() -> viewSwitcher.switchTo(SearchMovieViewModel.VIEW_NAME));
+        cardPanel.add(analyzeView, AnalyzeViewModel.VIEW_NAME);
+        return this;
+    }
+
+    public AppBuilder addAnalyzeUseCase() {
+        final AnalyzeInteractor interactor = new AnalyzeInteractor(
+                new SrtCaptionSource(),
+                new KeywordTriggerDetector(DefaultLexicon.forCategories(
+                        userDataAccessObject.getAvailableTriggerCategories())),
+                new AnalyzePresenter(analyzeViewModel),
+                new CurrentUserSelectedTriggersDataAccessObject(userDataAccessObject));
+        analyzeView.setAnalyzeController(new AnalyzeController(interactor));
+        return this;
+    }
+
 
     public JFrame build() {
         final JFrame application = new JFrame("User Login Example");

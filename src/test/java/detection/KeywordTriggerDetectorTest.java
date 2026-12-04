@@ -55,5 +55,15 @@ class KeywordTriggerDetectorTest {
         assertEquals(1, detections.size());
         assertEquals("shot dead", detections.get(0).getMatchedTerm());
     }
+    @Test
+    void oneDetectionPerCategoryPerCaption() {
+        KeywordTriggerDetector detector = new KeywordTriggerDetector(
+                Map.of(violence, List.of("kill", "killed")));
+
+        List<TriggerDetection> detections = detector.detect(
+                List.of(new CaptionSegment(0, 1000, "He killed him and he'll kill again")));
+
+        assertEquals(1, detections.size());
+    }
 }
 

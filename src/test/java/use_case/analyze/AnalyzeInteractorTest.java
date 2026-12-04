@@ -115,4 +115,17 @@ class AnalyzeInteractorTest {
         assertNull(presenter.error);
         assertTrue(presenter.success.getDetections().isEmpty());
     }
+    @Test
+    void usesProfileSelectionWhenInputHasNone() {
+        RecordingPresenter presenter = new RecordingPresenter();
+        SelectedTriggersDataAccessInterface profile = () -> List.of(violence);
+        AnalyzeInteractor interactor = new AnalyzeInteractor(
+                sourceReturning(List.of(early, late)), detectorReturning(), presenter, profile);
+
+        interactor.execute(new AnalyzeInputData("movie.srt", List.of()));
+
+        List<TriggerDetection> result = presenter.success.getDetections();
+        assertEquals(1, result.size());
+        assertEquals(violence, result.get(0).getCategory());
+    }
 }
