@@ -1,0 +1,145 @@
+package use_case.timeline;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import entity.AccuracyReview;
+import entity.ConsolidatedTriggerWarning;
+import entity.SeverityThreshold;
+import entity.TimeSpanLocation;
+import entity.TimingReview;
+import entity.TriggerCategory;
+import entity.TriggerWarningEntry;
+import entity.UnspecifiedLocation;
+import entity.WarningReview;
+import java.util.List;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+
+/** Unit test specifications for {@link SmartWarningConsolidator}. */
+class SmartWarningConsolidatorTest {
+  private static final TriggerCategory VIOLENCE = new TriggerCategory("violence", "Violence");
+
+  @Test
+  @Disabled("TODO: enable after implementing SmartWarningConsolidator.consolidate")
+  void consolidatesOverlappingEntriesWithZeroReviewsWithoutReviewBias() {
+    final SmartWarningConsolidator consolidator = new SmartWarningConsolidator();
+    final TriggerWarningEntry first =
+        new TriggerWarningEntry(
+            "e1",
+            "m1",
+            VIOLENCE,
+            SeverityThreshold.MEDIUM,
+            new TimeSpanLocation(60_000L, 90_000L),
+            "Intense fight in hallway",
+            "u1",
+            "community",
+            List.of());
+    final TriggerWarningEntry second =
+        new TriggerWarningEntry(
+            "e2",
+            "m1",
+            VIOLENCE,
+            SeverityThreshold.MEDIUM,
+            new TimeSpanLocation(70_000L, 100_000L),
+            "Hallway fight scene",
+            "u2",
+            "community",
+            List.of());
+
+    final List<ConsolidatedTriggerWarning> result =
+        consolidator.consolidate(List.of(first, second));
+    assertEquals(1, result.size());
+    assertTrue(result.get(0).getLocation().isSpecified());
+    assertTrue(result.get(0).getConfidenceScore() > 0);
+  }
+
+  @Test
+  @Disabled("TODO: enable after implementing SmartWarningConsolidator.consolidate")
+  void separatesUnspecifiedLocationsAndDistantSpans() {
+    final SmartWarningConsolidator consolidator = new SmartWarningConsolidator();
+    final TriggerWarningEntry timed =
+        new TriggerWarningEntry(
+            "e1",
+            "m1",
+            VIOLENCE,
+            SeverityThreshold.MEDIUM,
+            new TimeSpanLocation(60_000L, 90_000L),
+            "Car crash",
+            "u1",
+            "community",
+            List.of());
+    final TriggerWarningEntry untimed =
+        new TriggerWarningEntry(
+            "e2",
+            "m1",
+            VIOLENCE,
+            SeverityThreshold.MEDIUM,
+            new UnspecifiedLocation("DoesTheDogDie report"),
+            "Car crash occurs",
+            "dtdd",
+            "doesthedogdie",
+            List.of());
+    final TriggerWarningEntry later =
+        new TriggerWarningEntry(
+            "e3",
+            "m1",
+            VIOLENCE,
+            SeverityThreshold.HIGH,
+            new TimeSpanLocation(900_000L, 960_000L),
+            "Final confrontation",
+            "u3",
+            "community",
+            List.of());
+
+    final List<ConsolidatedTriggerWarning> result =
+        consolidator.consolidate(List.of(timed, untimed, later));
+    assertEquals(3, result.size());
+    assertFalse(result.get(2).getLocation().isSpecified());
+  }
+
+  @Test
+  @Disabled("TODO: enable after implementing SmartWarningConsolidator.consolidate")
+  void singleReviewHasBoundedInfluenceComparedToClusterAgreement() {
+    final SmartWarningConsolidator consolidator = new SmartWarningConsolidator();
+    final WarningReview negativeSingleReview =
+        new WarningReview(
+            "r1",
+            "e1",
+            "reviewer",
+            TimingReview.TOO_EARLY,
+            TimingReview.TOO_LATE,
+            AccuracyReview.INACCURATE,
+            AccuracyReview.INACCURATE);
+    final TriggerWarningEntry reviewed =
+        new TriggerWarningEntry(
+            "e1",
+            "m1",
+            VIOLENCE,
+            SeverityThreshold.MEDIUM,
+            new TimeSpanLocation(60_000L, 90_000L),
+            "Hallway fight",
+            "u1",
+            "community",
+            List.of(negativeSingleReview));
+    final TriggerWarningEntry agreeing =
+        new TriggerWarningEntry(
+            "e2",
+            "m1",
+            VIOLENCE,
+            SeverityThreshold.MEDIUM,
+            new TimeSpanLocation(62_000L, 92_000L),
+            "Hallway fight scene",
+            "u2",
+            "community",
+            List.of());
+
+    final List<ConsolidatedTriggerWarning> result =
+        consolidator.consolidate(List.of(reviewed, agreeing));
+    assertEquals(1, result.size());
+    assertTrue(
+        result.get(0).getConfidenceScore() >= 50,
+        "One review should not tank confidence when entries agree closely.");
+  }
+}
