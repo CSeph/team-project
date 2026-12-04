@@ -20,10 +20,12 @@ import static view.SwingTheme.TINT;
 
 /** Details and accuracy review for a single trigger warning. */
 final class WarningDetailsView extends JPanel {
+    static final String SPOILER_NOTICE = "This warning may contain spoilers.";
     private final JLabel category = label("", 20, Font.BOLD, INK);
     private final JLabel level = label("", 12, Font.BOLD, ACCENT);
     private final JLabel metadata = label("", 13, Font.PLAIN, MUTED);
     private final JTextArea scene = area(2, SURFACE);
+    private final JLabel spoilerNotice = label(SPOILER_NOTICE, 13, Font.BOLD, MUTED);
     private final JButton revealSpoiler = new JButton("Reveal spoiler");
     private JScrollPane descriptionPane;
     private TriggerWarning displayedWarning;
@@ -84,6 +86,7 @@ final class WarningDetailsView extends JPanel {
         revealSpoiler.setOpaque(true);
         revealSpoiler.setContentAreaFilled(false);
         revealSpoiler.addActionListener(event -> showDescription());
+        append(summary, spoilerNotice, 6);
         append(summary, revealSpoiler, 6);
         append(summary, descriptionPane, 6);
         append(summary, confidence, 0);
@@ -172,6 +175,7 @@ final class WarningDetailsView extends JPanel {
         if (warning.containsSpoilers()) {
             scene.setText("");
             descriptionPane.setVisible(false);
+            spoilerNotice.setVisible(true);
             revealSpoiler.setVisible(true);
         } else {
             showDescription();
@@ -183,6 +187,7 @@ final class WarningDetailsView extends JPanel {
     private void showDescription() {
         scene.setText(displayedWarning.getDescription());
         scene.setCaretPosition(0);
+        spoilerNotice.setVisible(false);
         revealSpoiler.setVisible(false);
         descriptionPane.setVisible(true);
     }

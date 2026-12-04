@@ -432,7 +432,8 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
                     : "Select a trigger warning to view its details.");
             return;
         }
-        String preview = warning.containsSpoilers() ? "Spoiler hidden. Open details to reveal it."
+        String preview = warning.containsSpoilers()
+                ? WarningDetailsView.SPOILER_NOTICE + " Open details to reveal the description."
                 : warning.getDescription();
         review.setText(warning.getSeverity().name() + " · " + preview);
         review.setCaretPosition(0);

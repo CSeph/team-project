@@ -360,7 +360,9 @@ class CommunityWarningsViewTest {
             assertFalse(visible(view).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
                     .anyMatch(area -> area.getText().contains("Plot twist")));
 
+            find(view, JTextArea.class, area -> area.getText().contains("This warning may contain spoilers."));
             view.openReviewForm("spoiler");
+            find(view, JLabel.class, label -> label.getText().equals("This warning may contain spoilers."));
             button(view, "Reveal spoiler").doClick();
             assertEquals("Plot twist", find(view, JTextArea.class, area -> !area.isEditable()).getText());
 
