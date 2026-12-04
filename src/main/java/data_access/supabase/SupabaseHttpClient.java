@@ -144,11 +144,13 @@ public final class SupabaseHttpClient {
     } catch (IllegalArgumentException | NullPointerException exception) {
       throw new IllegalArgumentException("Use a project-relative API path.");
     }
+    final String query = relative.getRawQuery();
     if (relative.isAbsolute()
         || relative.getRawAuthority() != null
         || relative.getRawFragment() != null
         || relative.getRawPath() == null
-        || !relative.getRawPath().matches("[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*")) {
+        || !relative.getRawPath().matches("[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*")
+        || (query != null && !"grant_type=password".equals(query))){
       throw new IllegalArgumentException(
           "Use a project-relative API path without traversal or fragments.");
     }

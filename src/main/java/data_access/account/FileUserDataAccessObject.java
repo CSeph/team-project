@@ -8,11 +8,9 @@ import entity.TriggerProfile;
 import entity.account.User;
 import entity.account.UserFactory;
 
-import use_case.account.change_password.ChangePasswordUserDataAccessInterface;
 import use_case.account.edit_trigger_profile.TriggerProfileDataAccessException;
 import use_case.account.login.LoginUserDataAccessInterface;
 import use_case.account.logout.LogoutUserDataAccessInterface;
-import use_case.account.signup.SignupUserDataAccessInterface;
 import use_case.account.edit_trigger_profile.TriggerProfileDataAccessInterface;
 
 import java.io.*;
@@ -26,9 +24,8 @@ import java.awt.image.BufferedImage;
  * DAO for user data implemented using local files.
  */
 public class FileUserDataAccessObject implements
-        SignupUserDataAccessInterface,
         LoginUserDataAccessInterface,
-        ChangePasswordUserDataAccessInterface,
+        LegacyChangePasswordDataAccessInterface,
         LogoutUserDataAccessInterface,
         TriggerProfileDataAccessInterface {
 
@@ -237,8 +234,24 @@ public class FileUserDataAccessObject implements
     }
 
     @Override
+    public void authenticate(String username, String password) {
+        User user = accounts.get(username);
+
+        if (user == null || !user.getPassword().equals(password)) {
+            throw new IllegalArgumentException("Invalid username or password.");
+        }
+
+        currentUsername = username;
+    }
+
+    @Override
     public String getCurrentUsername() {
         return currentUsername;
+    }
+
+    @Override
+    public void logout() {
+
     }
 
     @Override

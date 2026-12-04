@@ -1,37 +1,33 @@
 package use_case.account.change_password;
 
-import entity.account.User;
-import entity.account.UserFactory;
-
 /**
  * The Change Password Interactor.
  */
 public class ChangePasswordInteractor implements ChangePasswordInputBoundary {
     private final ChangePasswordUserDataAccessInterface userDataAccessObject;
     private final ChangePasswordOutputBoundary userPresenter;
-    private final UserFactory userFactory;
 
-    public ChangePasswordInteractor(ChangePasswordUserDataAccessInterface changePasswordDataAccessInterface,
-                                    ChangePasswordOutputBoundary changePasswordOutputBoundary,
-                                    UserFactory userFactory) {
+    public ChangePasswordInteractor(
+            ChangePasswordUserDataAccessInterface changePasswordDataAccessInterface,
+            ChangePasswordOutputBoundary changePasswordOutputBoundary) {
         this.userDataAccessObject = changePasswordDataAccessInterface;
         this.userPresenter = changePasswordOutputBoundary;
-        this.userFactory = userFactory;
     }
 
     @Override
     public void execute(ChangePasswordInputData changePasswordInputData) {
-        if ("".equals(changePasswordInputData.getPassword())) {
+        final String newPassword = changePasswordInputData.getPassword();
+
+        if (newPassword == null || newPassword.isEmpty()) {
             userPresenter.prepareFailView("New password cannot be empty");
         }
         else {
-            final User user = userFactory.create(changePasswordInputData.getUsername(),
-                    changePasswordInputData.getPassword());
+            userDataAccessObject.changePassword(newPassword);
 
-            userDataAccessObject.changePassword(user);
+            final ChangePasswordOutputData outputData =
+                    new ChangePasswordOutputData(changePasswordInputData.getUsername());
 
-            final ChangePasswordOutputData changePasswordOutputData = new ChangePasswordOutputData(user.getName());
-            userPresenter.prepareSuccessView(changePasswordOutputData);
+            userPresenter.prepareSuccessView(outputData);
         }
     }
 }
