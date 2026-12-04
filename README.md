@@ -30,7 +30,7 @@ The readme should include information such as:
 - As a user, I want to hide search results that contain triggers above my chosen thresholds so that I only see movies I am comfortable watching.
 ### _Wenxiao_
 - As a user, I want to submit a trigger warning for a selected piece of media so that I can help other users know when potentially difficult content occurs.
-- As a user, I want to create a community trigger category when none of the existing categories accurately describe the content I want to report, so that I can submit a more accurate trigger warning.
+- As a user, I want to select Other and describe the content when the existing categories do not fit, so that I can still report the trigger warning.
 ### _Catherine_
 - As a user, I want to see a single consolidated warning for each trigger event so that I can understand what happens without having to read multiple reports of the same event.
 - As a user, I want to see a confidence score for each trigger warning so that I can judge how reliable the warning is.
@@ -426,9 +426,10 @@ The shared Supabase database has tables for categories, warnings, and comments. 
   3. If the user cancels, the use case ends without recording the warning.
 
 - **6a.** The user cancels before submitting.
-  1. The system discards the warning draft and returns to the warning list.
+  1. If a saved draft exists, the system asks whether to keep editing, keep the saved version, or delete it.
+  2. If the user leaves the form, the system discards unsaved edits and returns to the warning list.
 
-- **6b.** The user returns to movie details while editing a draft.
+- **6b.** The user returns to movie details or closes the app with unsaved edits.
   1. The system offers to keep editing, save the draft, or discard it.
   2. If saved, the draft stays on this computer for the same account and movie, including after the application restarts.
   3. When the user opens the warning submission form again, the system offers to restore the saved draft or start fresh.

@@ -69,12 +69,15 @@ import use_case.search_movie.SearchMovieInteractor;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.nio.file.Path;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class AppBuilder {
     private static final String COMMUNITY_VIEW = "community warnings";
+    private CommunityWarningsView activeCommunityWarnings;
     private final JPanel communityCard = new JPanel(new BorderLayout());
     private final CommunityWarningsView.Drafts communityDrafts = new CommunityWarningsView.Drafts(
             Path.of(System.getProperty("user.home"), ".trigger-warnings", "drafts"));
@@ -233,6 +236,7 @@ public class AppBuilder {
         communityCard.removeAll();
         communityCard.add(navigation, BorderLayout.NORTH);
         communityCard.add(warnings, BorderLayout.CENTER);
+        activeCommunityWarnings = warnings;
         viewSwitcher.switchTo(COMMUNITY_VIEW);
         communityCard.revalidate();
         communityCard.repaint();
@@ -408,7 +412,16 @@ public class AppBuilder {
 
     public JFrame build() {
         final JFrame application = new JFrame("User Login Example");
-        application.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
+        application.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        application.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent event) {
+                boolean canClose = !COMMUNITY_VIEW.equals(viewManagerModel.getCurrentViewName())
+                        || activeCommunityWarnings == null || activeCommunityWarnings.confirmLeaving();
+                application.setDefaultCloseOperation(canClose
+                        ? WindowConstants.EXIT_ON_CLOSE : WindowConstants.DO_NOTHING_ON_CLOSE);
+            }
+        });
         application.add(cardPanel);
 
         viewManagerModel.setState(LoginViewModel.VIEW_NAME);

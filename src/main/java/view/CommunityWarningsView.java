@@ -320,13 +320,21 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         field(panel, "Warning description", new JScrollPane(description));
         panel.add(actions(new JButton(description.undoAction())));
         panel.add(actions(CommunityFormStyle.action(button("Submit warning", this::submitWarning), true),
-                button("Cancel", () -> {
-                    if (removeSavedDraft()) {
-                        clearWarning();
-                        showCard(REVIEW);
-                    }
-                })));
+                button("Cancel", () -> cancelWarning(() -> chooseDraftOption(
+                        "What would you like to do with the saved draft?",
+                        "Keep editing", "Keep saved draft", "Delete saved draft")))));
         return panel;
+    }
+
+    void cancelWarning(IntSupplier choose) {
+        if (savedDraft != null) {
+            int selection = choose.getAsInt();
+            if (selection != 1 && (selection != 2 || !removeSavedDraft())) {
+                return;
+            }
+        }
+        clearWarning();
+        showCard(REVIEW);
     }
 
     private boolean canContribute() {

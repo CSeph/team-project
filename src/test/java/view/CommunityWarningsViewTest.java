@@ -115,6 +115,31 @@ class CommunityWarningsViewTest {
     }
 
     @Test
+    void cancellingRestoredDraftCanKeepOrDeleteSavedVersion(@TempDir Path folder) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var drafts = new CommunityWarningsView.Drafts(folder);
+            var initial = new CommunityWarningsView("film-a", "Alice", store, drafts);
+            initial.openSubmitForm();
+            text(initial, "Warning description").setText("Saved text");
+            assertTrue(initial.confirmLeaving(() -> 1));
+
+            var reopened = new CommunityWarningsView("film-a", "Alice", store, drafts);
+            reopened.openSubmitForm(() -> 0);
+            text(reopened, "Warning description").setText("Unsaved changes");
+            reopened.cancelWarning(() -> 0);
+            assertEquals("Unsaved changes", text(reopened, "Warning description").getText());
+
+            reopened.cancelWarning(() -> 1);
+            reopened.openSubmitForm(() -> 0);
+            assertEquals("Saved text", text(reopened, "Warning description").getText());
+
+            reopened.cancelWarning(() -> 2);
+            reopened.openSubmitForm(() -> { throw new AssertionError("Deleted draft reappeared"); });
+            assertEquals("", text(reopened, "Warning description").getText());
+        });
+    }
+
+    @Test
     void restoresDescriptionEditsThroughButtonAndShortcut() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             CommunityWarningsView view = open("film-a", "Alice");
