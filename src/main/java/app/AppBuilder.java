@@ -336,11 +336,10 @@ public class AppBuilder {
                 movieId -> showComingSoon("Movie Details (Toby)"));
 
         searchMovieView.setUploadAction(
-                () -> showComingSoon("Upload Your Own Media (Emirhan)"));
+                () -> viewSwitcher.switchTo(AnalyzeViewModel.VIEW_NAME));
 
-        searchMovieView.setMovieSelectedAction(movieId -> showComingSoon("Movie Details (Toby)"));
-        searchMovieView.setUploadAction(() -> viewSwitcher.switchTo(AnalyzeViewModel.VIEW_NAME));
         cardPanel.add(searchMovieView, SearchMovieViewModel.VIEW_NAME);
+
         return this;
     }
 
@@ -444,32 +443,6 @@ public class AppBuilder {
                         triggerProfileDataAccess,
                         InMemoryProfileDataAccessObject.withSampleUser());
 
-        final ProfileOverviewController controller = new ProfileOverviewController(interactor);
-        profileOverviewView.setProfileOverviewController(controller);
-        searchMovieView.setProfileOverviewController(controller);
-        profileOverviewView.addComponentListener(new java.awt.event.ComponentAdapter() {
-            /**
-             * Refreshes saved cards after returning from account settings.
-            /**
-             * Refreshes saved cards after returning from account settings.
-             *
-             * <ul>
-             *   <li>Input: Swing reports that the existing profile card is now visible.</li>
-             *   <li>Action: invokes the existing overview controller.</li>
-             *   <li>Output: saved cards and owner updates reach the profile model.</li>
-             * </ul>
-             *
-             * <p>SOLID: DIP reuses the profile input boundary. Pattern: Observer.
-             *
-             * @param event Swing component-visibility notification
-             */
-            @Override
-            public void componentShown(java.awt.event.ComponentEvent event) {
-                if (profileOverviewView.isVisible()) {
-                    controller.execute();
-                }
-            }
-        });
         final OverviewInteractor interactor =
                 new OverviewInteractor(
                         new SavedMoviesProfileDataAccessObject(
@@ -477,14 +450,26 @@ public class AppBuilder {
                                 savedMovies()),
                         presenter);
 
-        profileOverviewController =
+        final ProfileOverviewController controller =
                 new ProfileOverviewController(interactor);
 
-        profileOverviewView.setProfileOverviewController(
-                profileOverviewController);
+        profileOverviewController = controller;
 
-        searchMovieView.setProfileOverviewController(
-                profileOverviewController);
+        profileOverviewView.setProfileOverviewController(controller);
+        searchMovieView.setProfileOverviewController(controller);
+
+        // Refresh the profile when the user returns to it.
+        profileOverviewView.addComponentListener(
+                new java.awt.event.ComponentAdapter() {
+                    @Override
+                    public void componentShown(
+                            java.awt.event.ComponentEvent event) {
+
+                        if (profileOverviewView.isVisible()) {
+                            controller.execute();
+                        }
+                    }
+                });
 
         return this;
     }
