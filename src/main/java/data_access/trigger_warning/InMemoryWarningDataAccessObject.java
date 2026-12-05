@@ -36,6 +36,7 @@ public final class InMemoryWarningDataAccessObject implements SubmitWarningDataA
         }
     }
 
+    /** Normalizes category names for case-insensitive lookup. */
     private static String key(String name) {
         return name.strip().toLowerCase(Locale.ROOT);
     }

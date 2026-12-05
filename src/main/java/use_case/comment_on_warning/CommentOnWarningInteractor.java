@@ -27,6 +27,7 @@ public final class CommentOnWarningInteractor implements CommentOnWarningInputBo
             return;
         }
 
+        // Save only while the target warning still exists.
         final boolean saved;
         try {
             saved = dataAccess.addCommentIfWarningExists(comment);

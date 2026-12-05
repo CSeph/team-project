@@ -7,6 +7,7 @@ import java.awt.event.ActionEvent;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
+/** Covers restoration of text and selection from the editor’s Memento history. */
 class WarningDescriptionEditorTest {
   @Test
   void undoRestoresBackwardSelectionAfterReplacingText() throws Exception {

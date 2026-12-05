@@ -24,6 +24,7 @@ public final class CreateCategoryInteractor implements CreateCategoryInputBounda
         }
 
         TriggerCategory category = TriggerCategory.community(input.getName(), input.getDescription());
+        // The data access layer performs the duplicate check and insert together.
         final boolean created;
         try {
             created = dataAccess.addCategoryIfAbsent(category);
