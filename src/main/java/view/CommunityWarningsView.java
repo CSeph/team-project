@@ -145,7 +145,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         categories.setSelectedItem(null);
         emptyDraft = captureDraft();
         if (!refreshWarnings(null)) {
-            prepareFailView("Could not load community warnings. Reopen this screen to try again.");
+            prepareFailView("Community warnings could not be loaded. Reopen this page to retry.");
         }
     }
 
@@ -272,7 +272,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     public void openReviewForm(String warningId) {
         if (!refreshWarnings(warningId)) {
             showCard(REVIEW);
-            prepareFailView("Could not load warning details. Please try again.");
+            prepareFailView("Community warnings could not be loaded. Reopen this page to retry.");
             return;
         }
         TriggerWarning selected = warnings.getSelectedValue();
@@ -394,12 +394,10 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         // The write already succeeded, even if the subsequent list refresh fails.
         boolean refreshed = refreshWarnings(result.getWarningId());
         showCard(REVIEW);
-        String message = result.getConfirmation();
+        String message = refreshed ? result.getConfirmation()
+                : "Warning submitted, but the list could not be refreshed. Reopen this page to retry.";
         if (!draftRemoved) {
             message += " The saved draft could not be deleted.";
-        }
-        if (!refreshed) {
-            message += " Reopen this screen to refresh the warning list.";
         }
         status.setText(message);
     }
