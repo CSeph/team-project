@@ -1,11 +1,14 @@
 package interface_adapter.analyze;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Applies the user's warning responses to the subtitle timeline: decides, for any moment,
  * which caption to show, whether to warn, and whether to skip or mute.
+ * Detections the user rejected are ignored.
  */
 public final class PlaybackTimeline {
 
@@ -15,50 +18,104 @@ public final class PlaybackTimeline {
     /** How long before a trigger the warning banner appears. */
     static final long WARNING_LEAD_MILLIS = 3000;
 
-    /** One caption on the timeline and what to do with it. */
+    /** One detection inside a caption, and what the user wants done about it. */
+    public static final class Trigger {
+        private final int detectionIndex;
+        private final Action action;
+        private final String category;
+
+        public Trigger(int detectionIndex, Action action, String category) {
+            this.detectionIndex = detectionIndex;
+            this.action = action;
+            this.category = category;
+        }
+    }
+
+    /** One caption on the timeline and the detections in it. */
     public static final class Item {
         private final long start;
         private final long end;
         private final String text;
-        private final Action action;
-        private final String categories;
+        private final List<Trigger> triggers;
 
-        public Item(long start, long end, String text, Action action, String categories) {
+        public Item(long start, long end, String text, List<Trigger> triggers) {
             this.start = start;
             this.end = end;
             this.text = text;
-            this.action = action;
-            this.categories = categories;
+            this.triggers = List.copyOf(triggers);
         }
 
         public long getStart() {
             return start;
         }
 
+        /** The strongest action among this caption's detections. */
         public Action getAction() {
-            return action;
+            Action strongest = Action.NONE;
+            for (Trigger trigger : triggers) {
+                if (trigger.action.compareTo(strongest) > 0) {
+                    strongest = trigger.action;
+                }
+            }
+            return strongest;
+        }
+
+        String categories() {
+            Set<String> names = new LinkedHashSet<>();
+            for (Trigger trigger : triggers) {
+                names.add(trigger.category);
+            }
+            return String.join(", ", names);
+        }
+
+        Item without(Set<Integer> rejected) {
+            List<Trigger> kept = new ArrayList<>();
+            for (Trigger trigger : triggers) {
+                if (!rejected.contains(trigger.detectionIndex)) {
+                    kept.add(trigger);
+                }
+            }
+            return new Item(start, end, text, kept);
         }
     }
 
+    private final List<Item> allItems;
     private final List<Item> items;
 
     public PlaybackTimeline(List<Item> items) {
-        this.items = new ArrayList<>(items);
+        this(items, Set.of());
+    }
+
+    private PlaybackTimeline(List<Item> allItems, Set<Integer> rejected) {
+        this.allItems = List.copyOf(allItems);
+        List<Item> effective = new ArrayList<>();
+        for (Item item : allItems) {
+            effective.add(item.without(rejected));
+        }
+        this.items = effective;
     }
 
     public static PlaybackTimeline empty() {
         return new PlaybackTimeline(List.of());
     }
 
+    /**
+     * @param rejectedDetections positions (in the results table) of the detections the user rejected
+     * @return the same timeline, ignoring those detections
+     */
+    public PlaybackTimeline withRejected(Set<Integer> rejectedDetections) {
+        return new PlaybackTimeline(allItems, Set.copyOf(rejectedDetections));
+    }
+
     public long getDurationMillis() {
         return items.isEmpty() ? 0 : items.get(items.size() - 1).end;
     }
 
-    /** Captions that have a trigger, for drawing markers on the seek bar. */
+    /** Captions that still have a trigger, for drawing markers on the seek bar. */
     public List<Item> getTriggerItems() {
         List<Item> triggers = new ArrayList<>();
         for (Item item : items) {
-            if (item.action != Action.NONE) {
+            if (item.getAction() != Action.NONE) {
                 triggers.add(item);
             }
         }
@@ -74,14 +131,15 @@ public final class PlaybackTimeline {
             }
         }
 
-        if (current != null && current.action == Action.SKIP) {
-            return new PlaybackFrame("", "Skipped: " + current.categories, current.end);
+        Action action = current == null ? Action.NONE : current.getAction();
+        if (action == Action.SKIP) {
+            return new PlaybackFrame("", "Skipped: " + current.categories(), current.end);
         }
-        if (current != null && current.action == Action.MUTE) {
-            return new PlaybackFrame("[muted]", "Muted: " + current.categories, PlaybackFrame.NO_SKIP);
+        if (action == Action.MUTE) {
+            return new PlaybackFrame("[muted]", "Muted: " + current.categories(), PlaybackFrame.NO_SKIP);
         }
-        if (current != null && current.action == Action.WARN) {
-            return new PlaybackFrame(current.text, "Warning: " + current.categories, PlaybackFrame.NO_SKIP);
+        if (action == Action.WARN) {
+            return new PlaybackFrame(current.text, "Warning: " + current.categories(), PlaybackFrame.NO_SKIP);
         }
 
         String text = current == null ? "" : current.text;
@@ -91,9 +149,9 @@ public final class PlaybackTimeline {
     private String upcomingWarning(long millis) {
         for (Item item : items) {
             long untilStart = item.start - millis;
-            if (item.action == Action.WARN && untilStart > 0 && untilStart <= WARNING_LEAD_MILLIS) {
+            if (item.getAction() == Action.WARN && untilStart > 0 && untilStart <= WARNING_LEAD_MILLIS) {
                 long seconds = (untilStart + 999) / 1000;
-                return "Warning: " + item.categories + " in " + seconds + "s";
+                return "Warning: " + item.categories() + " in " + seconds + "s";
             }
         }
         return "";

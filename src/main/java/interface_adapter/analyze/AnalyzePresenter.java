@@ -7,9 +7,7 @@ import use_case.analyze.AnalyzeOutputBoundary;
 import use_case.analyze.AnalyzeOutputData;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 
 public class AnalyzePresenter implements AnalyzeOutputBoundary {
@@ -37,6 +35,7 @@ public class AnalyzePresenter implements AnalyzeOutputBoundary {
         AnalyzeState state = viewModel.getState();
         state.setRows(rows);
         state.setTimeline(buildTimeline(outputData));
+        state.setSaveMessage("");
         state.setError("");
         if (rows.isEmpty()) {
             state.setMessage("No potential triggers were found.");
@@ -51,6 +50,7 @@ public class AnalyzePresenter implements AnalyzeOutputBoundary {
         AnalyzeState state = viewModel.getState();
         state.setRows(new ArrayList<>());
         state.setTimeline(PlaybackTimeline.empty());
+        state.setSaveMessage("");
         state.setMessage("");
         state.setError(errorMessage);
         viewModel.notifyStateChanged();
@@ -77,22 +77,20 @@ public class AnalyzePresenter implements AnalyzeOutputBoundary {
      * A detected trigger without a saved setting gets a warning, the safe default.
      */
     static PlaybackTimeline buildTimeline(AnalyzeOutputData outputData) {
+        List<TriggerDetection> detections = outputData.getDetections();
         List<PlaybackTimeline.Item> items = new ArrayList<>();
         for (CaptionSegment segment : outputData.getSegments()) {
-            PlaybackTimeline.Action action = PlaybackTimeline.Action.NONE;
-            Set<String> categories = new LinkedHashSet<>();
-
-            for (TriggerDetection d : outputData.getDetections()) {
+            List<PlaybackTimeline.Trigger> triggers = new ArrayList<>();
+            for (int i = 0; i < detections.size(); i++) {
+                TriggerDetection d = detections.get(i);
                 if (d.getSegment().equals(segment)) {
-                    categories.add(d.getCategory().getDisplayName());
-                    PlaybackTimeline.Action wanted = toAction(outputData.getWarningResponse(d.getCategory()));
-                    if (wanted.compareTo(action) > 0) {
-                        action = wanted;
-                    }
+                    triggers.add(new PlaybackTimeline.Trigger(i,
+                            toAction(outputData.getWarningResponse(d.getCategory())),
+                            d.getCategory().getDisplayName()));
                 }
             }
             items.add(new PlaybackTimeline.Item(segment.getStartMillis(), segment.getEndMillis(),
-                    segment.getText(), action, String.join(", ", categories)));
+                    segment.getText(), triggers));
         }
         return new PlaybackTimeline(items);
     }

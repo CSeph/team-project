@@ -37,6 +37,11 @@ import interface_adapter.account.signup.SignupPresenter;
 import interface_adapter.account.signup.SignupViewModel;
 import interface_adapter.analyze.AnalyzeController;
 import interface_adapter.analyze.AnalyzePresenter;
+import interface_adapter.analyze.SaveDetectionsController;
+import interface_adapter.analyze.SaveDetectionsPresenter;
+import data_access.InMemoryAnalysisResultsDataAccessObject;
+import data_access.trigger_warning.SupabaseDetectionWarningDataAccessObject;
+import use_case.save_detections.SaveDetectionsInteractor;
 import interface_adapter.analyze.AnalyzeViewModel;
 import interface_adapter.movie_details.MovieMetadataViewModel;
 import interface_adapter.navigation.ViewManagerSwitcher;
@@ -138,6 +143,9 @@ public class AppBuilder {
 
     // Trigger profile storage used by Edit Trigger Profile; Analyze reads the same one.
     private TriggerProfileDataAccessInterface triggerProfileDataAccess;
+
+    private final InMemoryAnalysisResultsDataAccessObject analysisResults =
+            new InMemoryAnalysisResultsDataAccessObject();
 
     private AnalyzeViewModel analyzeViewModel;
     private AnalyzeView analyzeView;
@@ -367,7 +375,10 @@ public class AppBuilder {
                 movieId -> showComingSoon("Movie Details (Toby)"));
 
         searchMovieView.setUploadAction(
-                () -> viewSwitcher.switchTo(AnalyzeViewModel.VIEW_NAME));
+                () -> {
+                    analyzeView.setMovie(null, null);
+                    viewSwitcher.switchTo(AnalyzeViewModel.VIEW_NAME);
+                });
 
         cardPanel.add(searchMovieView, SearchMovieViewModel.VIEW_NAME);
 
@@ -476,6 +487,11 @@ public class AppBuilder {
         movieDetails.setCommunityActions(
                 id -> showCommunityWarnings(id, true),
                 id -> showCommunityWarnings(id, false));
+
+        movieDetails.setAnalyzeAction((id, title) -> {
+            analyzeView.setMovie(id, title);
+            viewSwitcher.switchTo(AnalyzeViewModel.VIEW_NAME);
+        });
 
         if (searchSessionObserver == null) {
 
@@ -652,10 +668,28 @@ public class AppBuilder {
                                         triggerProfileDataAccess.getAvailableTriggerCategories())),
                         new AnalyzePresenter(analyzeViewModel),
                         new CurrentUserSelectedTriggersDataAccessObject(
-                                triggerProfileDataAccess));
+                                triggerProfileDataAccess),
+                        analysisResults);
 
         analyzeView.setAnalyzeController(
                 new AnalyzeController(interactor));
+
+        supabaseSignupDataAccessObject();
+        final SaveDetectionsInteractor saveDetections = new SaveDetectionsInteractor(
+                analysisResults,
+                new SupabaseDetectionWarningDataAccessObject(
+                        supabaseAuthDataAccessObject,
+                        java.net.URI.create(SupabaseConfig.SUPABASE_URL),
+                        SupabaseConfig.SUPABASE_KEY,
+                        () -> {
+                            final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
+                            if (session == null) {
+                                throw new IllegalStateException("Sign in again.");
+                            }
+                            return communityAccessToken(session.getUserId());
+                        }),
+                new SaveDetectionsPresenter(analyzeViewModel));
+        analyzeView.setSaveDetectionsController(new SaveDetectionsController(saveDetections));
 
         return this;
     }

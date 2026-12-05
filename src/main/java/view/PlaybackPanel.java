@@ -81,6 +81,13 @@ public class PlaybackPanel extends JPanel {
         render();
     }
 
+    /** Swaps in an updated timeline (for example after a reject) without rewinding. */
+    public void updateTimeline(PlaybackTimeline timeline) {
+        this.timeline = timeline;
+        positionMillis = Math.min(positionMillis, timeline.getDurationMillis());
+        render();
+    }
+
     /** Loads a new timeline and rewinds to the start. */
     public void setTimeline(PlaybackTimeline timeline) {
         timer.stop();

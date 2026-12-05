@@ -9,6 +9,7 @@ import use_case.analyze.AnalyzeOutputData;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -66,5 +67,21 @@ class PlaybackTimelineTest {
     void durationIsTheLastCaptionsEnd() {
         assertEquals(33000, timeline().getDurationMillis());
         assertEquals(3, timeline().getTriggerItems().size());
+    }
+
+    @Test
+    void rejectedDetectionsAreIgnored() {
+        PlaybackTimeline withoutBlood = timeline().withRejected(Set.of(0));
+
+        PlaybackFrame frame = withoutBlood.frameAt(11000);
+        assertEquals("There was blood everywhere.", frame.getCaptionText());
+        assertEquals(PlaybackFrame.NO_SKIP, frame.getSkipToMillis());
+        assertEquals(2, withoutBlood.getTriggerItems().size());
+    }
+
+    @Test
+    void acceptingAgainRestoresTheAction() {
+        PlaybackTimeline restored = timeline().withRejected(Set.of(0)).withRejected(Set.of());
+        assertEquals(13000, restored.frameAt(11000).getSkipToMillis());
     }
 }

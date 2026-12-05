@@ -51,6 +51,7 @@ public final class MovieMetadataPanel extends JPanel {
   private final JLabel savedMovieStatus = new JLabel(" ");
   private final JButton addWarningButton = new JButton("Add Trigger Warning");
   private final JButton communityWarningsButton = new JButton("View community reports");
+  private final JButton analyzeSubtitlesButton = new JButton("Analyze subtitles");
   private final JButton saveMovieButton = new JButton("Save this movie");
   private final JTextArea description = textArea("description");
   private final JTextArea metadata = textArea("metadata");
@@ -135,6 +136,9 @@ public final class MovieMetadataPanel extends JPanel {
     communityWarningsButton.setVisible(false);
     communityActions.add(CommunityFormStyle.action(addWarningButton, true));
     communityActions.add(CommunityFormStyle.action(communityWarningsButton, false));
+    analyzeSubtitlesButton.setName("analyzeSubtitlesButton");
+    analyzeSubtitlesButton.setVisible(false);
+    communityActions.add(CommunityFormStyle.action(analyzeSubtitlesButton, false));
     communityActions.setBackground(CommunityFormStyle.SURFACE);
     final JPanel reportSection = new JPanel(new BorderLayout());
     reportSection.add(reports, BorderLayout.CENTER);
@@ -330,6 +334,21 @@ public final class MovieMetadataPanel extends JPanel {
     refresh();
   }
 
+  /** Connects the "Analyze subtitles" button; it receives the movie's id and title. */
+  public void setAnalyzeAction(BiConsumer<String, String> analyze) {
+    analyzeSubtitlesButton.setVisible(true);
+    for (var listener : analyzeSubtitlesButton.getActionListeners()) {
+      analyzeSubtitlesButton.removeActionListener(listener);
+    }
+    analyzeSubtitlesButton.addActionListener(event -> {
+      final Movie movie = viewModel.getMovie();
+      if (movie != null && !viewModel.isLoading()) {
+        analyze.accept(movie.getId(), movie.getTitle());
+      }
+    });
+    refresh();
+  }
+
   private void connectCommunityAction(JButton button, Consumer<String> action) {
     button.setVisible(true);
     for (var listener : button.getActionListeners()) {
@@ -365,6 +384,7 @@ public final class MovieMetadataPanel extends JPanel {
     final boolean canOpenCommunity = movie != null && !viewModel.isLoading();
     addWarningButton.setEnabled(canOpenCommunity);
     communityWarningsButton.setEnabled(canOpenCommunity);
+    analyzeSubtitlesButton.setEnabled(canOpenCommunity);
     title.setText(movie == null ? "Select a movie" : plainLabel(movie.getTitle()));
     description.setText(movie == null ? "" : movie.getOverview());
     metadata.setText(movie == null ? "" : metadataText(movie));
