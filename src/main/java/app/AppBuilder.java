@@ -389,6 +389,7 @@ public class AppBuilder {
     }
 
 
+    /** Opens the movie-scoped reports or submission form using the current account. */
     private void showCommunityWarnings(String movieId, boolean openSubmitForm) {
 
         supabaseSignupDataAccessObject();

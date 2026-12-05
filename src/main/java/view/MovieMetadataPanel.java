@@ -324,6 +324,7 @@ public final class MovieMetadataPanel extends JPanel {
   }
 
   /** Connects Community actions to the currently displayed movie. */
+  // Community actions receive the selected movie ID from the details panel.
   public void setCommunityActions(Consumer<String> addWarning, Consumer<String> viewWarnings) {
     connectCommunityAction(addWarningButton, addWarning);
     connectCommunityAction(communityWarningsButton, viewWarnings);

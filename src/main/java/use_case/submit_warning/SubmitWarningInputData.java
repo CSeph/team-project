@@ -14,6 +14,7 @@ public final class SubmitWarningInputData {
     private final Integer startSeconds;
     private final Integer endSeconds;
     private final String description;
+    private final boolean containsSpoilers;
     private final SeverityThreshold severity;
 
     public SubmitWarningInputData(
@@ -24,6 +25,18 @@ public final class SubmitWarningInputData {
             Integer endSeconds,
             String description,
             SeverityThreshold severity) {
+        this(mediaId, authorId, categoryName, startSeconds, endSeconds, description, severity, false);
+    }
+
+    public SubmitWarningInputData(
+            String mediaId,
+            String authorId,
+            String categoryName,
+            Integer startSeconds,
+            Integer endSeconds,
+            String description,
+            SeverityThreshold severity,
+            boolean containsSpoilers) {
 
         this.mediaId = mediaId;
         this.authorId = authorId;
@@ -32,6 +45,7 @@ public final class SubmitWarningInputData {
         this.endSeconds = endSeconds;
         this.description = description;
         this.severity = severity;
+        this.containsSpoilers = containsSpoilers;
     }
 
     public String getMediaId() {
@@ -52,6 +66,10 @@ public final class SubmitWarningInputData {
 
     public Integer getEndSeconds() {
         return endSeconds;
+    }
+
+    public boolean containsSpoilers() {
+        return containsSpoilers;
     }
 
     public String getDescription() {

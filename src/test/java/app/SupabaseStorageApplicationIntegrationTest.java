@@ -37,6 +37,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -120,6 +121,7 @@ class SupabaseStorageApplicationIntegrationTest {
     assertEquals(1, warnings.size());
     assertEquals(ALICE, warnings.get(0).getString("author_id"));
     assertEquals(DESCRIPTION, warnings.get(0).getString("description"));
+    assertTrue(warnings.get(0).getBoolean("contains_spoilers"));
 
     runScenario("bob-view-warning");
     assertEquals(1, saved.get(ALICE).size());
@@ -419,7 +421,15 @@ class SupabaseStorageApplicationIntegrationTest {
                 () -> named(application, "communityWarningsButton", JButton.class).doClick());
             final CommunityWarningsView community = first(application, CommunityWarningsView.class);
             assertTrue(all(community, JList.class).get(0).getModel().getSize() == 1);
-            assertTrue(texts(community).stream().anyMatch(value -> value.contains(DESCRIPTION)));
+            SwingUtilities.invokeAndWait(
+                () -> {
+                  assertTrue(texts(community).stream().noneMatch(value -> value.contains(DESCRIPTION)));
+                  button(community, "View warning details").doClick();
+                  assertTrue(texts(community).stream().noneMatch(value -> value.contains(DESCRIPTION)));
+                  assertTrue(labels(community).contains("This warning may contain spoilers."));
+                  button(community, "Reveal spoiler").doClick();
+                  assertTrue(texts(community).contains(DESCRIPTION));
+                });
           } else {
             submitWarning(application, "write-failures".equals(args[0]));
           }
@@ -553,6 +563,11 @@ class SupabaseStorageApplicationIntegrationTest {
                 .findFirst()
                 .orElseThrow()
                 .setText(DESCRIPTION);
+            all(community, JCheckBox.class).stream()
+                .filter(box -> "Contains spoilers".equals(box.getText()))
+                .findFirst()
+                .orElseThrow()
+                .setSelected(true);
             button(community, "Submit warning").doClick();
           });
       if (failWrite) {
