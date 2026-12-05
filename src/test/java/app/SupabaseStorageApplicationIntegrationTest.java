@@ -56,6 +56,7 @@ import use_case.saved_movies.SavedMoviesInteractor;
 import view.CommunityWarningsView;
 import view.LoginView;
 import view.MovieCardPanel;
+import view.MovieMetadataPanel;
 import view.ProfileOverviewView;
 import view.SearchMovieView;
 
@@ -259,6 +260,14 @@ class SupabaseStorageApplicationIntegrationTest {
         assertEquals("POST", exchange.getRequestMethod());
         assertEquals(warnings.get(0).getString("id"), body.getString("report_id"));
         respond(exchange, 200, Boolean.toString(ALICE.equals(owner(exchange))));
+      } else if ("/rest/v1/rpc/community_my_warning_reviews".equals(path)) {
+        assertEquals("GET", exchange.getRequestMethod());
+        String account = owner(exchange);
+        String rows = BOB.equals(account) && reviewWrites.get() > 0
+            ? new JSONArray().put(new JSONObject().put("media_id", MOVIE_ID)
+                    .put("severity_review", "INACCURATE")).toString()
+            : "[]";
+        respond(exchange, 200, rows);
       } else if ("/rest/v1/community_warning_reviews".equals(path)) {
         assertEquals(BOB, owner(exchange));
         assertEquals("POST", exchange.getRequestMethod());
@@ -419,6 +428,7 @@ class SupabaseStorageApplicationIntegrationTest {
         login(application, bob ? "Bob" : "Alice");
         if ("alice-restart-remove".equals(args[0])) {
           openProfile(application);
+          assertProfileReviewCount(application, "0");
           await(
               () ->
                   all(first(application, ProfileOverviewView.class), MovieCardPanel.class).size()
@@ -434,6 +444,7 @@ class SupabaseStorageApplicationIntegrationTest {
           if (bob) {
             openProfile(application);
             assertProfileSavedCount(application, 0);
+            assertProfileReviewCount(application, "0");
             SwingUtilities.invokeAndWait(
                 () ->
                     button(first(application, ProfileOverviewView.class), "← Back to search")
@@ -465,7 +476,13 @@ class SupabaseStorageApplicationIntegrationTest {
               like.doClick(0);
               assertFalse(like.isEnabled());
               assertTrue(labels(community).contains("Liked."));
+              button(community.getParent().getParent(), "Back to movie details").doClick(0);
+              button(first(application, MovieMetadataPanel.class), "Back to search").doClick(0);
             });
+            openProfile(application);
+            assertProfileReviewCount(application, "1");
+            await(() -> labels(first(application, ProfileOverviewView.class))
+                .contains("Severity: inaccurate"));
           } else {
             submitWarning(application, "write-failures".equals(args[0]));
           }
@@ -528,6 +545,11 @@ class SupabaseStorageApplicationIntegrationTest {
       SwingUtilities.invokeAndWait(
           () -> button(first(application, SearchMovieView.class), "My Profile").doClick());
       await(() -> first(application, ProfileOverviewView.class).isVisible());
+    }
+
+    private static void assertProfileReviewCount(JPanel application, String count) throws Exception {
+      await(() -> count.equals(named(first(application, ProfileOverviewView.class),
+          "profileReviewCount", JLabel.class).getText()));
     }
 
     private static void assertProfileSavedCount(JPanel application, int count) throws Exception {

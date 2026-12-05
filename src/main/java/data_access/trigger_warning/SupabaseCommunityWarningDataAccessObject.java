@@ -196,6 +196,27 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
                 seconds(row, "movies_reviewed"), seconds(row, "likes_received"));
     }
 
+    /** Loads the active account’s review summaries. Supabase scopes the query by session. */
+    public List<String> findMyReviewSummaries() {
+        return read("rpc/community_my_warning_reviews", "order=reviewed_at.desc,warning_id",
+                SupabaseCommunityWarningDataAccessObject::reviewSummary);
+    }
+
+    private static String reviewSummary(JSONObject row) {
+        List<String> answers = new ArrayList<>();
+        appendReviewAnswer(answers, "Start time", row.optString("start_review"));
+        appendReviewAnswer(answers, "End time", row.optString("end_review"));
+        appendReviewAnswer(answers, "Description", row.optString("description_review"));
+        appendReviewAnswer(answers, "Severity", row.optString("severity_review"));
+        return "Movie #" + row.getString("media_id") + ": " + String.join(" · ", answers);
+    }
+
+    private static void appendReviewAnswer(List<String> answers, String label, String answer) {
+        if (!answer.isBlank()) {
+            answers.add(label + ": " + answer.toLowerCase(java.util.Locale.ROOT).replace('_', ' '));
+        }
+    }
+
     /** Checks ownership without exposing the account behind an anonymous warning. */
     public boolean ownsWarning(String warningId) {
         return warningAction("community_owns_warning", warningId);
