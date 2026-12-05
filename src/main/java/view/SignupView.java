@@ -34,7 +34,6 @@ public class SignupView extends JPanel implements SignupViewModelListener {
     private final JLabel passwordErrorLabel = new JLabel(" ");
     private final JLabel repeatPasswordErrorLabel = new JLabel(" ");
 
-    private final Color NAVY = new Color(11, 23, 84);
     private final Color BLUE = new Color(78, 123, 198);
     private final Color BACKGROUND = new Color(245, 245, 250);
 
@@ -45,37 +44,11 @@ public class SignupView extends JPanel implements SignupViewModelListener {
         setLayout(new BorderLayout());
         setBackground(BACKGROUND);
 
-        // Top Navigation Menu Bar
-        JPanel navbar = new JPanel(new BorderLayout());
-        navbar.setBackground(NAVY);
-        navbar.setPreferredSize(new Dimension(400, 85));
-        navbar.setBorder(BorderFactory.createEmptyBorder(15, 30, 15, 30));
-
-        JLabel appLogo = new JLabel("Trigger");
-        appLogo.setForeground(Color.WHITE);
-        appLogo.setFont(new Font("Arial", Font.BOLD, 24));
-
-        // Explore button
-        JButton navbarTabs = new JButton("Explore");
-        navbarTabs.setForeground(Color.WHITE);
-        navbarTabs.setFont(new Font("Arial", Font.BOLD, 18));
-        navbarTabs.setFocusPainted(false);
-        navbarTabs.setBorderPainted(false);
-        navbarTabs.setContentAreaFilled(false);
-        navbarTabs.setCursor(new Cursor(Cursor.HAND_CURSOR));
-
-        navbar.add(appLogo, BorderLayout.WEST);
-        navbar.add(navbarTabs, BorderLayout.EAST);
-
-        // Explore button action
-        navbarTabs.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                loginController.switchToSearchMovieView();
-            }
-        });
-
-        add(navbar, BorderLayout.NORTH);
+        // Shared navy top bar (same as the search page); Explore opens search without an account.
+        final JButton exploreButton =
+                UiTheme.flatButton(new JButton("Explore"), UiTheme.NAVY, Color.WHITE);
+        exploreButton.addActionListener(evt -> loginController.switchToSearchMovieView());
+        add(new TopBar("Trigger Warning", exploreButton), BorderLayout.NORTH);
 
         // Main signup form
         JPanel formPanel = new JPanel();

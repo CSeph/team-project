@@ -4,6 +4,9 @@ package use_case.account.signup;
  * The Signup Interactor.
  */
 public class SignupInteractor implements SignupInputBoundary {
+    /** Supabase Auth rejects shorter passwords, so the rule is checked here first. */
+    public static final int MIN_PASSWORD_LENGTH = 6;
+
     /** Gives access to operating user registration.*/
     private final SignupUserDataAccessInterface userDataAccessObject;
 
@@ -31,13 +34,18 @@ public class SignupInteractor implements SignupInputBoundary {
         final String password = signupInputData.getPassword();
 
         if (username == null || username.trim().isEmpty()) {
-            userPresenter.prepareFailView("Username cannot be empty.");
+            userPresenter.prepareFailView("Username cannot be empty.", SignupField.USERNAME);
         }
         else if (password == null || password.isEmpty()) {
-            userPresenter.prepareFailView("New password cannot be empty.");
+            userPresenter.prepareFailView("New password cannot be empty.", SignupField.PASSWORD);
+        }
+        else if (password.length() < MIN_PASSWORD_LENGTH) {
+            userPresenter.prepareFailView(
+                    "Password should be at least " + MIN_PASSWORD_LENGTH + " characters.",
+                    SignupField.PASSWORD);
         }
         else if (!password.equals(signupInputData.getRepeatPassword())) {
-            userPresenter.prepareFailView("Passwords don't match.");
+            userPresenter.prepareFailView("Passwords don't match.", SignupField.REPEAT_PASSWORD);
         }
         else {
             try {
@@ -48,7 +56,7 @@ public class SignupInteractor implements SignupInputBoundary {
                 userPresenter.prepareSuccessView(outputData);
             }
             catch (RuntimeException exception) {
-                userPresenter.prepareFailView(exception.getMessage());
+                userPresenter.prepareFailView(exception.getMessage(), SignupField.USERNAME);
             }
         }
     }

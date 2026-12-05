@@ -6,6 +6,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Objects;
 
 public final class SupabaseHttpClient {
   private static final Duration REQUEST_TIMEOUT =
@@ -14,6 +15,7 @@ public final class SupabaseHttpClient {
   private final HttpClient httpClient;
   private final String baseUrl;
   private final String apiKey;
+  private final Duration requestTimeout;
 
   public SupabaseHttpClient() {
     this(
@@ -23,13 +25,57 @@ public final class SupabaseHttpClient {
   }
 
   public SupabaseHttpClient(String baseUrl, String apiKey) {
-    this.baseUrl = validateBaseUrl(baseUrl);
-    this.apiKey = validateApiKey(apiKey);
-
-    this.httpClient = HttpClient.newBuilder()
+    this(HttpClient.newBuilder()
             .connectTimeout(REQUEST_TIMEOUT)
             .followRedirects(HttpClient.Redirect.NEVER)
-            .build();
+            .build(), URI.create(validateBaseUrl(baseUrl)), apiKey, REQUEST_TIMEOUT);
+  }
+
+  /**
+   * Supplies a project transport without changing the existing string-based configuration.
+   *
+   * <ul>
+   *   <li>Input: composition supplies a nonredirecting HTTP client, project origin, and public key.
+   *   <li>Action: delegates validation with the existing thirty-second request timeout.
+   *   <li>Output: saved-movie adapters and isolated HTTP tests share this transport.
+   * </ul>
+   *
+   * <p>SOLID: DIP permits injected transport. Pattern: Adapter construction.
+   *
+   * @param client HTTP client with redirects disabled
+   * @param projectUrl the Supabase project origin
+   * @param publishableKey public client key
+   */
+  public SupabaseHttpClient(HttpClient client, URI projectUrl, String publishableKey) {
+    this(client, projectUrl, publishableKey, REQUEST_TIMEOUT);
+  }
+
+  /**
+   * Supplies an explicit timeout while confining all requests to one project origin.
+   *
+   * <ul>
+   *   <li>Input: composition or a test supplies transport, public settings, and a timeout.
+   *   <li>Action: validates the origin and rejects redirects or nonpositive timeouts.
+   *   <li>Output: existing request callers receive the configured bounded-wait transport.
+   * </ul>
+   *
+   * <p>SOLID: SRP leaves account and movie rules with their adapters. Pattern: Adapter.
+   *
+   * @param client HTTP client with redirects disabled
+   * @param projectUrl the Supabase project origin
+   * @param publishableKey public client key
+   * @param timeout positive timeout for each request
+   */
+  public SupabaseHttpClient(
+          HttpClient client, URI projectUrl, String publishableKey, Duration timeout) {
+    this.httpClient = Objects.requireNonNull(client);
+    this.baseUrl = validateBaseUrl(Objects.requireNonNull(projectUrl).toString());
+    this.apiKey = validateApiKey(publishableKey);
+    this.requestTimeout = Objects.requireNonNull(timeout);
+    if (client.followRedirects() != HttpClient.Redirect.NEVER
+            || timeout.isZero() || timeout.isNegative()) {
+      throw new IllegalArgumentException("Use a nonredirecting client and positive timeout.");
+    }
   }
 
   public HttpResponse<String> request(
@@ -48,7 +94,7 @@ public final class SupabaseHttpClient {
     final HttpRequest.Builder requestBuilder =
             HttpRequest.newBuilder()
                     .uri(URI.create(url))
-                    .timeout(REQUEST_TIMEOUT)
+                    .timeout(requestTimeout)
                     .header("apikey", apiKey)
                     .header("Accept", "application/json");
 
@@ -182,8 +228,21 @@ public final class SupabaseHttpClient {
                             "action=ratings&id=[0-9]+")
             );
 
+    // These are the existing saved-movie adapter's owner-filtered read, upsert, and delete forms.
+    final boolean validSavedMovieQuery =
+            "rest/v1/movie_saved_items".equals(path)
+                    && query != null
+                    && (
+                    query.matches("select=user_id,movie_id,metadata,vote_average&user_id=eq\\."
+                            + uuidPattern + "&order=saved_at\\.asc,movie_id\\.asc&limit=501")
+                            || "on_conflict=user_id,movie_id".equals(query)
+                            || query.matches("user_id=eq\\." + uuidPattern
+                            + "&movie_id=eq\\.[1-9][0-9]*")
+            );
+
     final boolean validQuery =
             query == null
+                    || validSavedMovieQuery
                     || "grant_type=password".equals(query)
                     || query.matches(
                     "user_id=eq\\." + uuidPattern)
