@@ -23,7 +23,6 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
-import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
@@ -58,7 +57,7 @@ public final class MovieMetadataPanel extends JPanel {
   private final JTextArea description = textArea("description");
   private final JTextArea metadata = textArea("metadata");
   private final MovieReportsPanel reports;
-  private final JTabbedPane reportTabs = new JTabbedPane();
+  private final JSplitPane pageBody;
   private TriggerTimelinePanel triggerTimelinePanel;
   private Supplier<String> timelineUsername = () -> null;
   private String lastTimelineMediaId;
@@ -146,10 +145,13 @@ public final class MovieMetadataPanel extends JPanel {
     final JPanel reportSection = new JPanel(new BorderLayout());
     reportSection.add(reports, BorderLayout.CENTER);
     reportSection.add(communityActions, BorderLayout.SOUTH);
-    reportTabs.addTab("Community reports", reportSection);
-    final JSplitPane body = new JSplitPane(JSplitPane.VERTICAL_SPLIT, summary, reportTabs);
-    body.setResizeWeight(0.6);
-    add(body, BorderLayout.CENTER);
+    final JSplitPane metadataBody =
+        new JSplitPane(JSplitPane.VERTICAL_SPLIT, summary, reportSection);
+    metadataBody.setResizeWeight(0.6);
+    pageBody = new JSplitPane(JSplitPane.VERTICAL_SPLIT, metadataBody, new JPanel());
+    pageBody.setName("moviePageBody");
+    pageBody.setResizeWeight(0.52);
+    add(pageBody, BorderLayout.CENTER);
     final JPanel footer = new JPanel(new BorderLayout());
     final JPanel messages = new JPanel();
     messages.setLayout(new BoxLayout(messages, BoxLayout.Y_AXIS));
@@ -338,19 +340,22 @@ public final class MovieMetadataPanel extends JPanel {
     refresh();
   }
 
-  /** Adds the consolidated trigger timeline beside the existing movie report tab. */
+  /** Adds the timeline as its own movie-page section below the metadata and community reports. */
   public void setTriggerTimelinePanel(
       TriggerTimelinePanel panel, Supplier<String> currentUsername) {
     triggerTimelinePanel = Objects.requireNonNull(panel);
     timelineUsername = Objects.requireNonNull(currentUsername);
-    reportTabs.addTab("Consolidated timeline", panel);
+    pageBody.setBottomComponent(panel);
     refresh();
   }
 
   private void connectCommunityAction(JButton button, Consumer<String> action) {
-    button.setVisible(true);
     for (var listener : button.getActionListeners()) {
       button.removeActionListener(listener);
+    }
+    button.setVisible(action != null);
+    if (action == null) {
+      return;
     }
     button.addActionListener(event -> {
       final Movie movie = viewModel.getMovie();

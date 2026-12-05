@@ -263,10 +263,20 @@ public final class SupabaseHttpClient {
                             + "community_trigger_categories\\(name,display_name,description\\)"
                             + "&media_id=eq\\." + mediaIdPattern + "&order=created_at,id");
 
+    final boolean validWarningReviewQuery =
+            "rest/v1/community_warning_reviews".equals(path)
+                    && query != null
+                    && ("on_conflict=warning_id,reviewer_id".equals(query)
+                    || query.matches(
+                    "select=id,warning_id,reviewer_id,start_timing,end_timing,description_accuracy,"
+                            + "severity_accuracy&warning_id=in\\.\\(" + uuidPattern
+                            + "(," + uuidPattern + ")*\\)&order=created_at,id"));
+
     final boolean validQuery =
             query == null
                     || validSavedMovieQuery
                     || validTimelineQuery
+                    || validWarningReviewQuery
                     || "grant_type=password".equals(query)
                     || query.matches(
                     "user_id=eq\\." + uuidPattern)

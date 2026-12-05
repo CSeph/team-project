@@ -11,7 +11,6 @@ import com.sun.net.httpserver.HttpServer;
 import data_access.movie.InMemoryMovieDataAccessObject;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
-import entity.TriggerWarning;
 import entity.movie.Movie;
 import java.awt.Component;
 import java.awt.Container;
@@ -219,9 +218,31 @@ class SupabaseStorageApplicationIntegrationTest {
       final String path = exchange.getRequestURI().getPath();
       final String text =
           new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-      final JSONObject body = text.isBlank() ? new JSONObject() : new JSONObject(text);
+      final JSONArray batch = text.startsWith("[") ? new JSONArray(text) : null;
+      final JSONObject body =
+          batch != null
+              ? (batch.isEmpty() ? new JSONObject() : batch.getJSONObject(0))
+              : text.isBlank() ? new JSONObject() : new JSONObject(text);
       final Map<String, String> query = query(exchange.getRequestURI());
-      if ("/rest/v1/rpc/get_login_email".equals(path)) {
+      if ("/functions/v1/movie-api".equals(path)) {
+        assertEquals("GET", exchange.getRequestMethod());
+        assertEquals(MOVIE_ID, query.get("id"));
+        if ("details".equals(query.get("action"))) {
+          respond(
+              exchange,
+              200,
+              new JSONObject()
+                  .put("id", MOVIE_ID)
+                  .put("name", "Cloud Fixture")
+                  .put("itemTypeName", "Movie")
+                  .put("releaseYear", 2024)
+                  .put("genres", new JSONArray().put("Drama"))
+                  .toString());
+        } else {
+          assertEquals("ratings", query.get("action"));
+          respond(exchange, 200, "[]");
+        }
+      } else if ("/rest/v1/rpc/get_login_email".equals(path)) {
         final String username = body.getString("p_username");
         assertTrue(List.of("Alice", "Bob").contains(username));
         respond(exchange, 200, JSONObject.quote(username.toLowerCase() + "@users.invalid"));
@@ -253,6 +274,35 @@ class SupabaseStorageApplicationIntegrationTest {
         respond(exchange, 200, categories.put(category()).toString());
       } else if ("/rest/v1/community_trigger_warnings".equals(path)) {
         warningRequest(exchange, body, query);
+      } else if ("/rest/v1/media_timelines".equals(path)) {
+        owner(exchange);
+        if ("GET".equals(exchange.getRequestMethod())) {
+          respond(exchange, 200, "[]");
+        } else {
+          assertEquals("POST", exchange.getRequestMethod());
+          assertTrue(body.has("media_id"));
+          assertTrue(body.has("owner_id"));
+          respond(exchange, 201, "");
+        }
+      } else if ("/rest/v1/consolidated_warnings".equals(path)) {
+        owner(exchange);
+        if ("GET".equals(exchange.getRequestMethod())) {
+          respond(exchange, 200, "[]");
+        } else if ("DELETE".equals(exchange.getRequestMethod())) {
+          respond(exchange, 204, "");
+        } else {
+          assertEquals("POST", exchange.getRequestMethod());
+          assertNotNull(batch);
+          respond(exchange, 201, "");
+        }
+      } else if ("/rest/v1/community_warning_reviews".equals(path)) {
+        owner(exchange);
+        if ("GET".equals(exchange.getRequestMethod())) {
+          respond(exchange, 200, "[]");
+        } else {
+          assertEquals("POST", exchange.getRequestMethod());
+          respond(exchange, 201, "");
+        }
       } else {
         throw new AssertionError("Unexpected project endpoint: " + path);
       }
@@ -416,10 +466,10 @@ class SupabaseStorageApplicationIntegrationTest {
           saveMovie(application, "write-failures".equals(args[0]));
           if (bob) {
             SwingUtilities.invokeAndWait(
-                () -> named(application, "communityWarningsButton", JButton.class).doClick());
+                () -> named(application, "addTriggerWarningButton", JButton.class).doClick());
             final CommunityWarningsView community = first(application, CommunityWarningsView.class);
-            assertTrue(all(community, JList.class).get(0).getModel().getSize() == 1);
-            assertTrue(texts(community).stream().anyMatch(value -> value.contains(DESCRIPTION)));
+            assertTrue(all(community, JList.class).isEmpty());
+            assertFalse(texts(community).stream().anyMatch(value -> value.contains(DESCRIPTION)));
           } else {
             submitWarning(application, "write-failures".equals(args[0]));
           }
@@ -568,17 +618,15 @@ class SupabaseStorageApplicationIntegrationTest {
         SwingUtilities.invokeAndWait(
             () -> {
               assertTrue(labels(community).contains("Trigger warning submitted successfully."));
-              final JList<?> list = first(community, JList.class);
-              assertEquals(1, list.getModel().getSize());
-              assertEquals(
-                  DESCRIPTION, ((TriggerWarning) list.getModel().getElementAt(0)).getDescription());
+              assertTrue(all(community, JList.class).isEmpty());
+              assertTrue(all(community, JButton.class).stream()
+                  .noneMatch(value -> value.getText().contains("Review")));
               button(community.getParent().getParent(), "Back to movie details").doClick();
               named(application, "communityWarningsButton", JButton.class).doClick();
-              assertEquals(
-                  1,
-                  first(first(application, CommunityWarningsView.class), JList.class)
-                      .getModel()
-                      .getSize());
+              final CommunityWarningsView reopened = first(application, CommunityWarningsView.class);
+              assertTrue(all(reopened, JList.class).isEmpty());
+              assertTrue(all(reopened, JButton.class).stream()
+                  .noneMatch(value -> value.getText().contains("Review")));
             });
       }
     }

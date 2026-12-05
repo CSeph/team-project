@@ -11,6 +11,7 @@ import java.awt.Window;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.OptionalInt;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -20,6 +21,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
+import view.CommunityWarningsView.AccuracyReviewAction;
 
 /**
  * Swing dialog presenting expanded consolidated trigger warning details and contributing individual
@@ -29,6 +31,8 @@ public final class WarningDetailsDialog extends JDialog {
   private static final int GAP = 12;
 
   private final WarningDetailsViewModel viewModel;
+  private final boolean signedIn;
+  private final AccuracyReviewAction submitAccuracy;
   private final JLabel headerLabel = new JLabel("Trigger Warning Details");
   private final JTextArea summary = new JTextArea();
   private final JPanel reports = new JPanel();
@@ -40,8 +44,19 @@ public final class WarningDetailsDialog extends JDialog {
    * @param viewModel observable warning details state
    */
   public WarningDetailsDialog(Window owner, WarningDetailsViewModel viewModel) {
+    this(owner, viewModel, false, null);
+  }
+
+  /** Creates a details dialog with review controls for individual community reports. */
+  public WarningDetailsDialog(
+      Window owner,
+      WarningDetailsViewModel viewModel,
+      boolean signedIn,
+      AccuracyReviewAction submitAccuracy) {
     super(owner, "Trigger Warning Details", ModalityType.APPLICATION_MODAL);
     this.viewModel = Objects.requireNonNull(viewModel, "viewModel must not be null");
+    this.signedIn = signedIn;
+    this.submitAccuracy = submitAccuracy;
     setLayout(new BorderLayout(GAP, GAP));
     getRootPane().setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP));
     add(headerLabel, BorderLayout.NORTH);
@@ -105,7 +120,7 @@ public final class WarningDetailsDialog extends JDialog {
     reports.repaint();
   }
 
-  private static JPanel reportCard(TriggerWarningEntry entry) {
+  private JPanel reportCard(TriggerWarningEntry entry) {
     final JPanel card = new JPanel();
     card.setAlignmentX(Component.LEFT_ALIGNMENT);
     card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
@@ -133,7 +148,31 @@ public final class WarningDetailsDialog extends JDialog {
     card.add(description);
     card.add(Box.createVerticalStrut(4));
     card.add(new JLabel(reviewSummary(entry)));
+    if (canReviewReport(entry)) {
+      card.add(Box.createVerticalStrut(6));
+      final javax.swing.JButton review = new javax.swing.JButton("Review this report");
+      review.setName("reviewReport-" + entry.getId());
+      review.addActionListener(event -> openReview(entry));
+      card.add(review);
+    }
     return card;
+  }
+
+  static boolean canReviewReport(TriggerWarningEntry entry) {
+    return entry != null && "community".equalsIgnoreCase(entry.getSource());
+  }
+
+  private void openReview(TriggerWarningEntry entry) {
+    final JDialog reviewDialog =
+        new JDialog(this, "Review Individual Report", ModalityType.APPLICATION_MODAL);
+    final WarningDetailsView reviewForm =
+        new WarningDetailsView(reviewDialog::dispose, signedIn, submitAccuracy);
+    reviewForm.display(entry, OptionalInt.empty());
+    reviewDialog.setContentPane(reviewForm);
+    reviewDialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+    reviewDialog.pack();
+    reviewDialog.setLocationRelativeTo(this);
+    reviewDialog.setVisible(true);
   }
 
   private static String reviewSummary(TriggerWarningEntry entry) {

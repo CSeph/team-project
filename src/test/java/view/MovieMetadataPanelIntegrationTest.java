@@ -3,13 +3,23 @@ package view;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import app.MovieApiFactory;
+import entity.SeverityThreshold;
+import entity.TriggerCategory;
+import entity.location.TimeSpanLocation;
+import entity.location.UnspecifiedLocation;
 import entity.movie.Movie;
 import entity.movie.MovieWarning;
+import entity.warning.ConsolidatedTriggerWarning;
+import entity.warning.TriggerWarningEntry;
 import interface_adapter.movie_details.MovieMetadataController;
 import interface_adapter.movie_details.MovieMetadataViewModel;
+import interface_adapter.timeline.TimelineController;
+import interface_adapter.timeline.TimelineState;
+import interface_adapter.timeline.TimelineViewModel;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.image.BufferedImage;
@@ -18,13 +28,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.ArrayList;
+import java.util.Set;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import use_case.timeline.ViewTimelineInputBoundary;
 
 @Tag("integration")
 class MovieMetadataPanelIntegrationTest {
@@ -274,6 +289,127 @@ class MovieMetadataPanelIntegrationTest {
         });
   }
 
+  @Test
+  void timelineIsOutsideMetadataAndSeparatesTimedFromUntimedWarnings() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final TimelineState state = new TimelineState();
+          state.setMediaId("film-42");
+          state.setWarnings(
+              List.of(
+                  consolidated("late", new TimeSpanLocation(40_000, 45_000), "Later event"),
+                  consolidated("untimed", new UnspecifiedLocation(), "Untimed event"),
+                  consolidated("early", new TimeSpanLocation(10_000, 15_000), "Earlier event")));
+          final TimelineViewModel timelineModel = new TimelineViewModel();
+          timelineModel.setState(state);
+          final ViewTimelineInputBoundary noOpTimeline =
+              new ViewTimelineInputBoundary() {
+                @Override
+                public void loadTimeline(String mediaId, String username) {}
+
+                @Override
+                public void applyFilter(
+                    String mediaId, Set<TriggerCategory> categories, SeverityThreshold severity) {}
+              };
+          final TriggerTimelinePanel timeline =
+              new TriggerTimelinePanel(timelineModel, new TimelineController(noOpTimeline));
+          final MovieMetadataPanel moviePage =
+              new MovieMetadataPanel(new MovieMetadataViewModel(), id -> {});
+          moviePage.setTriggerTimelinePanel(timeline, () -> null);
+
+          final JSplitPane pageBody = (JSplitPane) named(moviePage, "moviePageBody");
+          assertTrue(pageBody.getTopComponent() instanceof JSplitPane);
+          assertSame(timeline, pageBody.getBottomComponent());
+          assertFalse(labels((Container) pageBody.getTopComponent()).contains("Trigger warning timeline"));
+
+          final String visibleText = labels(timeline);
+          assertTrue(visibleText.indexOf("00:10 - 00:15") < visibleText.indexOf("00:40 - 00:45"));
+          assertTrue(visibleText.indexOf("00:40 - 00:45") < visibleText.indexOf("Untimed trigger warnings"));
+          assertTrue(visibleText.contains("Earlier event"));
+          assertTrue(visibleText.contains("Untimed event"));
+          assertFalse(visibleText.contains("raw-user-report"));
+
+          final JPanel filters = (JPanel) named(timeline, "timelineFilters");
+          assertFalse(filters.isVisible());
+          button(timeline, "Filter warnings").doClick();
+          assertTrue(filters.isVisible());
+        });
+  }
+
+  @Test
+  void reviewControlAppliesOnlyToUserSubmittedReports() {
+    final TriggerWarningEntry userReport =
+        new TriggerWarningEntry(
+            "user-report",
+            "film-42",
+            TriggerCategory.OTHER,
+            SeverityThreshold.MEDIUM,
+            new UnspecifiedLocation(),
+            "User report",
+            "author",
+            "community",
+            List.of());
+    final TriggerWarningEntry externalReport =
+        new TriggerWarningEntry(
+            "external-report",
+            "film-42",
+            TriggerCategory.OTHER,
+            SeverityThreshold.MEDIUM,
+            new UnspecifiedLocation(),
+            "External report",
+            "provider",
+            "doesthedogdie",
+            List.of());
+
+    assertTrue(WarningDetailsDialog.canReviewReport(userReport));
+    assertFalse(WarningDetailsDialog.canReviewReport(externalReport));
+  }
+
+  @Test
+  void timeBoundFilterAppliesOneEstimateToAllTimedWarnings() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final ConsolidatedTriggerWarning warning =
+              new ConsolidatedTriggerWarning(
+                  "bounds",
+                  "film-42",
+                  TriggerCategory.OTHER,
+                  SeverityThreshold.MEDIUM,
+                  new TimeSpanLocation(5_000, 10_000),
+                  new TimeSpanLocation(30_000, 35_000),
+                  new TimeSpanLocation(15_000, 20_000),
+                  "One warning with three estimates",
+                  90,
+                  List.of("raw-user-report"));
+          final TimelineState state = new TimelineState();
+          state.setMediaId("film-42");
+          state.setWarnings(List.of(warning));
+          final TimelineViewModel model = new TimelineViewModel();
+          model.setState(state);
+          final ViewTimelineInputBoundary noOpTimeline =
+              new ViewTimelineInputBoundary() {
+                @Override
+                public void loadTimeline(String mediaId, String username) {}
+
+                @Override
+                public void applyFilter(
+                    String mediaId, Set<TriggerCategory> categories, SeverityThreshold severity) {}
+              };
+          final TriggerTimelinePanel timeline =
+              new TriggerTimelinePanel(model, new TimelineController(noOpTimeline));
+          final JComboBox<?> bound =
+              (JComboBox<?>) named(timeline, "timelineTimeBoundFilter");
+
+          assertTrue(labels(timeline).contains("00:15 - 00:20"));
+          bound.setSelectedItem("Tightest");
+          assertTrue(labels(timeline).contains("00:05 - 00:10"));
+          bound.setSelectedItem("Widest");
+          assertTrue(labels(timeline).contains("00:30 - 00:35"));
+          bound.setSelectedItem("My profile");
+          assertTrue(labels(timeline).contains("00:15 - 00:20"));
+        });
+  }
+
   /**
    * Checks behavior with a result card with unknown rating and an HTML-like title.
    *
@@ -317,6 +453,19 @@ class MovieMetadataPanelIntegrationTest {
     return null;
   }
 
+  private static ConsolidatedTriggerWarning consolidated(
+      String id, entity.location.TriggerLocation location, String description) {
+    return new ConsolidatedTriggerWarning(
+        id,
+        "film-42",
+        TriggerCategory.OTHER,
+        SeverityThreshold.MEDIUM,
+        location,
+        description,
+        90,
+        List.of("raw-user-report"));
+  }
+
   private static JButton button(Container root, String text) {
     for (Component component : root.getComponents()) {
       if (component instanceof JButton && text.equals(((JButton) component).getText())) {
@@ -337,6 +486,9 @@ class MovieMetadataPanelIntegrationTest {
     for (Component child : root.getComponents()) {
       if (child instanceof JLabel) {
         result.append(((JLabel) child).getText());
+      }
+      if (child instanceof JTextArea) {
+        result.append(((JTextArea) child).getText());
       }
       if (child instanceof Container) {
         result.append(labels((Container) child));

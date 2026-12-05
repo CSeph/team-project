@@ -3,6 +3,7 @@ package data_access.timeline;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -14,6 +15,9 @@ import entity.location.TimeSpanLocation;
 import entity.media.MediaTimelineState;
 import entity.movie.Movie;
 import entity.movie.MovieWarning;
+import entity.review.AccuracyReview;
+import entity.review.TimingReview;
+import entity.review.WarningReview;
 import entity.warning.ConsolidatedTriggerWarning;
 import entity.warning.LocationBound;
 import entity.warning.TriggerWarningEntry;
@@ -32,8 +36,9 @@ import use_case.timeline.TriggerCategoryMapper;
 /** Unit tests for {@link SupabaseTimelineDataAccess} combining community and API warnings. */
 class SupabaseTimelineDataAccessTest {
   private static final TriggerCategory VIOLENCE = new TriggerCategory("violence", "Violence");
+  private static final String COMMUNITY_WARNING_ID = "de45ab23-7db7-47d1-80b5-6a8c499d521c";
   private static final String COMMUNITY_WARNING =
-      "[{\"id\":\"comm-1\",\"media_id\":\"m-1\",\"author_id\":\"alice\","
+      "[{\"id\":\"" + COMMUNITY_WARNING_ID + "\",\"media_id\":\"m-1\",\"author_id\":\"alice\","
           + "\"description\":\"Fight in hallway\",\"severity\":\"MEDIUM\","
           + "\"start_seconds\":60,\"end_seconds\":90,"
           + "\"community_trigger_categories\":{\"name\":\"violence\","
@@ -43,6 +48,7 @@ class SupabaseTimelineDataAccessTest {
   private boolean timelineExists;
   private boolean outOfDate;
   private final List<JSONObject> storedWarnings = new ArrayList<>();
+  private final List<JSONObject> storedReviews = new ArrayList<>();
 
   @Test
   void combinesCommunityEntriesAndMovieWarningsIntoOneConsolidatedTimeline() {
@@ -79,7 +85,7 @@ class SupabaseTimelineDataAccessTest {
     final List<TriggerWarningEntry> contributingEntries =
         dao.getEntriesByIds("m-1", selected.getContributingWarningIds());
     assertEquals(2, contributingEntries.size());
-    assertEquals("comm-1", contributingEntries.get(0).getId());
+    assertEquals(COMMUNITY_WARNING_ID, contributingEntries.get(0).getId());
     assertEquals("external-m-1-dtdd-1", contributingEntries.get(1).getId());
 
     storedWarnings.get(0).remove("location_variants");
@@ -87,6 +93,30 @@ class SupabaseTimelineDataAccessTest {
 
     dao.markTimelineOutOfDate("m-1");
     assertTrue(dao.getTimeline("m-1").isOutOfDate());
+  }
+
+  @Test
+  void savesAndLoadsReviewsForIndividualCommunityReports() {
+    final SupabaseTimelineDataAccess dao = newDataAccess();
+    final WarningReview review =
+        new WarningReview(
+            "review-1",
+            COMMUNITY_WARNING_ID,
+            "d7c69d2f-9e1a-4792-9a42-529793557022",
+            TimingReview.GOOD,
+            TimingReview.TOO_LATE,
+            AccuracyReview.ACCURATE,
+            null);
+
+    dao.saveReview(review);
+    final TriggerWarningEntry communityEntry = dao.getRawWarnings("m-1").get(0);
+
+    assertEquals(1, communityEntry.getReviews().size());
+    assertEquals(COMMUNITY_WARNING_ID, communityEntry.getReviews().get(0).getWarningEntryId());
+    assertEquals(TimingReview.GOOD, communityEntry.getReviews().get(0).getStartTiming());
+    assertEquals(TimingReview.TOO_LATE, communityEntry.getReviews().get(0).getEndTiming());
+    assertEquals(AccuracyReview.ACCURATE, communityEntry.getReviews().get(0).getDescriptionAccuracy());
+    assertNull(communityEntry.getReviews().get(0).getSeverityAccuracy());
   }
 
   @AfterEach
@@ -103,6 +133,7 @@ class SupabaseTimelineDataAccessTest {
       throw new IllegalStateException("Could not start the Supabase test server.", exception);
     }
     server.createContext("/rest/v1/community_trigger_warnings", this::communityWarnings);
+    server.createContext("/rest/v1/community_warning_reviews", this::warningReviews);
     server.createContext("/rest/v1/media_timelines", this::timelineRows);
     server.createContext("/rest/v1/consolidated_warnings", this::consolidatedRows);
     server.start();
@@ -142,6 +173,26 @@ class SupabaseTimelineDataAccessTest {
 
   private void communityWarnings(HttpExchange exchange) throws IOException {
     respond(exchange, 200, COMMUNITY_WARNING);
+  }
+
+  private void warningReviews(HttpExchange exchange) throws IOException {
+    if ("GET".equals(exchange.getRequestMethod())) {
+      respond(exchange, 200, new JSONArray(storedReviews).toString());
+      return;
+    }
+    final JSONObject body =
+        new JSONObject(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+    storedReviews.clear();
+    storedReviews.add(
+        new JSONObject()
+            .put("id", "review-row-1")
+            .put("warning_id", body.getString("warning_id"))
+            .put("reviewer_id", body.getString("reviewer_id"))
+            .put("start_timing", body.get("start_timing"))
+            .put("end_timing", body.get("end_timing"))
+            .put("description_accuracy", body.get("description_accuracy"))
+            .put("severity_accuracy", body.get("severity_accuracy")));
+    respond(exchange, 201, "[]");
   }
 
   private void timelineRows(HttpExchange exchange) throws IOException {

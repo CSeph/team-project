@@ -1,6 +1,8 @@
 package view;
 
 import entity.TriggerWarning;
+import entity.location.TimeSpanLocation;
+import entity.warning.TriggerWarningEntry;
 import view.CommunityWarningsView.AccuracyReview;
 import view.CommunityWarningsView.AccuracyReviewAction;
 import view.CommunityWarningsView.TimingReview;
@@ -156,6 +158,23 @@ final class WarningDetailsView extends JPanel {
         category.setToolTipText(category.getText());
         level.setText(warning.getSeverity() + " severity");
         metadata.setText(range + "   ·   Reported by " + warning.getAuthorId());
+        metadata.setToolTipText(metadata.getText());
+        confidence.setText("Community confidence score: "
+                + (score.isPresent() ? score.getAsInt() + "%" : "Unavailable"));
+        scene.setText(warning.getDescription());
+        scene.setCaretPosition(0);
+        resetReview();
+        page.getViewport().setViewPosition(new Point());
+    }
+
+    /** Shows the review form for a contributing user-submitted report. */
+    void display(TriggerWarningEntry warning, OptionalInt score) {
+        warningId = warning.getId();
+        timing.setVisible(warning.getLocation() instanceof TimeSpanLocation);
+        category.setText(warning.getCategory().getDisplayName());
+        category.setToolTipText(category.getText());
+        level.setText(warning.getSeverity() + " severity");
+        metadata.setText(warning.getLocation().formatLocation() + "   ·   Reported by " + warning.getAuthorId());
         metadata.setToolTipText(metadata.getText());
         confidence.setText("Community confidence score: "
                 + (score.isPresent() ? score.getAsInt() + "%" : "Unavailable"));

@@ -75,6 +75,9 @@ import use_case.mainpage_overview.OverviewInteractor;
 import use_case.saved_movies.SavedMoviesDataAccessInterface;
 import use_case.analyze.AnalyzeInteractor;
 import use_case.submit_warning.SubmitWarningInteractor;
+import use_case.review_warning.ReviewWarningInputData;
+import use_case.review_warning.ReviewWarningInteractor;
+import use_case.review_warning.ReviewWarningOutputBoundary;
 import use_case.timeline.SmartWarningConsolidator;
 import use_case.timeline.ViewTimelineInteractor;
 import use_case.timeline.ViewWarningDetailsInteractor;
@@ -87,6 +90,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.concurrent.ForkJoinPool;
 
 public class AppBuilder {
 
@@ -484,7 +488,7 @@ public class AppBuilder {
 
         movieDetails.setCommunityActions(
                 id -> showCommunityWarnings(id, true),
-                id -> showCommunityWarnings(id, false));
+                null);
 
         final SupabaseTriggerProfileDataAccessObject triggerProfiles =
                 new SupabaseTriggerProfileDataAccessObject(
@@ -515,8 +519,67 @@ public class AppBuilder {
         final TriggerTimelinePanel timelinePanel =
                 new TriggerTimelinePanel(
                         timelineViewModel, new TimelineController(timelineInteractor));
+        final ReviewWarningInteractor reviewInteractor =
+                new ReviewWarningInteractor(
+                        timelineDataAccess,
+                        new ReviewWarningOutputBoundary() {
+                            @Override
+                            public void presentSuccess() {
+                                JOptionPane.showMessageDialog(
+                                        movieDetails,
+                                        "Your review of this report was saved.",
+                                        "Review submitted",
+                                        JOptionPane.INFORMATION_MESSAGE);
+                                final var selectedConsolidated =
+                                        detailsViewModel.getState().getWarning();
+                                ForkJoinPool.commonPool()
+                                        .execute(
+                                                () -> {
+                                                    timelinePanel.showTimeline(
+                                                            timelineViewModel.getState().getMediaId(),
+                                                            supabaseAuthDataAccessObject
+                                                                    .getCurrentUsername());
+                                                    if (selectedConsolidated != null) {
+                                                        detailsInteractor.openDetails(
+                                                                selectedConsolidated.getId());
+                                                    }
+                                                });
+                            }
+
+                            @Override
+                            public void presentFailure(String message) {
+                                JOptionPane.showMessageDialog(
+                                        movieDetails,
+                                        message,
+                                        "Review not submitted",
+                                        JOptionPane.ERROR_MESSAGE);
+                            }
+                        });
         timelinePanel.setWarningDetailsController(
                 new WarningDetailsController(detailsInteractor), detailsViewModel);
+        timelinePanel.setIndividualReportReview(
+                () -> supabaseAuthDataAccessObject.getCurrentUserId() != null,
+                (warningId, startTime, endTime, description, severity) ->
+                        reviewInteractor.review(
+                                new ReviewWarningInputData(
+                                        warningId,
+                                        supabaseAuthDataAccessObject.getCurrentUserId(),
+                                        startTime == null
+                                                ? null
+                                                : entity.review.TimingReview.valueOf(
+                                                        startTime.name()),
+                                        endTime == null
+                                                ? null
+                                                : entity.review.TimingReview.valueOf(
+                                                        endTime.name()),
+                                        description == null
+                                                ? null
+                                                : entity.review.AccuracyReview.valueOf(
+                                                        description.name()),
+                                        severity == null
+                                                ? null
+                                                : entity.review.AccuracyReview.valueOf(
+                                                        severity.name()))));
         movieDetails.setTriggerTimelinePanel(
                 timelinePanel,
                 supabaseAuthDataAccessObject::getCurrentUsername);

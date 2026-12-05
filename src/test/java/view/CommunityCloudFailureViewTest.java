@@ -151,12 +151,12 @@ class CommunityCloudFailureViewTest {
                   "Previously loaded warning",
                   SeverityThreshold.LOW));
           final CommunityWarningsView view = open(store);
-          assertTrue(button(view, "View warning details").isEnabled());
+          assertFalse(hasVisibleButton(view, "View warning details"));
           store.failReads = true;
           view.openReviewForm("second");
           find(view, JLabel.class, label -> label.getText().contains("could not be loaded"));
           assertFalse(hasVisibleButton(view, "Back to warning"));
-          assertTrue(hasVisibleButton(view, "View warning details"));
+          assertFalse(hasVisibleButton(view, "View warning details"));
         });
   }
 

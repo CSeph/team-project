@@ -11,6 +11,8 @@ import entity.media.MediaTimelineState;
 import entity.movie.Movie;
 import entity.movie.MovieWarning;
 import entity.review.WarningReview;
+import entity.review.AccuracyReview;
+import entity.review.TimingReview;
 import entity.warning.ConsolidatedTriggerWarning;
 import entity.warning.LocationBound;
 import entity.warning.TriggerWarningEntry;
@@ -30,15 +32,18 @@ import use_case.mainpage_overview.MovieDataAccessException;
 import use_case.movie_details.MovieDetailsDataAccessInterface;
 import use_case.timeline.TimelineDataAccess;
 import use_case.timeline.TriggerCategoryMapper;
+import use_case.review_warning.ReviewWarningDataAccessInterface;
 
 /**
  * Supabase persistence implementation for stored consolidated timelines, raw community trigger
  * entries, and attached warning reviews, optionally combined with DoesTheDogDie report mapping.
  */
-public class SupabaseTimelineDataAccess implements TimelineDataAccess {
+public class SupabaseTimelineDataAccess
+    implements TimelineDataAccess, ReviewWarningDataAccessInterface {
   private static final String TIMELINES = "media_timelines";
   private static final String WARNINGS = "consolidated_warnings";
   private static final String COMMUNITY_WARNINGS = "community_trigger_warnings";
+  private static final String COMMUNITY_REVIEWS = "community_warning_reviews";
 
   private final SupabaseHttpClient http;
   private final TriggerCategoryMapper categoryMapper;
@@ -197,8 +202,10 @@ public class SupabaseTimelineDataAccess implements TimelineDataAccess {
                 + encode(id)
                 + "&order=created_at,id");
     final List<TriggerWarningEntry> result = new ArrayList<>();
+    final Map<String, List<WarningReview>> reviews = readReviews(rows);
     for (int index = 0; index < rows.length(); index++) {
-      result.add(fromCommunityRow(rows.getJSONObject(index)));
+      final JSONObject row = rows.getJSONObject(index);
+      result.add(fromCommunityRow(row, reviews.getOrDefault(row.getString("id"), List.of())));
     }
 
     try {
@@ -212,6 +219,28 @@ public class SupabaseTimelineDataAccess implements TimelineDataAccess {
       // Provider reports are optional; community reports remain usable when the provider is down.
     }
     return List.copyOf(result);
+  }
+
+  @Override
+  public void saveReview(WarningReview review) {
+    Objects.requireNonNull(review, "review must not be null");
+    final String currentUserId = userId.get();
+    if (currentUserId == null || !currentUserId.equals(review.getReviewerId())) {
+      throw new IllegalStateException("Sign in again before submitting this review.");
+    }
+    final JSONObject row =
+        new JSONObject()
+            .put("warning_id", review.getWarningEntryId())
+            .put("reviewer_id", review.getReviewerId())
+            .put("start_timing", nullable(review.getStartTiming()))
+            .put("end_timing", nullable(review.getEndTiming()))
+            .put("description_accuracy", nullable(review.getDescriptionAccuracy()))
+            .put("severity_accuracy", nullable(review.getSeverityAccuracy()));
+    request(
+        "POST",
+        COMMUNITY_REVIEWS + "?on_conflict=warning_id,reviewer_id",
+        row.toString(),
+        "resolution=merge-duplicates,return=minimal");
   }
 
   @Override
@@ -371,7 +400,8 @@ public class SupabaseTimelineDataAccess implements TimelineDataAccess {
     return new UnspecifiedLocation(row.optString("label"));
   }
 
-  private TriggerWarningEntry fromCommunityRow(JSONObject row) {
+  private TriggerWarningEntry fromCommunityRow(
+      JSONObject row, List<WarningReview> reviews) {
     final JSONObject categoryRow = row.getJSONObject("community_trigger_categories");
     final TriggerCategory category =
         categoryRow.optString("description").isBlank()
@@ -390,7 +420,48 @@ public class SupabaseTimelineDataAccess implements TimelineDataAccess {
         row.optString("description"),
         row.optString("author_id"),
         "community",
-        List.<WarningReview>of());
+        reviews);
+  }
+
+  private Map<String, List<WarningReview>> readReviews(JSONArray warnings) {
+    if (warnings.isEmpty()) {
+      return Map.of();
+    }
+    final List<String> warningIds = new ArrayList<>();
+    for (int index = 0; index < warnings.length(); index++) {
+      warningIds.add(warnings.getJSONObject(index).getString("id"));
+    }
+    final JSONArray rows =
+        getRows(
+            COMMUNITY_REVIEWS
+                + "?select=id,warning_id,reviewer_id,start_timing,end_timing,description_accuracy,"
+                + "severity_accuracy&warning_id=in.("
+                + String.join(",", warningIds)
+                + ")&order=created_at,id");
+    final Map<String, List<WarningReview>> result = new LinkedHashMap<>();
+    for (int index = 0; index < rows.length(); index++) {
+      final JSONObject row = rows.getJSONObject(index);
+      result
+          .computeIfAbsent(row.getString("warning_id"), unused -> new ArrayList<>())
+          .add(
+              new WarningReview(
+                  row.getString("id"),
+                  row.getString("warning_id"),
+                  row.getString("reviewer_id"),
+                  enumValue(row, "start_timing", TimingReview.class),
+                  enumValue(row, "end_timing", TimingReview.class),
+                  enumValue(row, "description_accuracy", AccuracyReview.class),
+                  enumValue(row, "severity_accuracy", AccuracyReview.class)));
+    }
+    return result;
+  }
+
+  private static Object nullable(Enum<?> value) {
+    return value == null ? JSONObject.NULL : value.name();
+  }
+
+  private static <E extends Enum<E>> E enumValue(JSONObject row, String key, Class<E> type) {
+    return row.isNull(key) ? null : Enum.valueOf(type, row.getString(key));
   }
 
   private TriggerWarningEntry fromMovieWarning(Movie movie, MovieWarning warning) {

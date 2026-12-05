@@ -354,21 +354,21 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 **Primary actor:** User providing feedback
 
 **Preconditions:**
-- The user is viewing a consolidated trigger warning.
-- The selected warning exists in the system.
+- The user opened a consolidated warning and can see one of its contributing user-submitted reports.
+- The selected individual report exists in the system.
 
-**Trigger:** The user chooses to provide feedback on a consolidated trigger warning.
+**Trigger:** The user chooses **Review this report** on an individual community report.
 
-**Success outcome:** The user's feedback is recorded and associated with the selected consolidated trigger warning.
+**Success outcome:** The user's feedback is recorded against the selected individual community report.
 
 **Main success scenario:**
-1. The user chooses to provide feedback on a trigger warning.
-2. The system presents the available feedback options.
-3. The user indicates whether the warning is accurate.
-4. If the user indicates that the warning is inaccurate, the user may select a reason for their feedback.
-5. The user submits their feedback.
-6. The system records the feedback.
-7. The system confirms that the feedback was submitted.
+1. The user opens a consolidated warning from the movie timeline.
+2. The system displays the contributing individual reports.
+3. The user chooses to review one community report.
+4. The system presents timing, description, and severity ratings for that report.
+5. The user selects one or more ratings and submits them.
+6. The system records the review against the individual report and marks affected timelines stale.
+7. The system confirms that the review was submitted.
 
 **Extensions:**
 - **5a.** The system cannot record the feedback.
@@ -416,9 +416,9 @@ with their categories, timestamps, confidence score, and the ability to accept o
 
 ## 6) Wenxiao — Community Trigger Warnings
 
-This section follows the Community numbering in the updated use-case draft. Catherine owns viewing consolidated warnings and submitting accuracy feedback (UC10 and UC11 in that draft, titled “View and Review Consolidated Trigger Warnings” and “Submit Trigger Warning Feedback” above). Viewing warning details requires no feedback or comment. Accuracy feedback is optional and separate from the UC15 text comment.
+This section follows the Community numbering in the updated use-case draft. Catherine owns viewing consolidated warnings and reviewing their contributing individual reports. Opening a consolidated warning reveals its reports; review controls appear on user-submitted reports there. Consolidated warnings themselves cannot be reviewed. Reviews are separate from the UC15 text comment.
 
-The shared Supabase database has tables for categories, warnings, and comments. The Supabase data access adapter uses the current app user’s Supabase Auth access token. The current Swing startup still uses local file storage while shared app sign-in is being integrated. Consolidation and accuracy feedback require Catherine’s use-case wiring. UC15 has a separate comment interactor and storage support, with the comment screen pending.
+The shared Supabase database has tables for categories, warnings, comments, and individual warning reviews. The Supabase data access adapter uses the current app user's Supabase Auth access token. The movie page shows consolidated warnings separately from metadata. Individual community reports and their review controls appear only after opening a consolidated warning. UC15 has a separate comment interactor and storage support, with the comment screen pending.
 
 ### Use Case 12: Submit Trigger Warning
 
@@ -551,7 +551,7 @@ To inspect hosted records, open the project's **Table Editor** and choose `profi
 `trigger_preferences`; Auth accounts are under **Authentication → Users**. On this branch, new
 saved movies use `movie_saved_items`, and submitted warnings use `community_trigger_warnings`.
 Existing CSV/TSV files remain untouched and are not automatically imported. Warning drafts stay local;
-comment submission and accuracy-review integration remain unchanged.
+community warning comments remain separate from individual report reviews.
 
 The trigger timeline cache is scoped to the signed-in owner in `media_timelines` and
 `consolidated_warnings`. Each consolidated row stores tightest, widest, and weighted-average location
@@ -559,6 +559,20 @@ objects. The viewer chooses one from that user's category sensitivity without re
 two estimates. A low sensitivity uses the tightest estimate, high uses the widest, and medium or
 unset uses the weighted average. A missing, stale, or incomplete set of estimates is rebuilt from
 current reports and all three estimates are saved together for that user.
+
+The timeline's **Time bounds** filter applies one choice to all timed warnings: **My profile**,
+**Tightest**, **Average**, or **Widest**. Untimed warnings remain in their separate section.
+
+Timed consolidated warnings appear in a chronological timeline; untimed consolidated warnings are
+listed underneath. A warning's contributing reports are hidden until the user opens that warning.
+Only community reports have a review button, and it appears on the individual report inside the
+details view. Apply `supabase/migrations/20261205140000_community_warning_reviews.sql` after the
+timeline cache migration to enable review storage.
+
+The standard `mvn package` lifecycle currently compiles legacy account/profile tests that do not
+match the current account interfaces. To package the runnable app while those tests are being
+updated, use `mvn -Dcheckstyle.skip=true -Dmaven.test.skip=true package`, then run
+`java -jar target/TeamProject-1.0-SNAPSHOT.jar` on a computer with a graphical desktop.
 
 ---
 ## Notes

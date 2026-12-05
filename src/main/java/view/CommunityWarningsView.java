@@ -71,13 +71,6 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
 
     private final JList<TriggerWarning> warnings = new JList<>();
     private final JTextArea review = textArea(8);
-    private final JButton openReview = button("View warning details", () -> {
-        TriggerWarning selected = warnings.getSelectedValue();
-        if (selected != null) {
-            openReviewForm(selected.getId());
-        }
-    });
-
     private final JComboBox<TriggerCategory> categories = new JComboBox<>();
     private final JComboBox<SeverityThreshold> severity = new JComboBox<>(SeverityThreshold.values());
     private final TimePicker startTime = new TimePicker("Start time");
@@ -276,33 +269,11 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
 
     private JPanel reviewForm() {
         JPanel panel = form("Community warnings");
-        warnings.setCellRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
-                                                          boolean selected, boolean focus) {
-                if (value instanceof TriggerWarning) {
-                    TriggerWarning warning = (TriggerWarning) value;
-                    value = warning.getCategory().getDisplayName() + " · " + timeRange(warning)
-                            + " · " + warning.getSeverity() + " · " + warning.getAuthorId();
-                }
-                putClientProperty("html.disable", Boolean.TRUE);
-                return super.getListCellRendererComponent(list, value, index, selected, focus);
-            }
-        });
-        warnings.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        warnings.setVisibleRowCount(5);
-        warnings.addListSelectionListener(event -> {
-            if (!event.getValueIsAdjusting()) {
-                showSelectedWarning();
-            }
-        });
-        review.setEditable(false);
-        field(panel, "Submitted warnings", new JScrollPane(warnings));
-        JScrollPane reviews = new JScrollPane(review);
-        reviews.setAlignmentX(Component.LEFT_ALIGNMENT);
-        panel.add(reviews);
-        panel.add(actions(CommunityFormStyle.action(button("Add warning", this::openSubmitForm), true),
-                CommunityFormStyle.action(openReview, false)));
+        final JLabel information =
+                new JLabel("Individual reports and their reviews are available from the consolidated timeline.");
+        information.setAlignmentX(Component.LEFT_ALIGNMENT);
+        panel.add(information);
+        panel.add(actions(CommunityFormStyle.action(button("Add warning", this::openSubmitForm), true)));
         return panel;
     }
 
@@ -411,7 +382,6 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
 
     private void showSelectedWarning() {
         TriggerWarning warning = warnings.getSelectedValue();
-        openReview.setEnabled(warning != null);
         if (warning == null) {
             review.setText(warnings.getModel().getSize() == 0 ? "This movie has no community warnings yet."
                     : "Select a trigger warning to view its details.");
