@@ -83,6 +83,8 @@ class SupabaseStorageApplicationIntegrationTest {
   private final AtomicReference<Throwable> fixtureFailure = new AtomicReference<>();
   private final AtomicInteger savedWrites = new AtomicInteger();
   private final AtomicInteger warningWrites = new AtomicInteger();
+  private final AtomicInteger reviewWrites = new AtomicInteger();
+  private final AtomicInteger likeWrites = new AtomicInteger();
   private final AtomicInteger logouts = new AtomicInteger();
   private boolean rejectWrites;
   @TempDir Path directory;
@@ -132,6 +134,8 @@ class SupabaseStorageApplicationIntegrationTest {
     assertTrue(logouts.get() >= 1, "Sign Out must revoke the active cloud session.");
     assertEquals(2, savedWrites.get());
     assertEquals(1, warningWrites.get());
+    assertEquals(2, reviewWrites.get());
+    assertEquals(1, likeWrites.get());
   }
 
   /**
@@ -251,7 +255,26 @@ class SupabaseStorageApplicationIntegrationTest {
                   .put("description", JSONObject.NULL));
         }
         respond(exchange, 200, categories.put(category()).toString());
-      } else if ("/rest/v1/community_trigger_warnings".equals(path)) {
+      } else if ("/rest/v1/community_warning_reviews".equals(path)) {
+        assertEquals(BOB, owner(exchange));
+        assertEquals("POST", exchange.getRequestMethod());
+        assertEquals(warnings.get(0).getString("id"), body.getString("warning_id"));
+        assertEquals("INACCURATE", body.getString("severity_review"));
+        assertFalse(body.has("reviewer_id"));
+        if (reviewWrites.incrementAndGet() == 1) {
+          respond(exchange, 201, "");
+        } else {
+          respond(exchange, 409, "{\"code\":\"23505\"}");
+        }
+      } else if ("/rest/v1/community_warning_likes".equals(path)) {
+        assertEquals(BOB, owner(exchange));
+        assertEquals("POST", exchange.getRequestMethod());
+        assertEquals(warnings.get(0).getString("id"), body.getString("warning_id"));
+        assertFalse(body.has("liker_id"));
+        likeWrites.incrementAndGet();
+        respond(exchange, 201, "");
+      } else if ("/rest/v1/community_trigger_warnings".equals(path)
+          || "/rest/v1/community_warning_display".equals(path)) {
         warningRequest(exchange, body, query);
       } else {
         throw new AssertionError("Unexpected project endpoint: " + path);
@@ -420,6 +443,25 @@ class SupabaseStorageApplicationIntegrationTest {
             final CommunityWarningsView community = first(application, CommunityWarningsView.class);
             assertTrue(all(community, JList.class).get(0).getModel().getSize() == 1);
             assertTrue(texts(community).stream().anyMatch(value -> value.contains(DESCRIPTION)));
+            SwingUtilities.invokeAndWait(() -> {
+              button(community, "View warning details").doClick(0);
+              final JButton submit = button(community, "Submit review");
+              final javax.swing.JRadioButton severity = all(community, javax.swing.JRadioButton.class)
+                  .stream().filter(option -> "Severity: Inaccurate".equals(
+                      option.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
+              assertFalse(submit.isEnabled());
+              severity.doClick(0);
+              assertTrue(submit.isEnabled());
+              submit.doClick(0);
+              assertTrue(labels(community).contains("Review submitted. Severity: Inaccurate"));
+              severity.doClick(0);
+              submit.doClick(0);
+              assertTrue(labels(community).contains("You have already reviewed this warning."));
+              final JButton like = button(community, "Like warning");
+              like.doClick(0);
+              assertFalse(like.isEnabled());
+              assertTrue(labels(community).contains("Liked."));
+            });
           } else {
             submitWarning(application, "write-failures".equals(args[0]));
           }

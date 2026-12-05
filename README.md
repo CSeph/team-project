@@ -417,7 +417,7 @@ with their categories, timestamps, confidence score, and the ability to accept o
 
 This section follows the Community numbering in the updated use-case draft. Catherine owns viewing consolidated warnings and submitting accuracy feedback (UC10 and UC11 in that draft, titled “View and Review Consolidated Trigger Warnings” and “Submit Trigger Warning Feedback” above). Viewing warning details requires no feedback or comment. Accuracy feedback is optional and separate from the UC14 text comment.
 
-The shared Supabase database has tables for categories, warnings, and comments. The Supabase data access adapter uses the current app user’s Supabase Auth access token. The current Swing startup uses the shared Supabase adapter for signed-in Community contributions. Drafts are saved locally. Consolidation and accuracy feedback require Catherine’s use-case wiring. UC14 has a separate comment interactor and storage support, with the comment screen pending.
+The shared Supabase database has tables for categories, warnings, and comments. The Supabase data access adapter uses the current app user’s Supabase Auth access token. The current Swing startup uses the shared Supabase adapter for signed-in Community contributions. Drafts are saved locally. Movie Details shows signed-in users a Community warning timeline for the selected movie. Hover over a marked range to see the category, severity, timing, and description. Spoiler descriptions stay hidden on the timeline and can be revealed from the Community warning details. Returning from Community reloads the timeline so new reports appear. Authors can choose Post anonymously. Named reports show the submitter’s username, the number of distinct movies whose warnings they have reviewed, and the total likes on their named warnings. Anonymous reports hide the name and author activity. Both show the submission date when available. A signed-in user can like a warning once. The `20261204235000_community_warning_author_names.sql` migration enables username lookup for existing and new reports; unavailable names appear as “Unknown user”. When the movie runtime is unavailable, the scale uses the latest reported timestamp. In Community warning details, signed-in users can submit one accuracy review per warning. The confidence score will be displayed when the separate confidence provider is connected. Answers are stored in Supabase; the UI shows a confirmation or a retry message. Consolidated AI results use separate wiring. UC14 has a separate comment interactor and storage support, with the comment screen pending.
 
 ### Use Case 12: Submit Trigger Warning
 
@@ -435,11 +435,11 @@ The shared Supabase database has tables for categories, warnings, and comments. 
 **Main success scenario:**
 
 1. The system displays the warning form, including the fixed list of trigger categories.
-2. The user selects a category and severity, enters a start time and end time in HH:mm:ss, and describes the triggering content. The user can mark the description as containing spoilers.
+2. The user selects a category and severity, enters a start time and end time in HH:mm:ss, and describes the triggering content. The user can post anonymously and can mark the description as containing spoilers.
 3. The user submits the warning.
 4. The system validates the required fields and checks that the start time is earlier than the end time.
 5. The system saves the warning for the selected movie and records the signed-in user as its author.
-6. The system confirms the submission.
+6. The system confirms the submission. When the user returns to Movie Details, the Community timeline reloads the movie’s reports.
 
 **Extensions:**
 

@@ -2,6 +2,7 @@
 package entity;
 
 import java.util.Objects;
+import java.time.Instant;
 
 /**
  * Represents a trigger warning submitted by a user.
@@ -11,6 +12,11 @@ public final class TriggerWarning {
     private final String id;
     private final String mediaId;
     private final String authorId;
+    private final String authorName;
+    private final boolean anonymous;
+    private final Instant createdAt;
+    private final Integer moviesReviewed;
+    private final Integer likesReceived;
     private final TriggerCategory category;
     private final Integer startSeconds;
     private final Integer endSeconds;
@@ -41,6 +47,23 @@ public final class TriggerWarning {
             String description,
             SeverityThreshold severity,
             boolean containsSpoilers) {
+        this(id, mediaId, authorId, category, startSeconds, endSeconds, description,
+                severity, containsSpoilers, authorId.matches("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+                        ? null : authorId);
+    }
+
+    public TriggerWarning(
+            String id, String mediaId, String authorId, TriggerCategory category,
+            Integer startSeconds, Integer endSeconds, String description,
+            SeverityThreshold severity, boolean containsSpoilers, String authorName) {
+        this(id, mediaId, authorId, category, startSeconds, endSeconds, description, severity,
+                containsSpoilers, authorName, false, null, null, null);
+    }
+
+    public TriggerWarning(String id, String mediaId, String authorId, TriggerCategory category,
+            Integer startSeconds, Integer endSeconds, String description,
+            SeverityThreshold severity, boolean containsSpoilers, String authorName,
+            boolean anonymous, Instant createdAt, Integer moviesReviewed, Integer likesReceived) {
 
         if (!isValidTimeRange(startSeconds, endSeconds)) {
             throw new IllegalArgumentException(
@@ -50,6 +73,11 @@ public final class TriggerWarning {
         this.id = Objects.requireNonNull(id);
         this.mediaId = Objects.requireNonNull(mediaId);
         this.authorId = Objects.requireNonNull(authorId);
+        this.anonymous = anonymous;
+        this.createdAt = createdAt;
+        this.moviesReviewed = moviesReviewed;
+        this.likesReceived = likesReceived;
+        this.authorName = authorName == null || authorName.isBlank() ? "Unknown user" : authorName;
         this.category = Objects.requireNonNull(category);
         this.description = Objects.requireNonNull(description);
         this.startSeconds = startSeconds;
@@ -76,6 +104,26 @@ public final class TriggerWarning {
 
     public String getAuthorId() {
         return authorId;
+    }
+
+    public String getAuthorName() {
+        return anonymous ? "Anonymous" : authorName;
+    }
+
+    public boolean isAnonymous() {
+        return anonymous;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Integer getMoviesReviewed() {
+        return anonymous ? null : moviesReviewed;
+    }
+
+    public Integer getLikesReceived() {
+        return anonymous ? null : likesReceived;
     }
 
     public TriggerCategory getCategory() {

@@ -83,6 +83,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     private final JComboBox<SeverityThreshold> severity = new JComboBox<>(SeverityThreshold.values());
     private final TimePicker startTime = new TimePicker("Start time");
     private final TimePicker endTime = new TimePicker("End time");
+    private final JCheckBox anonymous = new JCheckBox("Post anonymously");
     private final JCheckBox containsSpoilers = new JCheckBox("Contains spoilers");
     private final WarningDescriptionEditor description = new WarningDescriptionEditor();
     private final WarningDetailsView warningDetails;
@@ -122,7 +123,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         this(movieId, authorId, queries, confidenceScore, submitAccuracy, new Drafts());
     }
 
-    private CommunityWarningsView(String movieId, String authorId, CommunityWarningQueries queries,
+    public CommunityWarningsView(String movieId, String authorId, CommunityWarningQueries queries,
                                   Function<String, OptionalInt> confidenceScore,
                                   AccuracyReviewAction submitAccuracy, Drafts drafts) {
         super(new BorderLayout(0, 8));
@@ -147,6 +148,10 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         if (!refreshWarnings(null)) {
             prepareFailView("Community warnings could not be loaded. Reopen this page to retry.");
         }
+    }
+
+    public void setLikeAction(Function<String, Boolean> likeAction) {
+        warningDetails.setLikeAction(likeAction);
     }
 
     public void setSubmitWarning(SubmitWarningInputBoundary submitWarning) {
@@ -188,6 +193,9 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         }
         savedDraft = previous;
         showCard(WARNING);
+        if (previous != null && previous.category != null && categories.getSelectedItem() == null) {
+            prepareFailView("The draft’s original category is unavailable. Choose a category to submit.");
+        }
     }
 
     /** Handles attempts to leave the Community screen for movie details. */
@@ -250,7 +258,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         TriggerCategory category = (TriggerCategory) categories.getSelectedItem();
         return new Draft(category == null ? null : category.getName(),
                 (SeverityThreshold) severity.getSelectedItem(), startTime.draftValues(),
-                endTime.draftValues(), description.getText(), containsSpoilers.isSelected());
+                endTime.draftValues(), description.getText(), containsSpoilers.isSelected(), anonymous.isSelected());
     }
 
     private void restoreDraft(Draft draft) {
@@ -266,6 +274,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         endTime.restoreDraftValues(draft.end);
         description.loadDraft(draft.description);
         containsSpoilers.setSelected(draft.containsSpoilers);
+        anonymous.setSelected(draft.anonymous);
     }
 
     /** Opens details and optional accuracy feedback for a warning on this movie. */
@@ -282,7 +291,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
             prepareFailView("This trigger warning is unavailable for this movie.");
             return;
         }
-        warningDetails.display(selected, timeRange(selected), confidenceScore.apply(warningId));
+        warningDetails.display(selected, timeRange(selected), confidenceScore);
         showCard(DETAILS);
     }
 
@@ -295,10 +304,15 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
                 if (value instanceof TriggerWarning) {
                     TriggerWarning warning = (TriggerWarning) value;
                     value = warning.getCategory().getDisplayName() + " · " + timeRange(warning)
-                            + " · " + warning.getSeverity() + " · " + warning.getAuthorId();
+                            + " · " + warning.getSeverity() + " · " + warning.getAuthorName();
                 }
                 putClientProperty("html.disable", Boolean.TRUE);
-                return super.getListCellRendererComponent(list, value, index, selected, focus);
+                Component cell = super.getListCellRendererComponent(list, value, index, selected, focus);
+                setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+                setBackground(selected ? SwingTheme.TINT : index % 2 == 0
+                        ? CommunityFormStyle.FIELD : CommunityFormStyle.SURFACE);
+                setForeground(SwingTheme.INK);
+                return cell;
             }
         });
         warnings.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -311,8 +325,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         review.setEditable(false);
         field(panel, "Submitted warnings", new JScrollPane(warnings));
         JScrollPane reviews = new JScrollPane(review);
-        reviews.setAlignmentX(Component.LEFT_ALIGNMENT);
-        panel.add(reviews);
+        field(panel, "Warning preview", reviews);
         panel.add(actions(CommunityFormStyle.action(button("Add warning", this::openSubmitForm), true),
                 CommunityFormStyle.action(openReview, false)));
         return panel;
@@ -333,11 +346,12 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         timestamps.setMaximumSize(new Dimension(Integer.MAX_VALUE, timestamps.getPreferredSize().height));
         field(panel, "Warning description", new JScrollPane(description));
         containsSpoilers.setOpaque(false);
-        panel.add(actions(containsSpoilers));
+        anonymous.setOpaque(false);
+        panel.add(actions(containsSpoilers, anonymous));
         panel.add(actions(CommunityFormStyle.action(button("Submit warning", this::submitWarning), true),
-                button("Cancel", () -> cancelWarning(() -> chooseDraftOption(
+                CommunityFormStyle.action(button("Cancel", () -> cancelWarning(() -> chooseDraftOption(
                         "What would you like to do with the saved draft?",
-                        "Keep editing", "Keep saved draft", "Delete saved draft")))));
+                        "Keep editing", "Keep saved draft", "Delete saved draft"))), false)));
         return panel;
     }
 
@@ -384,7 +398,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         TriggerCategory selected = (TriggerCategory) categories.getSelectedItem();
         submitWarning.execute(new SubmitWarningInputData(movieId, authorId,
                 selected == null ? null : selected.getName(), start, end, description.getText(),
-                (SeverityThreshold) severity.getSelectedItem(), containsSpoilers.isSelected()));
+                (SeverityThreshold) severity.getSelectedItem(), containsSpoilers.isSelected(), anonymous.isSelected()));
     }
 
     @Override
@@ -392,7 +406,9 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         boolean draftRemoved = removeSavedDraft();
         clearWarning();
         // The write already succeeded, even if the subsequent list refresh fails.
-        boolean refreshed = refreshWarnings(result.getWarningId());
+        boolean refreshed = refreshWarnings(result.getWarningId())
+                && warnings.getSelectedValue() != null
+                && result.getWarningId().equals(warnings.getSelectedValue().getId());
         showCard(REVIEW);
         String message = refreshed ? result.getConfirmation()
                 : "Warning submitted, but the list could not be refreshed. Reopen this page to retry.";
@@ -465,13 +481,16 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         endTime.reset();
         description.clearDraft();
         containsSpoilers.setSelected(false);
+        anonymous.setSelected(false);
     }
 
     private static JPanel form(String title) {
         JPanel form = new JPanel();
         form.setLayout(new BoxLayout(form, BoxLayout.PAGE_AXIS));
         form.setBackground(CommunityFormStyle.SURFACE);
-        form.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+        form.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(SwingTheme.EDGE, 1, true),
+                BorderFactory.createEmptyBorder(18, 20, 18, 20)));
         JLabel heading = new JLabel(title);
         heading.setFont(heading.getFont().deriveFont(Font.BOLD, 22f));
         heading.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -498,6 +517,10 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
 
     private static void field(JPanel form, String name, JComponent input) {
         JLabel label = new JLabel(name);
+        label.setFont(label.getFont().deriveFont(Font.BOLD));
+        if (input instanceof JScrollPane) {
+            input.setBorder(BorderFactory.createLineBorder(SwingTheme.EDGE, 1, true));
+        }
         label.setLabelFor(input instanceof JScrollPane ? ((JScrollPane) input).getViewport().getView() : input);
         label.setAlignmentX(Component.LEFT_ALIGNMENT);
         input.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -524,7 +547,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     }
 
     private static JPanel actions(JComponent... components) {
-        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 2));
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 4));
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
         row.setOpaque(false);
         for (JComponent component : components) {
@@ -562,7 +585,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
                 return new Draft(data.optString("category", null),
                         data.has("severity") ? SeverityThreshold.valueOf(data.getString("severity")) : null,
                         timeFields(data.getJSONArray("start")), timeFields(data.getJSONArray("end")),
-                        data.getString("description"), data.optBoolean("containsSpoilers"));
+                        data.getString("description"), data.optBoolean("containsSpoilers"), data.optBoolean("anonymous"));
             } catch (NoSuchFileException missing) {
                 return null;
             }
@@ -579,7 +602,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
                     .put("start", new JSONArray(draft.start))
                     .put("end", new JSONArray(draft.end))
                     .put("description", draft.description)
-                    .put("containsSpoilers", draft.containsSpoilers);
+                    .put("containsSpoilers", draft.containsSpoilers).put("anonymous", draft.anonymous);
             Files.createDirectories(folder);
             // Write to a sibling file before replacing the last good copy.
             Path temporary = Files.createTempFile(folder, "draft-", ".tmp");
@@ -616,15 +639,17 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         private final List<String> end;
         private final String description;
         private final boolean containsSpoilers;
+        private final boolean anonymous;
 
         Draft(String category, SeverityThreshold severity, List<String> start,
-              List<String> end, String description, boolean containsSpoilers) {
+              List<String> end, String description, boolean containsSpoilers, boolean anonymous) {
             this.category = category;
             this.severity = severity;
             this.start = start;
             this.end = end;
             this.description = description;
             this.containsSpoilers = containsSpoilers;
+            this.anonymous = anonymous;
         }
 
         @Override
@@ -634,13 +659,13 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
             }
             Draft other = (Draft) object;
             return java.util.Objects.equals(category, other.category) && severity == other.severity
-                    && containsSpoilers == other.containsSpoilers
+                    && containsSpoilers == other.containsSpoilers && anonymous == other.anonymous
                     && start.equals(other.start) && end.equals(other.end) && description.equals(other.description);
         }
 
         @Override
         public int hashCode() {
-            return java.util.Objects.hash(category, severity, start, end, description, containsSpoilers);
+            return java.util.Objects.hash(category, severity, start, end, description, containsSpoilers, anonymous);
         }
     }
 
