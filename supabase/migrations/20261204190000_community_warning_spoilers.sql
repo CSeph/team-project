@@ -1,3 +1,5 @@
+begin;
+
 -- Existing reports default to showing their descriptions.
 alter table public.community_trigger_warnings
     add column if not exists contains_spoilers boolean not null default false;
@@ -10,3 +12,5 @@ grant insert (contains_spoilers)
 insert into public.community_trigger_categories (name, display_name, created_by)
 values ('other', 'Other', null)
 on conflict do nothing;
+
+commit;
