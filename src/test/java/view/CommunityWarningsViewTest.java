@@ -311,7 +311,7 @@ class CommunityWarningsViewTest {
 
             assertEquals(1, store.findWarningsByMediaId("film-a").size());
             find(view, JLabel.class, label -> label.getText().contains(
-                    "Trigger warning submitted successfully. Reopen this screen"));
+                    "Warning submitted, but the list could not be refreshed."));
             assertTrue(visible(view).filter(JButton.class::isInstance).map(JButton.class::cast)
                     .noneMatch(button -> button.getText().equals("Submit warning")));
         });
