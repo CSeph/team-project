@@ -15,15 +15,35 @@ public class AnalyzeInteractor implements AnalyzeInputBoundary {
     private final TriggerDetector detector;
     private final AnalyzeOutputBoundary presenter;
     private final SelectedTriggersDataAccessInterface selectedTriggers;
+    private final AnalysisResultsDataAccessInterface results;
+
+    public AnalyzeInteractor(CaptionSource captionSource,
+                             TriggerDetector detector,
+                             AnalyzeOutputBoundary presenter,
+                             SelectedTriggersDataAccessInterface selectedTriggers,
+                             AnalysisResultsDataAccessInterface results) {
+        this.captionSource = captionSource;
+        this.detector = detector;
+        this.presenter = presenter;
+        this.selectedTriggers = selectedTriggers;
+        this.results = results;
+    }
 
     public AnalyzeInteractor(CaptionSource captionSource,
                              TriggerDetector detector,
                              AnalyzeOutputBoundary presenter,
                              SelectedTriggersDataAccessInterface selectedTriggers) {
-        this.captionSource = captionSource;
-        this.detector = detector;
-        this.presenter = presenter;
-        this.selectedTriggers = selectedTriggers;
+        this(captionSource, detector, presenter, selectedTriggers, new AnalysisResultsDataAccessInterface() {
+            @Override
+            public void saveLatest(List<TriggerDetection> detections) {
+                // results are not kept
+            }
+
+            @Override
+            public List<TriggerDetection> getLatest() {
+                return List.of();
+            }
+        });
     }
 
     public AnalyzeInteractor(CaptionSource captionSource,
@@ -63,8 +83,9 @@ public class AnalyzeInteractor implements AnalyzeInputBoundary {
         }
         detections.sort(Comparator.comparingLong(d -> d.getSegment().getStartMillis()));
 
-        presenter.prepareSuccessView(
-                new AnalyzeOutputData(detections, selectedTriggers.getWarningResponses()));
+results.saveLatest(detections);
+                presenter.prepareSuccessView(
+                new AnalyzeOutputData(detections, selectedTriggers.getWarningResponses(), segments));
     }
 
 }

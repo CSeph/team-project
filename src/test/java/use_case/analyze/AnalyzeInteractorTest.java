@@ -152,4 +152,27 @@ class AnalyzeInteractorTest {
 
         assertEquals(WarningResponse.SKIP_CONTENT, presenter.success.getWarningResponse(violence));
     }
+
+    @Test
+    void remembersTheLatestDetectionsForAcceptAndReject() {
+        RecordingPresenter presenter = new RecordingPresenter();
+        List<List<TriggerDetection>> remembered = new ArrayList<>();
+        AnalysisResultsDataAccessInterface results = new AnalysisResultsDataAccessInterface() {
+            @Override
+            public void saveLatest(List<TriggerDetection> detections) {
+                remembered.add(detections);
+            }
+
+            @Override
+            public List<TriggerDetection> getLatest() {
+                return remembered.get(0);
+            }
+        };
+        AnalyzeInteractor interactor = new AnalyzeInteractor(
+                sourceReturning(List.of(early, late)), detectorReturning(), presenter, List::of, results);
+
+        interactor.execute(new AnalyzeInputData("movie.srt", List.of()));
+
+        assertEquals(presenter.success.getDetections(), results.getLatest());
+    }
 }

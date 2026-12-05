@@ -48,7 +48,9 @@ public class CurrentUserSelectedTriggersDataAccessObject implements SelectedTrig
         }
         try {
             return profiles.getTriggerProfile(username);
-        } catch (IllegalArgumentException e) {
+        } catch (RuntimeException e) {
+            // Unknown user, expired session or a storage/network failure:
+            // analyze without the user's preferences instead of failing.
             return null;
         }
     }
