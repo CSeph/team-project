@@ -42,17 +42,6 @@ public class InMemoryUserDataAccessObject implements
     }
 
     @Override
-    public void authenticate(String username, String password) {
-        User user = users.get(username);
-
-        if (user == null || !user.getPassword().equals(password)) {
-            throw new IllegalArgumentException("Invalid username or password.");
-        }
-
-        currentUsername = username;
-    }
-
-    @Override
     public String getCurrentUsername() {
         return currentUsername;
     }

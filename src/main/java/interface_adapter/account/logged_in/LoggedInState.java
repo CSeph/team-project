@@ -5,7 +5,6 @@ package interface_adapter.account.logged_in;
  */
 public class LoggedInState {
     private String username = "";
-
     private String password = "";
     private String passwordError;
 
@@ -20,10 +19,20 @@ public class LoggedInState {
 
     }
 
+    // Getters
     public String getUsername() {
         return username;
     }
 
+    public String getPassword() {
+        return password;
+    }
+
+    public String getPasswordError() {
+        return passwordError;
+    }
+
+    // Setters
     public void setUsername(String username) {
         this.username = username;
     }
@@ -32,15 +41,7 @@ public class LoggedInState {
         this.password = password;
     }
 
-    public String getPassword() {
-        return password;
-    }
-
     public void setPasswordError(String passwordError) {
         this.passwordError = passwordError;
-    }
-
-    public String getPasswordError() {
-        return passwordError;
     }
 }

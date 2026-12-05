@@ -31,6 +31,9 @@ import interface_adapter.account.login.LoginController;
 
 import use_case.account.edit_trigger_profile.EditTriggerProfileInputData;
 
+/**
+ * The View for when the user is editing his/her/their Trigger Profile.
+ */
 public class EditTriggerProfileView extends JPanel implements EditTriggerProfileViewModelListener {
     private final EditTriggerProfileViewModel viewModel;
 

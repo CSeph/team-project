@@ -234,24 +234,13 @@ public class FileUserDataAccessObject implements
     }
 
     @Override
-    public void authenticate(String username, String password) {
-        User user = accounts.get(username);
-
-        if (user == null || !user.getPassword().equals(password)) {
-            throw new IllegalArgumentException("Invalid username or password.");
-        }
-
-        currentUsername = username;
-    }
-
-    @Override
     public String getCurrentUsername() {
         return currentUsername;
     }
 
     @Override
     public void logout() {
-
+        currentUsername = null;
     }
 
     @Override

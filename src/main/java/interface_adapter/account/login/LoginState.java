@@ -8,6 +8,7 @@ public class LoginState {
     private String loginError;
     private String password = "";
 
+    // Getters
     public String getUsername() {
         return username;
     }
@@ -20,6 +21,7 @@ public class LoginState {
         return password;
     }
 
+    // Setters
     public void setUsername(String username) {
         this.username = username;
     }
