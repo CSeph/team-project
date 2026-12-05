@@ -26,16 +26,19 @@ public class WarningDetailsPresenter implements WarningDetailsOutputBoundary {
   @Override
   public void presentDetails(
       ConsolidatedTriggerWarning warning, List<TriggerWarningEntry> entries) {
-    // TODO(presenter-details-1): Populate WarningDetailsState with warning, entries,
-    //   errorMessage = null, and call warningDetailsViewModel.notifyStateChanged().
-    throw new UnsupportedOperationException(
-        "TODO: implement WarningDetailsPresenter.presentDetails");
+
+    final WarningDetailsState state = warningDetailsViewModel.getState();
+    state.setWarning(warning);
+    state.setContributingEntries(List.copyOf(entries));
+    state.setErrorMessage(null);
+
+    warningDetailsViewModel.notifyStateChanged();
   }
 
   @Override
   public void presentError(String message) {
-    // TODO(presenter-details-2): Update WarningDetailsState with errorMessage = message and notify
-    //   warningDetailsViewModel.
-    throw new UnsupportedOperationException("TODO: implement WarningDetailsPresenter.presentError");
+    final WarningDetailsState state = warningDetailsViewModel.getState();
+    state.setErrorMessage(message);
+    warningDetailsViewModel.notifyStateChanged();
   }
 }
