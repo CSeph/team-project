@@ -269,7 +269,6 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
                 + (preferences.size() == 1 ? "filter" : "filters"));
         heroBadge.setText(preferences.isEmpty() ? "Set up your filters" : "✓ Personalized profile");
         savedCount.setText(String.valueOf(state.getSavedMovies().size()));
-        reviewCount.setName("profileReviewCount");
         reviewCount.setText(String.valueOf(state.getReviews().size()));
         filterCount.setText(String.valueOf(preferences.size()));
 

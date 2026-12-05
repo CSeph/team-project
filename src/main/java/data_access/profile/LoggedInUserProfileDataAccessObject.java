@@ -35,7 +35,6 @@ public class LoggedInUserProfileDataAccessObject
     private final TriggerProfileDataAccessInterface triggerProfiles;
     private final OverviewDataAccessInterface profileData;
     private final LocalProfilePictureStore profilePictures;
-    private final Supplier<List<String>> signedInReviews;
 
     /**
      * Creates the data access object without a picture store.
@@ -70,15 +69,6 @@ public class LoggedInUserProfileDataAccessObject
                 triggerProfiles, profileData, profilePictures);
     }
 
-    /** Creates a profile adapter with an authenticated review-history source. */
-    public LoggedInUserProfileDataAccessObject(
-            SupabaseAuthDataAccessObject accounts, TriggerProfileDataAccessInterface triggerProfiles,
-            OverviewDataAccessInterface profileData, LocalProfilePictureStore profilePictures,
-            Supplier<List<String>> signedInReviews) {
-        this(accounts::getCurrentUsername, accounts::getCurrentUserId,
-                triggerProfiles, profileData, profilePictures, signedInReviews);
-    }
-
     /**
      * Creates the data access object from two functions that describe the session.
      *
@@ -95,14 +85,6 @@ public class LoggedInUserProfileDataAccessObject
             OverviewDataAccessInterface profileData,
             LocalProfilePictureStore profilePictures) {
 
-        this(currentUsername, currentUserId, triggerProfiles, profileData, profilePictures, null);
-    }
-
-    private LoggedInUserProfileDataAccessObject(
-            Supplier<String> currentUsername, Supplier<String> currentUserId,
-            TriggerProfileDataAccessInterface triggerProfiles, OverviewDataAccessInterface profileData,
-            LocalProfilePictureStore profilePictures, Supplier<List<String>> signedInReviews) {
-        this.signedInReviews = signedInReviews;
         this.currentUsername = Objects.requireNonNull(currentUsername);
         this.currentUserId = Objects.requireNonNull(currentUserId);
         this.triggerProfiles = triggerProfiles;
@@ -191,13 +173,7 @@ public class LoggedInUserProfileDataAccessObject
      */
     @Override
     public List<String> getReviews(String username) {
-        if (signedInReviews == null) {
-            return profileData.getReviews(username);
-        }
-        if (username == null || !username.equals(currentUsername.get())) {
-            return List.of();
-        }
-        return signedInReviews.get();
+        return profileData.getReviews(username);
     }
 
     /**

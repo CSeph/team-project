@@ -74,7 +74,6 @@ import java.awt.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Objects;
 
 public class AppBuilder {
@@ -538,9 +537,8 @@ public class AppBuilder {
                 new LoggedInUserProfileDataAccessObject(
                         supabaseAuthDataAccessObject,
                         triggerProfileDataAccess,
-                        new InMemoryProfileDataAccessObject(null, List.of(), List.of(), List.of()),
-                        profilePictures,
-                        this::loadCurrentReviewSummaries);
+                        InMemoryProfileDataAccessObject.withSampleUser(),
+                        profilePictures);
 
         final OverviewInteractor interactor =
                 new OverviewInteractor(
@@ -625,19 +623,6 @@ public class AppBuilder {
             throw new IllegalStateException("Your session has changed or expired. Sign in again.");
         }
         return active.getAccessToken();
-    }
-
-    private List<String> loadCurrentReviewSummaries() {
-        final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
-        if (session == null) {
-            return List.of();
-        }
-        try {
-            return communityWarningStore(session).findMyReviewSummaries();
-        } catch (RuntimeException error) {
-            throw new use_case.mainpage_overview.ProfileDataAccessException(
-                    "Could not load the signed-in account’s warning reviews.");
-        }
     }
 
     private SupabaseCommunityWarningDataAccessObject communityWarningStore(SupabaseSession session) {
