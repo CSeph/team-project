@@ -409,6 +409,7 @@ public class AppBuilder {
                     (id, start, end, description, severity) -> communityWarnings.saveAccuracyReview(
                             id, start, end, description, severity), communityDrafts);
             warnings.setLikeAction(communityWarnings::likeWarning);
+            warnings.setDeleteActions(communityWarnings::ownsWarning, communityWarnings::deleteOwnWarning);
         } catch (RuntimeException exception) {
             JOptionPane.showMessageDialog(cardPanel,
                     "Community warnings could not be loaded. Please try again.",

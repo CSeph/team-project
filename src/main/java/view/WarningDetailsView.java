@@ -10,6 +10,7 @@ import java.awt.*;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import static view.SwingTheme.ACCENT;
 import static view.SwingTheme.EDGE;
@@ -34,6 +35,10 @@ final class WarningDetailsView extends JPanel {
     private final JButton likeWarning = new JButton("Like warning");
     private final JLabel likeStatus = label(" ", 12, Font.PLAIN, MUTED);
     private Function<String, Boolean> likeAction;
+    private final JButton deleteWarning = new JButton("Delete warning");
+    private final JLabel deleteStatus = label("", 12, Font.PLAIN, MUTED);
+    private Predicate<String> ownsWarning;
+    private Predicate<String> deleteAction;
     private final JLabel confidence = label("", 13, Font.BOLD, ACCENT);
     private final ButtonGroup startTime = new ButtonGroup();
     private final ButtonGroup endTime = new ButtonGroup();
@@ -103,6 +108,16 @@ final class WarningDetailsView extends JPanel {
         likes.add(likeWarning, BorderLayout.EAST);
         likeWarning.addActionListener(event -> submitLike());
         append(summary, compact(likes), 6);
+        CommunityFormStyle.action(deleteWarning, false);
+        deleteWarning.setForeground(new Color(0x922C34));
+        deleteWarning.setVisible(false);
+        deleteStatus.setVisible(false);
+        deleteWarning.addActionListener(event -> confirmDelete(() -> JOptionPane.showConfirmDialog(this,
+                "Delete this warning and its reviews, likes, and comments?",
+                "Delete warning", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE)
+                == JOptionPane.OK_OPTION));
+        append(summary, deleteWarning, 4);
+        append(summary, deleteStatus, 4);
         append(summary, confidence, 0);
         return summary;
     }
@@ -226,6 +241,8 @@ final class WarningDetailsView extends JPanel {
 
     void display(TriggerWarning warning, String range, Function<String, OptionalInt> score) {
         warningId = warning.getId();
+        deleteStatus.setVisible(false);
+        deleteWarning.setVisible(canDelete(warningId));
         timing.setVisible(warning.getStartSeconds() != null);
         category.setText(warning.getCategory().getDisplayName());
         category.setToolTipText(category.getText());
@@ -271,6 +288,35 @@ final class WarningDetailsView extends JPanel {
         }
         resetReview();
         page.getViewport().setViewPosition(new Point());
+    }
+
+    void setDeleteActions(Predicate<String> ownsWarning, Predicate<String> deleteAction) {
+        this.ownsWarning = ownsWarning;
+        this.deleteAction = deleteAction;
+    }
+
+    private boolean canDelete(String id) {
+        try {
+            return ownsWarning != null && ownsWarning.test(id);
+        } catch (RuntimeException error) {
+            return false;
+        }
+    }
+
+    void confirmDelete(java.util.function.BooleanSupplier confirmed) {
+        if (!deleteWarning.isVisible() || !confirmed.getAsBoolean()) {
+            return;
+        }
+        try {
+            if (deleteAction.test(warningId)) {
+                deleteWarning.setVisible(false);
+                return;
+            }
+            deleteStatus.setText("This warning is no longer available to delete.");
+        } catch (RuntimeException error) {
+            deleteStatus.setText("Could not delete the warning. Please try again.");
+        }
+        deleteStatus.setVisible(true);
     }
 
     void setLikeAction(Function<String, Boolean> likeAction) {

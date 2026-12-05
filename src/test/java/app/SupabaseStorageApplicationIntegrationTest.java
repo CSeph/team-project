@@ -255,6 +255,10 @@ class SupabaseStorageApplicationIntegrationTest {
                   .put("description", JSONObject.NULL));
         }
         respond(exchange, 200, categories.put(category()).toString());
+      } else if ("/rest/v1/rpc/community_owns_warning".equals(path)) {
+        assertEquals("POST", exchange.getRequestMethod());
+        assertEquals(warnings.get(0).getString("id"), body.getString("report_id"));
+        respond(exchange, 200, Boolean.toString(ALICE.equals(owner(exchange))));
       } else if ("/rest/v1/community_warning_reviews".equals(path)) {
         assertEquals(BOB, owner(exchange));
         assertEquals("POST", exchange.getRequestMethod());

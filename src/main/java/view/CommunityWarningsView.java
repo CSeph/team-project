@@ -155,6 +155,23 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         warningDetails.setLikeAction(likeAction);
     }
 
+    /** Connects owner-only deletion for both named and anonymous reports. */
+    public void setDeleteActions(java.util.function.Predicate<String> ownsWarning,
+                                 java.util.function.Predicate<String> deleteWarning) {
+        warningDetails.setDeleteActions(ownsWarning, id -> {
+            if (!deleteWarning.test(id)) {
+                return false;
+            }
+            showCard(REVIEW);
+            if (refreshWarnings(null)) {
+                status.setText("Warning deleted.");
+            } else {
+                status.setText("Warning deleted. Reopen this page to refresh the list.");
+            }
+            return true;
+        });
+    }
+
     public void setSubmitWarning(SubmitWarningInputBoundary submitWarning) {
         this.submitWarning = submitWarning;
     }

@@ -122,6 +122,44 @@ class CommunityWarningsViewTest {
     }
 
     @Test
+    void onlyOwnerCanConfirmDeletionOfAnAnonymousWarning() throws Exception {
+        var deleted = new java.util.concurrent.atomic.AtomicBoolean();
+        store.saveWarning(new TriggerWarning("own-report", "film-a", "Alice", TriggerCategory.OTHER,
+                0, 10, "Example", SeverityThreshold.LOW, false, "Alice", true, null, null, null));
+        CommunityWarningQueries queries = new CommunityWarningQueries() {
+            public List<TriggerCategory> listCategories() {
+                return store.listCategories();
+            }
+
+            public List<TriggerWarning> findWarningsByMediaId(String movieId) {
+                return deleted.get() ? List.of() : store.findWarningsByMediaId(movieId);
+            }
+
+            public List<WarningComment> findCommentsByWarningId(String warningId) {
+                return List.of();
+            }
+        };
+        SwingUtilities.invokeAndWait(() -> {
+            var reader = new CommunityWarningsView("film-a", "Bob", queries);
+            reader.setDeleteActions(id -> false, id -> { throw new AssertionError("Non-owner attempted delete"); });
+            reader.openReviewForm("own-report");
+            assertFalse(visible(reader).filter(JButton.class::isInstance).map(JButton.class::cast)
+                    .anyMatch(button -> "Delete warning".equals(button.getText())));
+
+            var owner = new CommunityWarningsView("film-a", "Alice", queries);
+            owner.setDeleteActions("own-report"::equals, id -> deleted.compareAndSet(false, true));
+            owner.openReviewForm("own-report");
+            var details = find(owner, WarningDetailsView.class, component -> true);
+            details.confirmDelete(() -> false);
+            assertFalse(deleted.get());
+            details.confirmDelete(() -> true);
+            assertTrue(deleted.get());
+            assertEquals(0, warnings(owner).getModel().getSize());
+            find(owner, JLabel.class, label -> "Warning deleted.".equals(label.getText()));
+        });
+    }
+
+    @Test
     void cancellingDiscardsTheWarningDraft() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             CommunityWarningsView view = open("film-a", "Alice");

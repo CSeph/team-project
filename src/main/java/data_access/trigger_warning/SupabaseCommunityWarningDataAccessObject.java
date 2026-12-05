@@ -196,6 +196,33 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
                 seconds(row, "movies_reviewed"), seconds(row, "likes_received"));
     }
 
+    /** Checks ownership without exposing the account behind an anonymous warning. */
+    public boolean ownsWarning(String warningId) {
+        return warningAction("community_owns_warning", warningId);
+    }
+
+    /** Deletes a warning and its dependent feedback if the active account owns it. */
+    public boolean deleteOwnWarning(String warningId) {
+        return warningAction("community_delete_own_warning", warningId);
+    }
+
+    private boolean warningAction(String operation, String warningId) {
+        String body = new JSONObject().put("report_id", warningId).toString();
+        HttpResponse<String> response = send(request("rpc/" + operation)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build());
+        if (response.statusCode() != 200) {
+            throw failure(response);
+        }
+        if ("true".equals(response.body().strip())) {
+            return true;
+        }
+        if ("false".equals(response.body().strip())) {
+            return false;
+        }
+        throw new IllegalStateException("Supabase returned an invalid warning action result.");
+    }
+
     /**
      * Records a like under the signed-in account.
      *
