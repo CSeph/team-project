@@ -22,10 +22,13 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Plays the subtitle timeline like a video player (no picture), applying the user's settings.
- * All decisions come from {@link PlaybackTimeline}; this class only draws and keeps time.
+ * Before a trigger the user is warned about (or that would be skipped), playback pauses and asks.
+ * All decisions come from {@link PlaybackTimeline}; this class only draws, keeps time and asks.
  */
 public class PlaybackPanel extends JPanel {
 
@@ -44,8 +47,14 @@ public class PlaybackPanel extends JPanel {
     private final SeekBar seekBar = new SeekBar();
     private final Timer timer = new Timer(TICK_MILLIS, event -> tick());
 
+    private final JLabel promptLabel = UiTheme.label(" ", Font.BOLD, 14, UiTheme.TEXT);
+    private final JPanel promptButtons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    private final JPanel promptBar = new JPanel(new BorderLayout(0, 6));
+
     private PlaybackTimeline timeline = PlaybackTimeline.empty();
     private long positionMillis;
+    private PlaybackTimeline.Prompt pendingPrompt;
+    private Consumer<List<Integer>> rejectListener = indexes -> { };
 
     public PlaybackPanel() {
         setLayout(new BorderLayout(0, 10));
@@ -76,14 +85,33 @@ public class PlaybackPanel extends JPanel {
         controls.add(seekBar, BorderLayout.NORTH);
         controls.add(left, BorderLayout.SOUTH);
 
+        promptButtons.setOpaque(false);
+        promptBar.setBackground(new Color(255, 246, 222));
+        promptBar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(WARN_COLOR),
+                BorderFactory.createEmptyBorder(8, 12, 8, 12)));
+        promptBar.add(promptLabel, BorderLayout.NORTH);
+        promptBar.add(promptButtons, BorderLayout.CENTER);
+        promptBar.setVisible(false);
+
+        JPanel bottom = new JPanel(new BorderLayout(0, 8));
+        bottom.setOpaque(false);
+        bottom.add(promptBar, BorderLayout.NORTH);
+        bottom.add(controls, BorderLayout.SOUTH);
+
         add(screen, BorderLayout.CENTER);
-        add(controls, BorderLayout.SOUTH);
+        add(bottom, BorderLayout.SOUTH);
         render();
+    }
+
+    /** Called with the detections' table positions when the user says a trigger isn't real. */
+    public void setRejectListener(Consumer<List<Integer>> rejectListener) {
+        this.rejectListener = rejectListener;
     }
 
     /** Swaps in an updated timeline (for example after a reject) without rewinding. */
     public void updateTimeline(PlaybackTimeline timeline) {
-        this.timeline = timeline;
+        this.timeline = timeline.withDecisionsFrom(this.timeline);
         positionMillis = Math.min(positionMillis, timeline.getDurationMillis());
         render();
     }
@@ -92,6 +120,7 @@ public class PlaybackPanel extends JPanel {
     public void setTimeline(PlaybackTimeline timeline) {
         timer.stop();
         playButton.setText("Play");
+        hidePrompt();
         this.timeline = timeline;
         positionMillis = 0;
         render();
@@ -99,6 +128,12 @@ public class PlaybackPanel extends JPanel {
 
     private void togglePlay() {
         if (timeline.getDurationMillis() == 0) {
+            return;
+        }
+        if (pendingPrompt != null) {
+            // Pressing Play without choosing keeps the default: skip stays skip, a warning means watch.
+            choose(pendingPrompt.getDefaultAction() == PlaybackTimeline.Action.SKIP
+                    ? PlaybackTimeline.Action.SKIP : PlaybackTimeline.Action.NONE);
             return;
         }
         if (timer.isRunning()) {
@@ -115,7 +150,18 @@ public class PlaybackPanel extends JPanel {
 
     private void tick() {
         int speed = Integer.parseInt(((String) speedBox.getSelectedItem()).replace("x", ""));
-        positionMillis += (long) TICK_MILLIS * speed;
+        long next = positionMillis + (long) TICK_MILLIS * speed;
+
+        PlaybackTimeline.Prompt prompt = timeline.nextPrompt(positionMillis, next);
+        if (prompt != null) {
+            positionMillis = prompt.getStart();
+            timer.stop();
+            playButton.setText("Play");
+            showPrompt(prompt);
+            return;
+        }
+
+        positionMillis = next;
         if (positionMillis >= timeline.getDurationMillis()) {
             positionMillis = timeline.getDurationMillis();
             timer.stop();
@@ -124,12 +170,70 @@ public class PlaybackPanel extends JPanel {
         render();
     }
 
+    private void showPrompt(PlaybackTimeline.Prompt prompt) {
+        pendingPrompt = prompt;
+        promptButtons.removeAll();
+        if (prompt.getDefaultAction() == PlaybackTimeline.Action.SKIP) {
+            promptLabel.setText(prompt.getCategories() + " ahead. Your setting skips it.");
+            promptButtons.add(promptButton("Skip", PROGRESS, () -> choose(PlaybackTimeline.Action.SKIP)));
+            promptButtons.add(promptButton("Watch anyway", UiTheme.MUTED, () -> choose(PlaybackTimeline.Action.NONE)));
+        } else {
+            promptLabel.setText("Warning: " + prompt.getCategories() + " ahead. What would you like to do?");
+            promptButtons.add(promptButton("Watch", PROGRESS, () -> choose(PlaybackTimeline.Action.NONE)));
+            promptButtons.add(promptButton("Skip", SKIP_COLOR, () -> choose(PlaybackTimeline.Action.SKIP)));
+            promptButtons.add(promptButton("Mute", MUTE_COLOR, () -> choose(PlaybackTimeline.Action.MUTE)));
+        }
+        promptButtons.add(promptButton("Not a trigger", UiTheme.MUTED, this::rejectPending));
+        promptBar.setVisible(true);
+        promptBar.revalidate();
+        render();
+    }
+
+    private JButton promptButton(String text, Color color, Runnable action) {
+        JButton button = new JButton(text);
+        UiTheme.flatButton(button, Color.WHITE, color);
+        button.addActionListener(event -> action.run());
+        return button;
+    }
+
+    private void choose(PlaybackTimeline.Action action) {
+        timeline = timeline.withDecision(pendingPrompt.getItemIndex(), action);
+        resumeAfterPrompt();
+    }
+
+    private void rejectPending() {
+        List<Integer> indexes = pendingPrompt.getDetectionIndexes();
+        hidePrompt();
+        rejectListener.accept(indexes);
+        resumeAfterPrompt();
+    }
+
+    private void resumeAfterPrompt() {
+        hidePrompt();
+        render();
+        timer.start();
+        playButton.setText("Pause");
+    }
+
+    private void hidePrompt() {
+        pendingPrompt = null;
+        promptBar.setVisible(false);
+    }
+
     private void seekTo(long millis) {
+        hidePrompt();
         positionMillis = Math.max(0, Math.min(millis, timeline.getDurationMillis()));
         render();
     }
 
     private void render() {
+        if (pendingPrompt != null) {
+            bannerLabel.setText("Paused before: " + pendingPrompt.getCategories());
+            captionLabel.setText(" ");
+            timeLabel.setText(format(positionMillis) + " / " + format(timeline.getDurationMillis()));
+            seekBar.repaint();
+            return;
+        }
         PlaybackFrame frame = timeline.frameAt(positionMillis);
         if (frame.getSkipToMillis() != PlaybackFrame.NO_SKIP) {
             positionMillis = frame.getSkipToMillis();
@@ -193,7 +297,7 @@ public class PlaybackPanel extends JPanel {
 
             g.setStroke(new BasicStroke(3));
             for (PlaybackTimeline.Item item : timeline.getTriggerItems()) {
-                g.setColor(colorFor(item.getAction()));
+                g.setColor(colorFor(timeline.actionOf(item)));
                 int x = xAt(item.getStart());
                 g.drawLine(x, mid - 8, x, mid + 8);
             }

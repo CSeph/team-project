@@ -186,6 +186,13 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
         UiTheme.flatButton(acceptAllButton, NAVBAR, Color.WHITE);
         UiTheme.flatButton(rejectAllButton, NAVBAR, Color.WHITE);
         UiTheme.flatButton(saveButton, Color.WHITE, BUTTON_BLUE);
+        playbackPanel.setRejectListener(rows -> {
+            for (int row : rows) {
+                if (row < tableModel.getRowCount()) {
+                    tableModel.setValueAt(false, row, 0);
+                }
+            }
+        });
         tableModel.addTableModelListener(event -> {
             if (event.getType() == TableModelEvent.UPDATE && event.getColumn() == 0) {
                 applyRejections();
