@@ -196,7 +196,44 @@
                 </plugins>
             </build>
         </profile>
-        <!-- Feature checks remain runnable while legacy account/CSV tests are updated. -->
+        <!-- Runs the movie use cases and their JSON, Swing, transport, and storage regressions. -->
+        <profile>
+            <id>movie-use-case-tests</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                <include>**/movie_api/**/*Test.java</include>
+                                <include>**/app/*Movie*Test.java</include>
+                                <include>**/app/AppBuilderApiIntegrationTest.java</include>
+                                <include>**/app/SupabaseStorageApplicationIntegrationTest.java</include>
+                                <include>**/data_access/account/*SavedMovies*Test.java</include>
+                                <include>**/data_access/profile/SavedMovies*Test.java</include>
+                                <include>**/data_access/supabase/SupabaseMovie*Test.java</include>
+                                <include>**/data_access/supabase/SupabaseSavedMovieHttpIntegrationTest.java</include>
+                                <include>**/data_access/supabase/SupabaseSessionExpiryTest.java</include>
+                                <include>**/data_access/supabase/SupabaseConfigTest.java</include>
+                                <include>**/interface_adapter/movie_api/*Test.java</include>
+                                <include>**/interface_adapter/movie_details/*Test.java</include>
+                                <include>**/interface_adapter/search_movie/*Test.java</include>
+                                <include>**/interface_adapter/saved_movies/*Test.java</include>
+                                <include>**/use_case/saved_movies/*Test.java</include>
+                                <include>**/use_case/search_movie/**/*Test.java</include>
+                                <include>**/view/Movie*Test.java</include>
+                                <include>**/view/SavedMoviesViewIntegrationTest.java</include>
+                                <include>**/view/SearchSessionResetTest.java</include>
+                                <include>**/view/SearchMovieViewLayoutTest.java</include>
+                                <include>**/architecture/ApiCsvArchitectureTest.java</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Focused cloud-storage regression checks remain available separately. -->
         <profile>
             <id>cloud-storage-tests</id>
             <build>

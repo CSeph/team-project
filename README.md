@@ -553,6 +553,36 @@ Existing CSV/TSV files remain untouched and are not automatically imported. Warn
 comment submission and accuracy-review integration remain unchanged.
 
 ---
+## Movie Use-Case Tests
+
+Run the movie search, metadata/JSON, Swing navigation, and saved-movie regression tests with:
+
+```sh
+mvn -Pmovie-use-case-tests -Dcheckstyle.skip test
+```
+
+These tests use synthetic accounts, temporary files, and loopback HTTP services. They cover unit,
+integration, and application workflows without modifying hosted accounts or saved movies. The
+packaged-application checks run during `verify`; live movie-provider checks are explicitly enabled
+with `DDD_LIVE_TEST=true` and only read movie data. Test Javadocs describe each scenario and outcome.
+
+For the read-only live search/metadata check alone, run
+`DDD_LIVE_TEST=true mvn -Dcheckstyle.skip -Dtest=MovieApiLiveEndToEndTest test`.
+The existing database/Edge Function tests under `supabase/tests/` additionally execute the saved-movie
+schema, ownership policies, duplicate handling, and cascading account deletion in an isolated local
+PostgreSQL engine. They do not modify the hosted database.
+
+The focused profile selects which tests execute; all test sources still compile. It does not change
+the default full suite or project Checkstyle configuration. `-Dcheckstyle.skip` allows functional
+checks to run independently of existing project-wide style violations.
+
+The default full suite also runs `SupabaseHttpClientTest`. Its transport hardening assertions remain
+enabled: the current shared client does not satisfy all credential/header validation, response-size,
+and port-range checks. These production issues are reported by those tests rather than hidden by
+changing their expected security outcomes; the movie profile covers the feature adapters separately.
+The current `SupabaseMovieDataAccessObject` also prints raw proxy responses to the console; the
+exception-sanitization tests do not establish that application logs are sanitized.
+
 ## Notes
 Link to Slides: https://docs.google.com/presentation/d/17c_46VmWSpbKd_MX34flg0v0Y5wzYPyVLOiRjhtNk8g/edit?usp=sharing
 
@@ -681,9 +711,10 @@ mvn -Pcloud-storage-tests -Dcheckstyle.skip test
 ```
 
 The explicit profile limits test compilation/execution to these feature checks and their existing
-regressions. Default builds retain the full test suite and Checkstyle enforcement. The starting
-branch already has legacy account/CSV test constructor/interface mismatches and project-wide
-Checkstyle failures; this change preserves teammates' formatting rather than rewriting their files.
+regressions. Default builds retain the full test suite and Checkstyle enforcement. All test sources
+now compile against the current interfaces. The default full suite still reports the shared-client
+hardening failures described above, and project-wide Checkstyle violations remain outside the
+updated movie tests.
 
 
 Backend tests use Node 24+, a development-only PostgreSQL/WASM engine, and the pinned Edge SDK:

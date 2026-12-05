@@ -6,8 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import entity.account.User;
-import entity.account.UserFactory;
 import entity.movie.Movie;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,31 +14,38 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import support.SavedMovieCloudFixture;
 
+/** Verifies the optional CSV adapter; normal application storage is tested against Supabase. */
 class FileSavedMoviesDataAccessObjectTest {
   private static final String HEADER =
       "username,movie_id,title,release_year,poster_url,genres,vote_average,overview\r\n";
   @TempDir Path directory;
-  private FileUserDataAccessObject accounts;
+  private SavedMovieCloudFixture cloud;
 
+  /** Supplies only a synthetic Auth session; this optional adapter still tests CSV formatting. */
   @BeforeEach
-  void prepareAccounts() {
-    accounts =
-        new FileUserDataAccessObject(directory.resolve("users.csv").toString(), new UserFactory());
-    accounts.save(new User("Toby", "password"));
-    accounts.save(new User("Sarina", "other password"));
+  void prepareAccounts() throws Exception {
+    cloud = new SavedMovieCloudFixture();
+  }
+
+  /** Stops the loopback Auth service and leaves real accounts untouched. */
+  @AfterEach
+  void closeAccounts() {
+    cloud.close();
   }
 
   /**
-   * Checks behavior with existing accounts but no saved-movie CSV.
+   * Scenario: optional local movie storage starts empty and follows the Supabase session.
    *
    * <ul>
-   *   <li>Input: existing accounts but no saved-movie CSV.
+   *   <li>Input: synthetic account names and no saved-movie CSV.
    *   <li>Action: read both collections, remove an absent movie, and change the shared session.
    *   <li>Output: empty collections do not create a file and session reads follow the account
    *       provider.
@@ -56,9 +61,9 @@ class FileSavedMoviesDataAccessObjectTest {
     data.removeMovie("Toby", "42");
     assertFalse(Files.exists(data.getSavedMoviesPath()));
     assertNull(data.getCurrentUsername());
-    accounts.setCurrentUsername("Toby");
+    cloud.signIn(SavedMovieCloudFixture.ALICE, "Toby");
     assertEquals("Toby", data.getCurrentUsername());
-    accounts.setCurrentUsername(null);
+    cloud.signOut();
     assertNull(data.getCurrentUsername());
   }
 
@@ -92,119 +97,23 @@ class FileSavedMoviesDataAccessObjectTest {
   }
 
   /**
-   * Checks behavior with a valid CSV row whose account is currently absent.
+   * Scenario: the optional CSV adapter no longer uses local account files as its authority.
    *
    * <ul>
-   *   <li>Input: a valid CSV row whose account is currently absent.
-   *   <li>Action: open storage and attempt missing-account reads and mutations.
-   *   <li>Output: startup removes the orphan row and rejects missing-account access.
+   *   <li>Input: a valid saved row and no users.csv file.
+   *   <li>Action: reopen the optional adapter using the shared Supabase Auth component.
+   *   <li>Output: existing rows remain intact and no account CSV is created or consulted.
    * </ul>
    */
   @Test
-  void missingAccountsArePurgedWithoutPreventingStartupOrPermittingAccess() throws Exception {
+  void existingRowsLoadWithoutAnAccountCsvOrDestructiveOrphanCleanup() throws Exception {
     final Path file = directory.resolve("saved_movies.csv");
-    final String original = HEADER + "Missing,42,Minions,2015,,[],8,Description\r\n";
+    final String original = HEADER + "Toby,42,Minions,2015,,[],8,Description\r\n";
     Files.writeString(file, original);
 
-    final FileSavedMoviesDataAccessObject data = store();
-    assertTrue(data.getSavedMovies("Toby").isEmpty());
-    assertTrue(data.getSavedMovies("Sarina").isEmpty());
-    assertThrows(IllegalArgumentException.class, () -> data.getSavedMovies("Missing"));
-    assertThrows(
-        IllegalArgumentException.class, () -> data.saveMovie("Missing", movie("43", "Other")));
-    assertThrows(IllegalArgumentException.class, () -> data.removeMovie("Missing", "42"));
-    assertNull(accounts.get("Missing"));
-    assertEquals(HEADER, Files.readString(file));
-  }
-
-  /**
-   * Checks behavior with an orphan saved row alongside another existing account.
-   *
-   * <ul>
-   *   <li>Input: an orphan saved row alongside another existing account.
-   *   <li>Action: edit the existing account's collection, reload, and recreate the absent username.
-   *   <li>Output: the orphan is removed permanently and the new account starts without its movies.
-   * </ul>
-   */
-  @Test
-  void recreatedUsernameCannotReclaimAnOrphanRemovedBeforeUnrelatedEdits() throws Exception {
-    final Path file = directory.resolve("saved_movies.csv");
-    Files.writeString(file, HEADER + "Missing,42,Minions,2015,,[],8,Description\r\n");
-
-    final FileSavedMoviesDataAccessObject data = store();
-    data.saveMovie("Toby", movie("43", "Other"));
-    final FileSavedMoviesDataAccessObject reopened = store();
-    assertEquals("43", reopened.getSavedMovies("Toby").get(0).getId());
-    reopened.removeMovie("Toby", "43");
-    final FileSavedMoviesDataAccessObject afterRemoval = store();
-    assertTrue(afterRemoval.getSavedMovies("Toby").isEmpty());
-    assertThrows(IllegalArgumentException.class, () -> afterRemoval.getSavedMovies("Missing"));
-
-    accounts.save(new User("Missing", "restored password"));
-    assertTrue(afterRemoval.getSavedMovies("Missing").isEmpty());
-    assertTrue(store().getSavedMovies("Missing").isEmpty());
-    assertTrue(store().getSavedMovies("Toby").isEmpty());
-  }
-
-  /**
-   * Checks behavior with a saved collection cached before the real account-settings rename.
-   *
-   * <ul>
-   *   <li>Input: a saved collection cached before the real account-settings rename.
-   *   <li>Action: rename that same account, access its new collection, and reopen both tables.
-   *   <li>Output: the saved movie follows the renamed owner and remains separate from the other
-   *       account.
-   * </ul>
-   */
-  @Test
-  void usernameEditingMovesTheExistingAccountsSavedMoviesOnNextAccess() throws Exception {
-    store().saveMovie("Toby", movie("42", "Minions"));
-    final FileSavedMoviesDataAccessObject data = store();
-    accounts.setCurrentUsername("Toby");
-    accounts.saveAccountSettings(
-        "Toby", "Renamed", "new password", null, accounts.getTriggerProfile("Toby"));
-
-    assertEquals("Renamed", data.getCurrentUsername());
-    assertEquals("42", data.getSavedMovies("Renamed").get(0).getId());
-    assertThrows(IllegalArgumentException.class, () -> data.getSavedMovies("Toby"));
-    assertTrue(data.getSavedMovies("Sarina").isEmpty());
-
-    final FileUserDataAccessObject reopenedAccounts =
-        new FileUserDataAccessObject(directory.resolve("users.csv").toString(), new UserFactory());
-    final FileSavedMoviesDataAccessObject reopened =
-        new FileSavedMoviesDataAccessObject(
-            directory.resolve("saved_movies.csv"), reopenedAccounts);
-    assertEquals("42", reopened.getSavedMovies("Renamed").get(0).getId());
-    assertNull(reopenedAccounts.get("Toby"));
-  }
-
-  /**
-   * Checks behavior with a renamed account whose movie CSV has been replaced by a directory.
-   *
-   * <ul>
-   *   <li>Input: a renamed account whose movie CSV has been replaced by a directory.
-   *   <li>Action: attempt owner migration, restore the file, and retry.
-   *   <li>Output: the failed write loses no movies and the subsequent migration persists
-   *       successfully.
-   * </ul>
-   */
-  @Test
-  void failedOwnerRenameRetainsTheCollectionAndCanBeRetried() throws Exception {
-    final FileSavedMoviesDataAccessObject data = store();
-    data.saveMovie("Toby", movie("42", "Minions"));
-    final Path file = data.getSavedMoviesPath();
-    final String original = read(file);
-    accounts.saveAccountSettings("Toby", "Renamed", null, null, accounts.getTriggerProfile("Toby"));
-
-    Files.delete(file);
-    Files.createDirectory(file);
-    assertThrows(IllegalStateException.class, () -> data.getSavedMovies("Renamed"));
-    Files.delete(file);
-    Files.writeString(file, original);
-
-    assertEquals("42", data.getSavedMovies("Renamed").get(0).getId());
-    assertEquals("42", store().getSavedMovies("Renamed").get(0).getId());
-    assertTrue(data.getSavedMovies("Sarina").isEmpty());
+    assertEquals("42", store().getSavedMovies("Toby").get(0).getId());
+    assertEquals(original, Files.readString(file));
+    assertFalse(Files.exists(directory.resolve("users.csv")));
   }
 
   /**
@@ -221,7 +130,6 @@ class FileSavedMoviesDataAccessObjectTest {
   @Test
   void quotesCommasUnicodeAndNewlinesInMovieFieldsAndUsernamesRoundTrip() {
     final String username = "To,by\n名字 \"A\"";
-    accounts.save(new User(username, "password"));
     final Movie original =
         new Movie(
             "id,\"42\"\n",
@@ -282,7 +190,7 @@ class FileSavedMoviesDataAccessObjectTest {
     final FileSavedMoviesDataAccessObject data = store();
     data.saveMovie("Toby", movie("42", "Minions"));
     final String before = read(data.getSavedMoviesPath());
-    for (String invalid : new String[] {null, "", "  ", "Missing"}) {
+    for (String invalid : new String[] {null, "", "  "}) {
       assertThrows(IllegalArgumentException.class, () -> data.getSavedMovies(invalid));
       assertThrows(IllegalArgumentException.class, () -> data.saveMovie(invalid, movie("43", "X")));
       assertThrows(IllegalArgumentException.class, () -> data.removeMovie(invalid, "42"));
@@ -426,7 +334,7 @@ class FileSavedMoviesDataAccessObjectTest {
   }
 
   private FileSavedMoviesDataAccessObject store() {
-    return new FileSavedMoviesDataAccessObject(directory.resolve("saved_movies.csv"), accounts);
+    return new FileSavedMoviesDataAccessObject(directory.resolve("saved_movies.csv"), cloud.auth());
   }
 
   private static Movie movie(String id, String title) {

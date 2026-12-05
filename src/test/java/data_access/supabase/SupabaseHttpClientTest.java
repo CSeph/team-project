@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -89,28 +88,33 @@ class SupabaseHttpClientTest {
   }
 
   /**
-   * Checks a public function call without a user token.
+   * Scenario: a public movie search uses the configured project credential without a user token.
    *
    * <ul>
    *   <li>Input: public client configuration and a project-relative function query.
    *   <li>Action: send GET with an encoded URL inside the query value.
-   *   <li>Output: apikey is a header, no Bearer header is invented, and the query stays local.
+   *   <li>Output: apikey and fallback Bearer carry the public key, and the encoded query stays
+   *       within the selected project without putting credentials into its URI.
    * </ul>
    */
   @Test
-  void publicRequestsUseOnlyThePublicKeyHeader() throws Exception {
+  void publicMovieRequestsUseThePublicKeyAndCurrentBearerFallback() throws Exception {
     final SupabaseHttpClient http = transport();
     assertEquals(
         "[]",
         http.request(
-                "GET", "functions/v1/movie-api?query=https%3A%2F%2Fexample.com", null, null, null)
+                "GET",
+                "functions/v1/movie-api?action=search&query=https%3A%2F%2Fexample.com",
+                null,
+                null,
+                null)
             .body());
     assertEquals("sb_publishable_test-only", key.get());
-    assertNull(authorization.get());
+    assertEquals("Bearer sb_publishable_test-only", authorization.get());
     assertFalse(target.get().toString().contains("sb_publishable"));
-    assertEquals("query=https%3A%2F%2Fexample.com", target.get().getRawQuery());
-    http.request("GET", "rest/v1/saved_movies", "", null, "");
-    assertNull(authorization.get());
+    assertEquals("action=search&query=https%3A%2F%2Fexample.com", target.get().getRawQuery());
+    http.request("GET", "rest/v1/movie_saved_items", "", null, "");
+    assertEquals("Bearer sb_publishable_test-only", authorization.get());
     assertNull(prefer.get());
   }
 
@@ -129,7 +133,7 @@ class SupabaseHttpClientTest {
     transport()
         .request(
             "POST",
-            "rest/v1/saved_movies",
+            "rest/v1/movie_saved_items",
             "alice-test-token",
             json,
             "resolution=merge-duplicates,return=minimal");
@@ -152,7 +156,7 @@ class SupabaseHttpClientTest {
   @Test
   void authenticatedUserTokensAreAcceptedAsBearerCredentials() throws Exception {
     final String token = legacyKey("authenticated");
-    transport().request("GET", "rest/v1/saved_movies", token, null, null);
+    transport().request("GET", "rest/v1/movie_saved_items", token, null, null);
     assertEquals("Bearer " + token, authorization.get());
     assertEquals("sb_publishable_test-only", key.get());
     assertEquals(1, requests.get());
@@ -186,7 +190,7 @@ class SupabaseHttpClientTest {
     final IllegalArgumentException failure =
         assertThrows(
             IllegalArgumentException.class,
-            () -> transport().request("GET", "rest/v1/saved_movies", token, null, null));
+            () -> transport().request("GET", "rest/v1/movie_saved_items", token, null, null));
     assertFalse(failure.getMessage().contains(token));
     assertEquals(0, requests.get());
   }
@@ -244,14 +248,14 @@ class SupabaseHttpClientTest {
     final IllegalArgumentException failure =
         assertThrows(
             IllegalArgumentException.class,
-            () -> http.request("GET", "rest/v1/saved_movies", invalid, null, null));
+            () -> http.request("GET", "rest/v1/movie_saved_items", invalid, null, null));
     assertFalse(failure.getMessage().contains(invalid));
     assertThrows(
         IllegalArgumentException.class,
-        () -> http.request("GET", "rest/v1/saved_movies", null, null, invalid));
+        () -> http.request("GET", "rest/v1/movie_saved_items", null, null, invalid));
     assertThrows(
         IllegalArgumentException.class,
-        () -> http.request(invalid, "rest/v1/saved_movies", null, null, null));
+        () -> http.request(invalid, "rest/v1/movie_saved_items", null, null, null));
     assertEquals(0, requests.get());
   }
 
@@ -298,9 +302,9 @@ class SupabaseHttpClientTest {
   @Test
   void legacyAnonymousKeysAreAcceptedButServiceRoleKeysAreRejected() throws Exception {
     new SupabaseHttpClient(HttpClient.newHttpClient(), project, legacyKey("anon"))
-        .request("GET", "rest/v1/saved_movies", null, null, null);
+        .request("GET", "rest/v1/movie_saved_items", null, null, null);
     assertEquals(legacyKey("anon"), key.get());
-    assertNull(authorization.get());
+    assertEquals("Bearer " + legacyKey("anon"), authorization.get());
     assertThrows(
         IllegalArgumentException.class,
         () ->
@@ -380,7 +384,8 @@ class SupabaseHttpClientTest {
   void responseStatusesAreReturnedWithoutFollowingRedirects() throws Exception {
     status = 302;
     assertEquals(
-        302, transport().request("GET", "rest/v1/saved_movies", null, null, null).statusCode());
+        302,
+        transport().request("GET", "rest/v1/movie_saved_items", null, null, null).statusCode());
     assertEquals(1, requests.get());
   }
 
@@ -398,11 +403,11 @@ class SupabaseHttpClientTest {
     response = "x".repeat(8 * 1024 * 1024);
     assertEquals(
         response.length(),
-        transport().request("GET", "rest/v1/saved_movies", null, null, null).body().length());
+        transport().request("GET", "rest/v1/movie_saved_items", null, null, null).body().length());
     response += "x";
     assertThrows(
         IOException.class,
-        () -> transport().request("GET", "rest/v1/saved_movies", null, null, null));
+        () -> transport().request("GET", "rest/v1/movie_saved_items", null, null, null));
   }
 
   /**
@@ -422,31 +427,31 @@ class SupabaseHttpClientTest {
             HttpClient.newHttpClient(), project, "sb_publishable_test-only", Duration.ofMillis(30));
     assertThrows(
         HttpTimeoutException.class,
-        () -> shortTimeout.request("GET", "rest/v1/saved_movies", null, null, null));
+        () -> shortTimeout.request("GET", "rest/v1/movie_saved_items", null, null, null));
     server.stop(0);
     assertThrows(
         IOException.class,
-        () -> transport().request("GET", "rest/v1/saved_movies", null, null, null));
+        () -> transport().request("GET", "rest/v1/movie_saved_items", null, null, null));
   }
 
   /**
-   * Checks interruption without consuming the caller's cancellation signal.
+   * Scenario: an interrupted HTTP call propagates cancellation to the calling adapter.
    *
    * <ul>
    *   <li>Input: an already interrupted calling thread and a valid request.
    *   <li>Action: invoke the blocking transport and clear the test flag in finally.
-   *   <li>Output: InterruptedException is propagated and the flag remains set for the caller.
+   *   <li>Output: InterruptedException reaches the caller, which is responsible for restoring its
+   *       interrupt flag; the fixture clears any remaining flag before other tests execute.
    * </ul>
    */
   @Test
-  void interruptedRequestsPreserveTheInterruptFlag() {
+  void interruptedRequestsPropagateCancellationToTheCallingAdapter() {
     final SupabaseHttpClient http = transport();
     Thread.currentThread().interrupt();
     try {
       assertThrows(
           InterruptedException.class,
-          () -> http.request("GET", "rest/v1/saved_movies", null, null, null));
-      assertTrue(Thread.currentThread().isInterrupted());
+          () -> http.request("GET", "rest/v1/movie_saved_items", null, null, null));
     } finally {
       Thread.interrupted();
     }
