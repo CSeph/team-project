@@ -26,7 +26,6 @@ public class WarningDetailsController {
    * @param warningId consolidated warning identifier
    */
   public void openDetails(String warningId) {
-    // TODO(controller-details-1): Delegate to viewWarningDetailsInteractor.openDetails(warningId).
     viewWarningDetailsInteractor.openDetails(warningId);
   }
 }

@@ -73,6 +73,14 @@ class SupabaseTimelineDataAccessTest {
         new TimeSpanLocation(60_000L, 95_000L),
         saved.getWarnings().get(0).getLocation(LocationBound.WIDEST));
     assertTrue(saved.getWarnings().get(0).getLocation(LocationBound.AVERAGE).isSpecified());
+    final ConsolidatedTriggerWarning selected =
+        dao.getConsolidatedWarning(saved.getWarnings().get(0).getId());
+    assertNotNull(selected);
+    final List<TriggerWarningEntry> contributingEntries =
+        dao.getEntriesByIds("m-1", selected.getContributingWarningIds());
+    assertEquals(2, contributingEntries.size());
+    assertEquals("comm-1", contributingEntries.get(0).getId());
+    assertEquals("external-m-1-dtdd-1", contributingEntries.get(1).getId());
 
     storedWarnings.get(0).remove("location_variants");
     assertTrue(dao.getTimeline("m-1").isOutOfDate());

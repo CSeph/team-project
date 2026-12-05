@@ -10,7 +10,6 @@ import entity.media.MediaTimelineState;
 import entity.warning.ConsolidatedTriggerWarning;
 import entity.warning.TriggerWarningEntry;
 import java.util.List;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /** Unit test specifications for {@link ViewWarningDetailsInteractor} (UC 8). */
@@ -18,7 +17,6 @@ class ViewWarningDetailsInteractorTest {
   private static final TriggerCategory VIOLENCE = new TriggerCategory("violence", "Violence");
 
   @Test
-  @Disabled("TODO: enable after implementing ViewWarningDetailsInteractor.openDetails")
   void loadsConsolidatedWarningAndContributingEntries() {
     final ConsolidatedTriggerWarning consolidated =
         new ConsolidatedTriggerWarning(
@@ -66,7 +64,8 @@ class ViewWarningDetailsInteractorTest {
           }
 
           @Override
-          public List<TriggerWarningEntry> getEntriesByIds(List<String> warningIds) {
+          public List<TriggerWarningEntry> getEntriesByIds(
+              String mediaId, List<String> warningIds) {
             return List.of(entry);
           }
         };
@@ -82,7 +81,6 @@ class ViewWarningDetailsInteractorTest {
   }
 
   @Test
-  @Disabled("TODO: enable after implementing ViewWarningDetailsInteractor.openDetails")
   void presentsErrorWhenConsolidatedWarningMissing() {
     final TimelineDataAccess dao =
         new TimelineDataAccess() {
@@ -108,7 +106,8 @@ class ViewWarningDetailsInteractorTest {
           }
 
           @Override
-          public List<TriggerWarningEntry> getEntriesByIds(List<String> warningIds) {
+          public List<TriggerWarningEntry> getEntriesByIds(
+              String mediaId, List<String> warningIds) {
             return List.of();
           }
         };
@@ -120,6 +119,45 @@ class ViewWarningDetailsInteractorTest {
     interactor.openDetails("missing-id");
 
     assertNotNull(presenter.lastError);
+  }
+
+  @Test
+  void presentsErrorWhenWarningIdIsBlank() {
+    final CapturingDetailsPresenter presenter = new CapturingDetailsPresenter();
+    final ViewWarningDetailsInteractor interactor =
+        new ViewWarningDetailsInteractor(new InMemoryDetailsDataAccess(), presenter);
+
+    interactor.openDetails("  ");
+
+    assertNotNull(presenter.lastError);
+  }
+
+  private static final class InMemoryDetailsDataAccess implements TimelineDataAccess {
+    @Override
+    public MediaTimelineState getTimeline(String mediaId) {
+      return null;
+    }
+
+    @Override
+    public void saveTimeline(String mediaId, List<ConsolidatedTriggerWarning> warnings) {}
+
+    @Override
+    public void markTimelineOutOfDate(String mediaId) {}
+
+    @Override
+    public List<TriggerWarningEntry> getRawWarnings(String mediaId) {
+      return List.of();
+    }
+
+    @Override
+    public ConsolidatedTriggerWarning getConsolidatedWarning(String warningId) {
+      return null;
+    }
+
+    @Override
+    public List<TriggerWarningEntry> getEntriesByIds(String mediaId, List<String> warningIds) {
+      return List.of();
+    }
   }
 
   private static final class CapturingDetailsPresenter implements WarningDetailsOutputBoundary {

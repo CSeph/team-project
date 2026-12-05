@@ -19,7 +19,9 @@ import java.net.URLEncoder;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.json.JSONArray;
@@ -214,18 +216,40 @@ public class SupabaseTimelineDataAccess implements TimelineDataAccess {
 
   @Override
   public ConsolidatedTriggerWarning getConsolidatedWarning(String warningId) {
-    // TODO(dao-get-consolidated): Query Supabase `consolidated_warnings` by id and reconstruct
-    //   ConsolidatedTriggerWarning (including TriggerLocation and contributingWarningIds).
-    throw new UnsupportedOperationException(
-        "TODO: implement SupabaseTimelineDataAccess.getConsolidatedWarning");
+    if (warningId == null || warningId.isBlank()) {
+      return null;
+    }
+    final String ownerId = userId.get();
+    if (ownerId == null || ownerId.isBlank()) {
+      return null;
+    }
+    final JSONArray rows =
+        getRows(
+            WARNINGS
+                + "?select=*&id=eq."
+                + encode(warningId)
+                + "&owner_id=eq."
+                + encode(ownerId));
+    return rows.isEmpty() ? null : fromRow(rows.getJSONObject(0));
   }
 
   @Override
-  public List<TriggerWarningEntry> getEntriesByIds(List<String> warningIds) {
-    // TODO(dao-entries-by-ids): Handle empty warningIds -> List.of(); otherwise query Supabase
-    //   for the matching TriggerWarningEntry rows and their WarningReview rows in order.
-    throw new UnsupportedOperationException(
-        "TODO: implement SupabaseTimelineDataAccess.getEntriesByIds");
+  public List<TriggerWarningEntry> getEntriesByIds(String mediaId, List<String> warningIds) {
+    if (warningIds == null || warningIds.isEmpty()) {
+      return List.of();
+    }
+    final Map<String, TriggerWarningEntry> entriesById = new LinkedHashMap<>();
+    for (TriggerWarningEntry entry : getRawWarnings(requireMediaId(mediaId))) {
+      entriesById.put(entry.getId(), entry);
+    }
+    final List<TriggerWarningEntry> result = new ArrayList<>();
+    for (String warningId : warningIds) {
+      final TriggerWarningEntry entry = entriesById.get(warningId);
+      if (entry != null) {
+        result.add(entry);
+      }
+    }
+    return List.copyOf(result);
   }
 
   private ReadTimelineWarnings readConsolidatedWarnings(

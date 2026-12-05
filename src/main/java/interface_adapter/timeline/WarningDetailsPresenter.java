@@ -38,6 +38,8 @@ public class WarningDetailsPresenter implements WarningDetailsOutputBoundary {
   @Override
   public void presentError(String message) {
     final WarningDetailsState state = warningDetailsViewModel.getState();
+    state.setWarning(null);
+    state.setContributingEntries(List.of());
     state.setErrorMessage(message);
     warningDetailsViewModel.notifyStateChanged();
   }

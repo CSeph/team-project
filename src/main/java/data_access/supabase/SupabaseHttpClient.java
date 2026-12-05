@@ -249,6 +249,8 @@ public final class SupabaseHttpClient {
                     + "&owner_id=eq\\." + uuidPattern))
             || "rest/v1/consolidated_warnings".equals(path)
                     && (query == null
+                    || query.matches(
+                    "select=\\*&id=eq\\.[A-Za-z0-9%._~-]+&owner_id=eq\\." + uuidPattern)
                     || query.matches("media_id=eq\\." + mediaIdPattern
                     + "&owner_id=eq\\." + uuidPattern)
                     || query.matches("select=\\*&media_id=eq\\." + mediaIdPattern

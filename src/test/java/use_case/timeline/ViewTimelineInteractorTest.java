@@ -228,7 +228,7 @@ class ViewTimelineInteractorTest {
     }
 
     @Override
-    public List<TriggerWarningEntry> getEntriesByIds(List<String> warningIds) {
+    public List<TriggerWarningEntry> getEntriesByIds(String mediaId, List<String> warningIds) {
       return List.of();
     }
   }

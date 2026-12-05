@@ -51,6 +51,9 @@ import interface_adapter.search_movie.SearchMovieViewModel;
 import interface_adapter.timeline.TimelineController;
 import interface_adapter.timeline.TimelinePresenter;
 import interface_adapter.timeline.TimelineViewModel;
+import interface_adapter.timeline.WarningDetailsController;
+import interface_adapter.timeline.WarningDetailsPresenter;
+import interface_adapter.timeline.WarningDetailsViewModel;
 
 import use_case.account.change_password.ChangePasswordInputBoundary;
 import use_case.account.change_password.ChangePasswordInteractor;
@@ -74,6 +77,7 @@ import use_case.analyze.AnalyzeInteractor;
 import use_case.submit_warning.SubmitWarningInteractor;
 import use_case.timeline.SmartWarningConsolidator;
 import use_case.timeline.ViewTimelineInteractor;
+import use_case.timeline.ViewWarningDetailsInteractor;
 
 import view.*;
 
@@ -503,9 +507,18 @@ public class AppBuilder {
                         new TriggerPreferencesAdapter(triggerProfiles),
                         new SmartWarningConsolidator(),
                         timelinePresenter);
-        movieDetails.setTriggerTimelinePanel(
+        final WarningDetailsViewModel detailsViewModel = new WarningDetailsViewModel();
+        final WarningDetailsPresenter detailsPresenter =
+                new WarningDetailsPresenter(detailsViewModel);
+        final ViewWarningDetailsInteractor detailsInteractor =
+                new ViewWarningDetailsInteractor(timelineDataAccess, detailsPresenter);
+        final TriggerTimelinePanel timelinePanel =
                 new TriggerTimelinePanel(
-                        timelineViewModel, new TimelineController(timelineInteractor)),
+                        timelineViewModel, new TimelineController(timelineInteractor));
+        timelinePanel.setWarningDetailsController(
+                new WarningDetailsController(detailsInteractor), detailsViewModel);
+        movieDetails.setTriggerTimelinePanel(
+                timelinePanel,
                 supabaseAuthDataAccessObject::getCurrentUsername);
 
         if (searchSessionObserver == null) {

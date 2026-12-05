@@ -7,14 +7,17 @@ import interface_adapter.timeline.TimelineController;
 import interface_adapter.timeline.TimelineState;
 import interface_adapter.timeline.TimelineViewModel;
 import interface_adapter.timeline.WarningDetailsController;
+import interface_adapter.timeline.WarningDetailsViewModel;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.Window;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ForkJoinPool;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
@@ -37,6 +40,7 @@ public final class TriggerTimelinePanel extends JPanel {
   private final TimelineViewModel viewModel;
   private final TimelineController timelineController;
   private WarningDetailsController warningDetailsController;
+  private WarningDetailsViewModel warningDetailsViewModel;
   private final JLabel statusLabel = new JLabel(" ");
   private final JPanel categoryFilters = new JPanel(new FlowLayout(FlowLayout.LEADING));
   private final JComboBox<String> severityFilter =
@@ -83,7 +87,7 @@ public final class TriggerTimelinePanel extends JPanel {
             if (event.getClickCount() == 2 && warningDetailsController != null) {
               final ConsolidatedTriggerWarning warning = warningList.getSelectedValue();
               if (warning != null) {
-                warningDetailsController.openDetails(warning.getId());
+                openDetails(warning.getId());
               }
             }
           }
@@ -101,6 +105,36 @@ public final class TriggerTimelinePanel extends JPanel {
    */
   public void setWarningDetailsController(WarningDetailsController warningDetailsController) {
     this.warningDetailsController = warningDetailsController;
+  }
+
+  /** Connects UC 8 details state so a selected row opens its expanded report dialog. */
+  public void setWarningDetailsController(
+      WarningDetailsController controller, WarningDetailsViewModel detailsViewModel) {
+    warningDetailsController = Objects.requireNonNull(controller);
+    warningDetailsViewModel = Objects.requireNonNull(detailsViewModel);
+  }
+
+  private void openDetails(String warningId) {
+    final WarningDetailsController controller = warningDetailsController;
+    final WarningDetailsViewModel detailsViewModel = warningDetailsViewModel;
+    if (detailsViewModel == null) {
+      controller.openDetails(warningId);
+      return;
+    }
+    final Window owner = javax.swing.SwingUtilities.getWindowAncestor(this);
+    ForkJoinPool.commonPool()
+        .execute(
+            () -> {
+              controller.openDetails(warningId);
+              javax.swing.SwingUtilities.invokeLater(
+                  () -> {
+                    final WarningDetailsDialog dialog =
+                        new WarningDetailsDialog(owner, detailsViewModel);
+                    dialog.pack();
+                    dialog.setLocationRelativeTo(owner);
+                    dialog.setVisible(true);
+                  });
+            });
   }
 
   /**

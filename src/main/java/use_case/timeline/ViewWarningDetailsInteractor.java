@@ -1,5 +1,8 @@
 package use_case.timeline;
 
+import entity.warning.ConsolidatedTriggerWarning;
+import entity.warning.TriggerWarningEntry;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -25,19 +28,24 @@ public class ViewWarningDetailsInteractor implements ViewWarningDetailsInputBoun
 
   @Override
   public void openDetails(String warningId) {
-    // TODO(uc8-1): Validate warningId (call detailsPresenter.presentError if null/blank).
-    //
-    // TODO(uc8-2): Fetch consolidated warning via
-    //   timelineDataAccess.getConsolidatedWarning(warningId).
-    //   If missing, call detailsPresenter.presentError("Consolidated warning not found.") and
-    //   return.
-    //
-    // TODO(uc8-3): Fetch contributing individual entries via
-    //   timelineDataAccess.getEntriesByIds(warning.getContributingWarningIds()).
-    //
-    // TODO(uc8-4): Pass warning and contributing entries to
-    //   detailsPresenter.presentDetails(warning, entries).
-    throw new UnsupportedOperationException(
-        "TODO: implement ViewWarningDetailsInteractor.openDetails");
+    if (warningId == null || warningId.isBlank()) {
+      detailsPresenter.presentError("Select a consolidated warning to view its details.");
+      return;
+    }
+
+    try {
+      final ConsolidatedTriggerWarning warning =
+          timelineDataAccess.getConsolidatedWarning(warningId);
+      if (warning == null) {
+        detailsPresenter.presentError("Consolidated warning not found.");
+        return;
+      }
+      final List<TriggerWarningEntry> entries =
+          timelineDataAccess.getEntriesByIds(
+              warning.getMediaId(), warning.getContributingWarningIds());
+      detailsPresenter.presentDetails(warning, entries == null ? List.of() : entries);
+    } catch (RuntimeException exception) {
+      detailsPresenter.presentError("The warning details could not be loaded.");
+    }
   }
 }

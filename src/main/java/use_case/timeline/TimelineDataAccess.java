@@ -54,8 +54,9 @@ public interface TimelineDataAccess {
   /**
    * Loads the individual {@link TriggerWarningEntry} reports referenced by a consolidated warning.
    *
+   * @param mediaId media item whose raw reports should be loaded
    * @param warningIds contributing entry identifiers
    * @return matching raw warning entries in stable order
    */
-  List<TriggerWarningEntry> getEntriesByIds(List<String> warningIds);
+  List<TriggerWarningEntry> getEntriesByIds(String mediaId, List<String> warningIds);
 }
