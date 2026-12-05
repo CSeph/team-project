@@ -25,17 +25,9 @@ public class User {
      *
      * @param name The user's username.
      * @param password The user's password.
-     * @throws IllegalArgumentException if the password or username are empty.
      * */
     public User(String name, String password) {
-        if ("".equals(name)) {
-            throw new IllegalArgumentException("Username cannot be empty");
-        }
-        if ("".equals(password)) {
-            throw new IllegalArgumentException("Password cannot be empty");
-        }
-        this.name = name;
-        this.password = password;
+        this(null, name, password);
     }
 
     /** Creates a new user with a given Supabase UUID.
