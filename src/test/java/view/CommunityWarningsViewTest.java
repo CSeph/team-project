@@ -76,7 +76,7 @@ class CommunityWarningsViewTest {
             spinner(author, "End time seconds").setValue(10);
             button(author, "Submit warning").doClick(0);
             author.openSubmitForm();
-            assertFalse(button(author, "Undo").isEnabled());
+            assertFalse(undoShortcut(text(author, "Warning description"), InputEvent.CTRL_DOWN_MASK).isEnabled());
 
             CommunityWarningsView reviewer = open("film-a", "Bob");
             TriggerWarning saved = (TriggerWarning) warnings(reviewer).getSelectedValue();
@@ -111,7 +111,7 @@ class CommunityWarningsViewTest {
 
             button(view, "Add warning").doClick(0);
             assertEquals("", text(view, "Warning description").getText());
-            assertFalse(button(view, "Undo").isEnabled());
+            assertFalse(undoShortcut(text(view, "Warning description"), InputEvent.CTRL_DOWN_MASK).isEnabled());
         });
     }
 
@@ -141,13 +141,17 @@ class CommunityWarningsViewTest {
     }
 
     @Test
-    void restoresDescriptionEditsThroughButtonAndShortcut() throws Exception {
+    void restoresDescriptionEditsThroughKeyboardShortcuts() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             CommunityWarningsView view = open("film-a", "Alice");
             view.openSubmitForm();
             JTextComponent description = text(view, "Warning description");
-            JButton undo = button(view, "Undo");
-            assertFalse(undo.isEnabled());
+            assertFalse(visible(view).filter(JButton.class::isInstance).map(JButton.class::cast)
+                    .anyMatch(button -> "Undo".equals(button.getText())));
+            var ctrlUndo = undoShortcut(description, InputEvent.CTRL_DOWN_MASK);
+            var commandUndo = undoShortcut(description, InputEvent.META_DOWN_MASK);
+            assertFalse(ctrlUndo.isEnabled());
+            ActionEvent undo = new ActionEvent(description, ActionEvent.ACTION_PERFORMED, "undo");
 
             combo(view, "Severity").setSelectedItem(SeverityThreshold.HIGH);
             description.setText("Flashing lights");
@@ -156,21 +160,16 @@ class CommunityWarningsViewTest {
             description.selectAll();
             description.replaceSelection("A dark room");
 
-            undo.doClick(0);
+            ctrlUndo.actionPerformed(undo);
             assertEquals("Flashing lights in the hallway", description.getText());
 
-            KeyStroke ctrlZ = KeyStroke.getKeyStroke(KeyEvent.VK_Z, InputEvent.CTRL_DOWN_MASK);
-            KeyStroke commandZ = KeyStroke.getKeyStroke(KeyEvent.VK_Z, InputEvent.META_DOWN_MASK);
-            Object binding = description.getInputMap().get(ctrlZ);
-            assertEquals(binding, description.getInputMap().get(commandZ));
-            description.getActionMap().get(binding)
-                    .actionPerformed(new ActionEvent(description, ActionEvent.ACTION_PERFORMED, "undo"));
+            commandUndo.actionPerformed(undo);
             assertEquals("Flashing lights", description.getText());
             assertEquals(SeverityThreshold.HIGH, combo(view, "Severity").getSelectedItem());
 
-            undo.doClick(0);
+            ctrlUndo.actionPerformed(undo);
             assertEquals("", description.getText());
-            assertFalse(undo.isEnabled());
+            assertFalse(ctrlUndo.isEnabled());
         });
     }
 
@@ -188,7 +187,8 @@ class CommunityWarningsViewTest {
             button(view, "Submit warning").doClick(0);
             assertTrue(store.findWarningsByMediaId("film-a").isEmpty());
             assertEquals("Edited text", description.getText());
-            button(view, "Undo").doClick(0);
+            undoShortcut(description, InputEvent.CTRL_DOWN_MASK)
+                    .actionPerformed(new ActionEvent(description, ActionEvent.ACTION_PERFORMED, "undo"));
             assertEquals("Original text", description.getText());
 
             spinner(view, "End time seconds").setValue(1);
@@ -513,6 +513,11 @@ class CommunityWarningsViewTest {
 
     private static JButton button(Container root, String caption) {
         return find(root, JButton.class, component -> caption.equals(component.getText()));
+    }
+
+    private static javax.swing.Action undoShortcut(JTextComponent editor, int modifier) {
+        KeyStroke key = KeyStroke.getKeyStroke(KeyEvent.VK_Z, modifier);
+        return editor.getActionMap().get(editor.getInputMap().get(key));
     }
 
     private static Component field(Container root, String caption) {
