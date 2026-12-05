@@ -54,6 +54,43 @@ class SmartWarningConsolidatorTest {
   }
 
   @Test
+  void goodStartTimingReviewMovesWeightedLocationTowardReviewedStart() {
+    final TriggerWarningEntry reviewed =
+        new TriggerWarningEntry(
+            "e1",
+            "m1",
+            VIOLENCE,
+            SeverityThreshold.MEDIUM,
+            new TimeSpanLocation(1_000L, 5_000L),
+            "Hallway fight",
+            "u1",
+            "community",
+            List.of(
+                new WarningReview(
+                    "r1", "e1", "reviewer", TimingReview.GOOD, null, null, null)));
+    final TriggerWarningEntry unreviewed =
+        new TriggerWarningEntry(
+            "e2",
+            "m1",
+            VIOLENCE,
+            SeverityThreshold.MEDIUM,
+            new TimeSpanLocation(3_000L, 5_000L),
+            "Hallway fight",
+            "u2",
+            "community",
+            List.of());
+
+    final TimeSpanLocation merged =
+        (TimeSpanLocation)
+            new WeightedMeanLocationRule()
+                .merge(List.of(reviewed, unreviewed), new double[] {0.5, 0.5});
+
+    assertTrue(merged.getStartMillis() > 1_000L);
+    assertTrue(merged.getStartMillis() < 2_000L);
+    assertEquals(5_000L, merged.getEndMillis());
+  }
+
+  @Test
   void separatesUnspecifiedLocationsAndDistantSpans() {
     final SmartWarningConsolidator consolidator = new SmartWarningConsolidator();
     final TriggerWarningEntry timed =
