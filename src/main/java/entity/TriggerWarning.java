@@ -1,50 +1,29 @@
 package entity;
 
 import java.util.Objects;
+import java.time.Instant;
 
 /**
- * Represents a trigger warning submitted by a user for a particular media.
+ * Represents a trigger warning submitted by a user.
  */
 public final class TriggerWarning {
-    /** The UUID of the trigger warning. */
+
     private final String id;
-
-    /** The UUID of the media associated with the trigger warning. */
     private final String mediaId;
-
-    /** The UUID of the User who submitted the trigger warning. */
     private final String authorId;
-
-    /** The category that the trigger content being reported falls under. */
+    private final String authorName;
+    private final boolean anonymous;
+    private final Instant createdAt;
+    private final Integer moviesReviewed;
+    private final Integer likesReceived;
     private final TriggerCategory category;
-
-    /** The starting time of the triggered content (in seconds). */
     private final Integer startSeconds;
-
-    /** The ending time of the triggered content (in seconds). */
     private final Integer endSeconds;
-
-    /** A description explaining the triggered scene. */
     private final String description;
-
-    /** The severity threshold associated with the trigger warning. */
+    // Readers can still see timing, category, and severity while the description is hidden.
+    private final boolean containsSpoilers;
     private final SeverityThreshold severity;
 
-    /**
-     * Constructs a TriggerWarning with the given information below.
-     *
-     * @param id UUID of the warning from Supabase.
-     * @param mediaId UUID of the media from Supabase.
-     * @param authorId UUID of the user submitting the warning from Supabase.
-     * @param category TriggerCategory of the content.
-     * @param startSeconds The start timestamp (in seconds).
-     * @param endSeconds The ending timestamp (in seconds).
-     * @param description The explanation of the triggered scene.
-     * @param severity The SeverityThreshold of the trigger.
-     *
-     * @throws IllegalArgumentException If the time range is invalid.
-     * @throws NullPointerException If a required value is null.
-     */
     public TriggerWarning(
             String id,
             String mediaId,
@@ -54,6 +33,56 @@ public final class TriggerWarning {
             Integer endSeconds,
             String description,
             SeverityThreshold severity) {
+        this(id, mediaId, authorId, category, startSeconds, endSeconds, description, severity, false);
+    }
+
+    public TriggerWarning(
+            String id,
+            String mediaId,
+            String authorId,
+            TriggerCategory category,
+            Integer startSeconds,
+            Integer endSeconds,
+            String description,
+            SeverityThreshold severity,
+            boolean containsSpoilers) {
+        this(id, mediaId, authorId, category, startSeconds, endSeconds, description,
+                severity, containsSpoilers, authorId.matches("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+                        ? null : authorId);
+    }
+
+    public TriggerWarning(
+            String id, String mediaId, String authorId, TriggerCategory category,
+            Integer startSeconds, Integer endSeconds, String description,
+            SeverityThreshold severity, boolean containsSpoilers, String authorName) {
+        this(id, mediaId, authorId, category, startSeconds, endSeconds, description, severity,
+                containsSpoilers, authorName, false, null, null, null);
+    }
+
+    /**
+     * Creates a stored or displayed warning with optional display metadata.
+     *
+     * @param id warning identifier
+     * @param mediaId stable identifier from the movie source
+     * @param authorId account identifier for storage, or an empty value for a masked read
+     * @param category reported trigger category
+     * @param startSeconds start time in seconds, or null for an entire-movie warning
+     * @param endSeconds end time in seconds, or null for an entire-movie warning
+     * @param description description entered by the reporter
+     * @param severity reporter-selected severity
+     * @param containsSpoilers whether readers must explicitly reveal the description
+     * @param authorName display username, or null if unavailable
+     * @param anonymous whether the reporter chose to hide their identity
+     * @param createdAt submission timestamp, or null for older data without a timestamp
+     * @param moviesReviewed distinct movies whose warnings the author has reviewed, if available
+     * @param likesReceived likes on the author's named warnings, if available
+     * @throws IllegalArgumentException if the timestamps do not form a valid range
+     * @throws NullPointerException if a required identifier, category, description, or severity is null
+     */
+    public TriggerWarning(String id, String mediaId, String authorId, TriggerCategory category,
+                          Integer startSeconds, Integer endSeconds, String description,
+                          SeverityThreshold severity, boolean containsSpoilers, String authorName,
+                          boolean anonymous, Instant createdAt, Integer moviesReviewed, Integer likesReceived) {
 
         if (!isValidTimeRange(startSeconds, endSeconds)) {
             throw new IllegalArgumentException(
@@ -63,20 +92,28 @@ public final class TriggerWarning {
         this.id = Objects.requireNonNull(id);
         this.mediaId = Objects.requireNonNull(mediaId);
         this.authorId = Objects.requireNonNull(authorId);
+        this.anonymous = anonymous;
+        this.createdAt = createdAt;
+        this.moviesReviewed = moviesReviewed;
+        this.likesReceived = likesReceived;
+        this.authorName = authorName == null || authorName.isBlank() ? "Unknown user" : authorName;
         this.category = Objects.requireNonNull(category);
         this.description = Objects.requireNonNull(description);
         this.startSeconds = startSeconds;
         this.endSeconds = endSeconds;
         this.severity = Objects.requireNonNull(severity);
+        this.containsSpoilers = containsSpoilers;
     }
 
-    /** Checks whether the timestamps provided are a valid time range of the media.
-     * Both timestamps may both be null for a warning that applies to the entire media.
-     * Otherwise, both must be provided with the start time being less than the end time.
+    /**
+     * Checks whether the timestamps can be stored on a warning.
+     * Both may be null for an entire-movie warning. Otherwise, the start must be
+     * nonnegative and the end must be at or after the start. The submission form
+     * applies a stricter rule and requires the end to be after the start.
      *
-     * @param startSeconds The starting time of the warning in seconds.
-     * @param endSeconds The ending time of the warning in seconds.
-     * @return True if and only if the time range is valid. Otherwise, false.
+     * @param startSeconds start timestamp in seconds, or null for the entire movie
+     * @param endSeconds end timestamp in seconds, or null for the entire movie
+     * @return whether the timestamps represent a valid stored range
      */
     public static boolean isValidTimeRange(Integer startSeconds, Integer endSeconds) {
         if (startSeconds == null || endSeconds == null) {
@@ -85,17 +122,38 @@ public final class TriggerWarning {
         return startSeconds >= 0 && endSeconds >= startSeconds;
     }
 
-    // Getters
     public String getId() {
         return id;
     }
 
+    /** Returns the media identifier supplied by the source, such as a DTDD item ID. */
     public String getMediaId() {
         return mediaId;
     }
 
     public String getAuthorId() {
         return authorId;
+    }
+
+    /** Returns the display username or the anonymous or unavailable label. */
+    public String getAuthorName() {
+        return anonymous ? "Anonymous" : authorName;
+    }
+
+    public boolean isAnonymous() {
+        return anonymous;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Integer getMoviesReviewed() {
+        return anonymous ? null : moviesReviewed;
+    }
+
+    public Integer getLikesReceived() {
+        return anonymous ? null : likesReceived;
     }
 
     public TriggerCategory getCategory() {
@@ -108,6 +166,10 @@ public final class TriggerWarning {
 
     public Integer getEndSeconds() {
         return endSeconds;
+    }
+
+    public boolean containsSpoilers() {
+        return containsSpoilers;
     }
 
     public String getDescription() {
