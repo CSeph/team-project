@@ -415,92 +415,86 @@ with their categories, timestamps, confidence score, and the ability to accept o
 
 ## 6) Wenxiao — Community Trigger Warnings
 
-This section follows the Community numbering in the updated use-case draft. Catherine owns viewing consolidated warnings and submitting accuracy feedback (UC10 and UC11 in that draft, titled “View and Review Consolidated Trigger Warnings” and “Submit Trigger Warning Feedback” above). Viewing warning details requires no feedback or comment. Accuracy feedback is optional and separate from the UC15 text comment.
+This section follows the Community numbering in the updated use-case draft. Catherine owns viewing consolidated warnings and submitting accuracy feedback (UC10 and UC11 in that draft, titled “View and Review Consolidated Trigger Warnings” and “Submit Trigger Warning Feedback” above). Viewing warning details requires no feedback or comment. Accuracy feedback is optional and separate from the UC14 text comment.
 
-The shared Supabase database has tables for categories, warnings, and comments. The Supabase data access adapter uses the current app user’s Supabase Auth access token. The current Swing startup still uses local file storage while shared app sign-in is being integrated. Consolidation and accuracy feedback require Catherine’s use-case wiring. UC15 has a separate comment interactor and storage support, with the comment screen pending.
+The shared Supabase database has tables for categories, warnings, and comments. The Supabase data access adapter uses the current app user’s Supabase Auth access token. The current Swing startup uses the shared Supabase adapter for signed-in Community contributions. Drafts are saved locally. Consolidation and accuracy feedback require Catherine’s use-case wiring. UC14 has a separate comment interactor and storage support, with the comment screen pending.
 
 ### Use Case 12: Submit Trigger Warning
 
-**Primary actor:** User submitting a trigger warning
+**Primary actor:** A signed-in user who wants to warn others about triggering content.
 
 **Preconditions:**
 
-- The user is signed in through the app.
-- The user has opened a movie’s details.
-- The system has a list of available trigger categories.
+- The user is signed in.
+- The user is viewing a movie’s details.
 
-**Trigger:** The user chooses to submit a trigger warning for the selected media.
+**Trigger:** The user selects “Add Trigger Warning” from the movie’s details.
 
-**Success outcome:** The user's trigger warning is successfully recorded and associated with the selected media, so another signed-in user can find it on the same movie.
+**Success outcome:** The system records the warning for the selected movie under the signed-in user’s account and confirms submission.
 
 **Main success scenario:**
 
-1. From the selected movie’s details, the user selects “Add Trigger Warning.”
-2. The system displays a trigger warning submission form.
-3. The system displays the available trigger categories.
-4. The user selects a trigger category.
-5. The user enters or selects the required start and end times in HH:mm:ss, adds a description, and chooses a severity level (Low, Medium, or High).
-6. The user submits the trigger warning.
-7. The system validates the submission, including that the start time is strictly earlier than the end time.
-8. The system saves the trigger warning with the selected movie’s ID and the signed-in user as its author.
-9. The system confirms that the trigger warning was successfully submitted.
+1. The system displays the warning form, including the fixed list of trigger categories.
+2. The user selects a category and severity, enters a start time and end time in HH:mm:ss, and describes the triggering content. The user can mark the description as containing spoilers.
+3. The user submits the warning.
+4. The system validates the required fields and checks that the start time is earlier than the end time.
+5. The system saves the warning for the selected movie and records the signed-in user as its author.
+6. The system confirms the submission.
 
 **Extensions:**
 
-- **4a.** No listed category fits the triggering content.
-  1. The user selects Other.
-  2. The user explains the trigger in the warning description and continues with the same submission form.
-- **4a.** No existing trigger category accurately describes the content.
-  1. The user chooses to create a new community trigger category.
-  2. The system initiates the Create Community Trigger Category use case (Use Case 13).
-  3. After successfully creating the category, the user returns to the submission form and selects the new category.
-
-- **7a.** The submitted information is incomplete or invalid.
-  1. The system informs the user which information is missing or invalid.
-  2. The user corrects the information and resubmits the form.
-
-- **8a.** The system cannot save the trigger warning.
-  1. The system informs the user that the submission was unsuccessful.
-  2. The user may retry or cancel.
-  3. If the user cancels, the use case ends without recording the warning.
-
-- **6a.** The user cancels before submitting.
-  1. If a saved draft exists, the system asks whether to keep editing, keep the saved version, or delete it.
+- **1a.** The user has a saved draft for this movie.
+  1. The system offers to restore the saved draft or start fresh.
+  2. The user restores the saved fields, including the spoiler setting, or starts with an empty form.
+  3. The use case resumes at step 2.
+- **2a.** No listed category fits.
+  1. The user selects Other and explains the trigger in the description.
+  2. The use case resumes at step 3.
+- **3a.** The user cancels before submitting.
+  1. If there is a saved draft, the user can keep editing, keep the saved version, or delete it.
   2. If the user leaves the form, the system discards unsaved edits and returns to the warning list.
+- **3b.** The user returns to the movie details or closes the app with unsaved edits.
+  1. The system offers to keep editing, save a draft, or discard unsaved changes.
+  2. If the user saves, the draft remains on this device for the same account and movie, including after a restart. If the user discards unsaved edits, the last saved draft is kept.
+- **4a.** The form is incomplete or invalid.
+  1. The system identifies the missing or invalid input and keeps the entered values.
+  2. The user corrects the input and returns to step 3.
+- **5a.** The system cannot save the warning.
+  1. The system reports the failure and keeps the entered values.
+  2. The user can retry from step 3 or cancel.
 
-- **6b.** The user returns to movie details or closes the app with unsaved edits.
-  1. The system offers to keep editing, save the draft, or discard it.
-  2. If saved, the draft stays on this computer for the same account and movie, including after the application restarts.
-  3. When the user opens the warning submission form again, the system offers to restore the saved draft or start fresh.
+**Viewing a spoiler-marked warning:** Readers can see the category, severity, and timestamps. The description stays hidden in the list preview and when the details first open. In the details, the reader can select “Reveal spoiler” to read it.
 
 ### Use Case 14: Comment on a Trigger Warning
 
-**Primary actor:** User writing a comment about a trigger warning
+**Implementation status:** The comment use case and storage support are implemented. The comment form and display are pending.
+
+**Primary actor:** A signed-in user who wants to add context to a warning.
 
 **Preconditions:**
-- The user is logged into their account.
-- The user is viewing an existing trigger warning.
 
-**Trigger:** The user selects "Add Comment" for a trigger warning.
+- The user is signed in.
+- The user is viewing an existing warning.
 
-**Success outcome:** The user's comment is saved and displayed under the selected trigger warning.
+**Trigger:** The user selects “Add Comment” for the warning.
+
+**Success outcome:** The system saves and displays the comment under the selected warning.
 
 **Main success scenario:**
-1. From the selected warning, the user chooses to add a text comment.
-2. The system displays the comment form.
-3. The user writes their comment.
-4. The user submits the comment.
-5. The system checks that the comment contains text and has at most 1,000 characters.
-6. The system saves the comment with the selected warning’s ID and the signed-in user as its author.
-7. The system displays the comment under the trigger warning.
+
+1. The system displays the comment form.
+2. The user writes and submits a comment.
+3. The system checks that the comment contains text and has at most 1,000 characters.
+4. The system saves the comment under the selected warning and records the signed-in user as its author.
+5. The system displays the comment under the warning.
 
 **Extensions:**
-- **5a.** The comment is empty or too long.
-  1. The system informs the user what needs to be fixed.
-  2. The user edits the comment and resubmits it.
-- **6a.** The system cannot save the comment.
-  1. The system informs the user that the comment could not be submitted.
-  2. The system keeps the written comment so the user can retry or cancel.
+
+- **3a.** The comment is empty or too long.
+  1. The system identifies the validation issue.
+  2. The user edits the comment and returns to step 2.
+- **4a.** The system cannot save the comment.
+  1. The system reports the failure and keeps the comment text so the user can retry or cancel.
 
 ---
 ## Minimal Viable Product (MVP)
@@ -518,7 +512,7 @@ The shared Supabase database has tables for categories, warnings, and comments. 
 | Catherine | Submit Trigger Warning Feedback |
 | Emirhan | Analyze Uploaded Subtitles |
 | Wenxiao | Submit Trigger Warning |
-| Wenxiao | Comment on a Trigger Warning |
+| Wenxiao | Comment on a Trigger Warning (comment interface pending) |
 ---
 ## Entities
 ### Entity 1

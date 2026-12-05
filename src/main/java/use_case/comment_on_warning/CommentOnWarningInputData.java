@@ -1,5 +1,6 @@
 package use_case.comment_on_warning;
 
+/** Identifies the warning, commenter, and text for a comment submission. */
 public final class CommentOnWarningInputData {
     private final String warningId;
     private final String authorId;

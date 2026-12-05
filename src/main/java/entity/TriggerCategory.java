@@ -2,6 +2,7 @@ package entity;
 
 import java.util.Objects;
 
+/** Represents a trigger category with a lookup name and a user-facing label. */
 public final class TriggerCategory {
     public static final TriggerCategory OTHER = new TriggerCategory("other", "Other");
 
