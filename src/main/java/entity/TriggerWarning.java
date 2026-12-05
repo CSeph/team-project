@@ -15,6 +15,7 @@ public final class TriggerWarning {
     private final Integer startSeconds;
     private final Integer endSeconds;
     private final String description;
+    // Readers can still see timing, category, and severity while the description is hidden.
     private final boolean containsSpoilers;
     private final SeverityThreshold severity;
 

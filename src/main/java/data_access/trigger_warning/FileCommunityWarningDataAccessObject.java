@@ -100,6 +100,7 @@ public final class FileCommunityWarningDataAccessObject implements SubmitWarning
         }
     }
 
+    /** Replays and validates the change while holding the store write lock. */
     private boolean append(Predicate<InMemoryWarningDataAccessObject> change, String type, String... fields) {
         // A separate lock file stays in place while the data file is replaced.
         synchronized (WRITE_LOCK) {
@@ -123,6 +124,7 @@ public final class FileCommunityWarningDataAccessObject implements SubmitWarning
         }
     }
 
+    /** Replaces the complete file so readers never see a partially written record. */
     private void replace(List<String> records) throws IOException {
         Path pending = Files.createTempFile(file.getParent(), "community-", ".tmp");
         try {
@@ -133,6 +135,7 @@ public final class FileCommunityWarningDataAccessObject implements SubmitWarning
         }
     }
 
+    /** Rebuilds the store from saved records, including warnings written before the spoiler flag. */
     private InMemoryWarningDataAccessObject replay(List<String> records) {
         InMemoryWarningDataAccessObject store = new InMemoryWarningDataAccessObject(initialCategories);
         for (String record : records) {

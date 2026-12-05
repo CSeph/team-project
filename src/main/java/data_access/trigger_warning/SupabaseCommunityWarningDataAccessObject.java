@@ -85,6 +85,7 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
     @Override
     public void saveWarning(TriggerWarning warning) {
         requireAuthor(warning.getAuthorId());
+        // The database sets the author from the signed-in session.
         JSONObject body = new JSONObject().put("id", warning.getId()).put("media_id", warning.getMediaId())
                 .put("category_name", warning.getCategory().getName()).put("description", warning.getDescription())
                 .put("severity", warning.getSeverity().name()).put("start_seconds", warning.getStartSeconds())
@@ -131,6 +132,7 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
         return "eq." + URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
+    /** Checks that the submission matches the active Supabase account. */
     private void requireAuthor(String authorId) {
         if (!userId.equals(authorId)) {
             throw new IllegalArgumentException("The author must match the signed-in Supabase user.");

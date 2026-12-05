@@ -56,6 +56,7 @@ public final class SubmitWarningInteractor
             return;
         }
 
+        // New reports require an ordered range within a single day.
         Integer start = inputData.getStartSeconds();
         Integer end = inputData.getEndSeconds();
         if (start == null || end == null || start < 0 || end >= 24 * 60 * 60 || start >= end) {

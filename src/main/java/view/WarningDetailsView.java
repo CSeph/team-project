@@ -171,8 +171,10 @@ final class WarningDetailsView extends JPanel {
         metadata.setToolTipText(metadata.getText());
         confidence.setText("Community confidence score: "
                 + (score.isPresent() ? score.getAsInt() + "%" : "Unavailable"));
+        // Each visit starts with the spoiler hidden, including revisits to the same report.
         displayedWarning = warning;
         if (warning.containsSpoilers()) {
+            // Clear the Swing text component itself so hidden text cannot be selected.
             scene.setText("");
             descriptionPane.setVisible(false);
             spoilerNotice.setVisible(true);
