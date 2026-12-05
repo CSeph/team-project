@@ -64,7 +64,7 @@ public class AnalyzeInteractor implements AnalyzeInputBoundary {
         detections.sort(Comparator.comparingLong(d -> d.getSegment().getStartMillis()));
 
         presenter.prepareSuccessView(
-                new AnalyzeOutputData(detections, selectedTriggers.getWarningResponses()));
+                new AnalyzeOutputData(detections, selectedTriggers.getWarningResponses(), segments));
     }
 
 }

@@ -95,7 +95,7 @@ public class AppBuilder {
     ViewManager viewManager =
             new ViewManager(cardPanel, cardLayout, viewManagerModel);
 
-    // Local user storage used by existing logout and Analyze components.
+    // Local user storage used by the existing logout component.
     final FileUserDataAccessObject userDataAccessObject =
             new FileUserDataAccessObject("users.csv", userFactory);
 
@@ -135,6 +135,9 @@ public class AppBuilder {
     private EditTriggerProfileViewModel editTriggerProfileViewModel;
     private EditTriggerProfileView editTriggerProfileView;
     private EditTriggerProfileController editTriggerProfileController;
+
+    // Trigger profile storage used by Edit Trigger Profile; Analyze reads the same one.
+    private TriggerProfileDataAccessInterface triggerProfileDataAccess;
 
     private AnalyzeViewModel analyzeViewModel;
     private AnalyzeView analyzeView;
@@ -637,16 +640,19 @@ public class AppBuilder {
     }
 
     public AppBuilder addAnalyzeUseCase() {
+        if (triggerProfileDataAccess == null) {
+            throw new IllegalStateException("Call addEditTriggerProfileUseCase() before addAnalyzeUseCase().");
+        }
 
         final AnalyzeInteractor interactor =
                 new AnalyzeInteractor(
                         new SrtCaptionSource(),
                         new KeywordTriggerDetector(
                                 DefaultLexicon.forCategories(
-                                        userDataAccessObject.getAvailableTriggerCategories())),
+                                        triggerProfileDataAccess.getAvailableTriggerCategories())),
                         new AnalyzePresenter(analyzeViewModel),
                         new CurrentUserSelectedTriggersDataAccessObject(
-                                userDataAccessObject));
+                                triggerProfileDataAccess));
 
         analyzeView.setAnalyzeController(
                 new AnalyzeController(interactor));
@@ -708,6 +714,8 @@ public class AppBuilder {
                                 supabaseChangePasswordDataAccessObject()),
                         profilePictures,
                         supabaseAuthDataAccessObject::getCurrentUserId);
+
+        triggerProfileDataAccess = profileDataAccess;
 
         final EditTriggerProfileInputBoundary interactor =
                 new EditTriggerProfileInteractor(
