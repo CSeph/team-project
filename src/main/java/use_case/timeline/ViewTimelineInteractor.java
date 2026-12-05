@@ -5,6 +5,7 @@ import entity.TriggerCategory;
 import entity.TriggerPreference;
 import entity.media.MediaTimelineState;
 import entity.warning.ConsolidatedTriggerWarning;
+import entity.warning.LocationBound;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -21,6 +22,7 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
   private final TriggerPreferencesDataAccessInterface preferencesDataAccess;
   private final WarningConsolidator warningConsolidator;
   private final TimelineOutputBoundary timelinePresenter;
+  private Map<TriggerCategory, SeverityThreshold> activeSensitivity = Map.of();
 
   /**
    * Creates the timeline interactor with its required persistence, consolidation, and output ports.
@@ -58,7 +60,8 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
       final Map<TriggerCategory, SeverityThreshold> thresholds = new HashMap<>();
       if (username != null && !username.isBlank()) {
         try {
-          final List<TriggerPreference> preferences = preferencesDataAccess.getPreferences(username);
+          final List<TriggerPreference> preferences =
+              preferencesDataAccess.getPreferences(username);
           if (preferences != null) {
             for (TriggerPreference preference : preferences) {
               if (preference != null && preference.isSelected()) {
@@ -72,10 +75,12 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
           thresholds.clear();
         }
       }
+      activeSensitivity = Map.copyOf(thresholds);
 
       final List<ConsolidatedTriggerWarning> filtered = new ArrayList<>();
       for (ConsolidatedTriggerWarning warning : warnings) {
         final SeverityThreshold threshold = thresholds.get(warning.getCategory());
+        warning.setLocationBound(boundFor(threshold));
         if ((categories.isEmpty() || categories.contains(warning.getCategory()))
             && (threshold == null
                 || warning.getSeverity().ordinal() >= threshold.ordinal())) {
@@ -102,6 +107,7 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
           categories == null ? Set.of() : Set.copyOf(categories);
       final List<ConsolidatedTriggerWarning> filtered = new ArrayList<>();
       for (ConsolidatedTriggerWarning warning : warnings) {
+        warning.setLocationBound(boundFor(activeSensitivity.get(warning.getCategory())));
         if ((activeCategories.isEmpty() || activeCategories.contains(warning.getCategory()))
             && (minSeverity == null
                 || warning.getSeverity().ordinal() >= minSeverity.ordinal())) {
@@ -124,5 +130,15 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
         warningConsolidator.consolidate(timelineDataAccess.getRawWarnings(mediaId));
     timelineDataAccess.saveTimeline(mediaId, consolidated);
     return consolidated;
+  }
+
+  private static LocationBound boundFor(SeverityThreshold sensitivity) {
+    if (sensitivity == SeverityThreshold.LOW) {
+      return LocationBound.TIGHTEST;
+    }
+    if (sensitivity == SeverityThreshold.HIGH) {
+      return LocationBound.WIDEST;
+    }
+    return LocationBound.AVERAGE;
   }
 }

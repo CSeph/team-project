@@ -6,14 +6,16 @@ import interface_adapter.saved_movies.SavedMoviesController;
 import interface_adapter.saved_movies.SavedMoviesViewModel;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.awt.Font;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ForkJoinPool;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -21,6 +23,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
@@ -55,6 +58,10 @@ public final class MovieMetadataPanel extends JPanel {
   private final JTextArea description = textArea("description");
   private final JTextArea metadata = textArea("metadata");
   private final MovieReportsPanel reports;
+  private final JTabbedPane reportTabs = new JTabbedPane();
+  private TriggerTimelinePanel triggerTimelinePanel;
+  private Supplier<String> timelineUsername = () -> null;
+  private String lastTimelineMediaId;
   private Runnable backAction = () -> {};
   private Runnable savingUnavailableAction;
   private SavedMoviesController savedMoviesController;
@@ -139,7 +146,8 @@ public final class MovieMetadataPanel extends JPanel {
     final JPanel reportSection = new JPanel(new BorderLayout());
     reportSection.add(reports, BorderLayout.CENTER);
     reportSection.add(communityActions, BorderLayout.SOUTH);
-    final JSplitPane body = new JSplitPane(JSplitPane.VERTICAL_SPLIT, summary, reportSection);
+    reportTabs.addTab("Community reports", reportSection);
+    final JSplitPane body = new JSplitPane(JSplitPane.VERTICAL_SPLIT, summary, reportTabs);
     body.setResizeWeight(0.6);
     add(body, BorderLayout.CENTER);
     final JPanel footer = new JPanel(new BorderLayout());
@@ -330,6 +338,15 @@ public final class MovieMetadataPanel extends JPanel {
     refresh();
   }
 
+  /** Adds the consolidated trigger timeline beside the existing movie report tab. */
+  public void setTriggerTimelinePanel(
+      TriggerTimelinePanel panel, Supplier<String> currentUsername) {
+    triggerTimelinePanel = Objects.requireNonNull(panel);
+    timelineUsername = Objects.requireNonNull(currentUsername);
+    reportTabs.addTab("Consolidated timeline", panel);
+    refresh();
+  }
+
   private void connectCommunityAction(JButton button, Consumer<String> action) {
     button.setVisible(true);
     for (var listener : button.getActionListeners()) {
@@ -362,6 +379,16 @@ public final class MovieMetadataPanel extends JPanel {
       return;
     }
     final Movie movie = viewModel.getMovie();
+    if (movie == null || viewModel.isLoading()) {
+      lastTimelineMediaId = null;
+    } else if (triggerTimelinePanel != null
+        && !movie.getId().equals(lastTimelineMediaId)) {
+      lastTimelineMediaId = movie.getId();
+      final String mediaId = movie.getId();
+      final String username = timelineUsername.get();
+      ForkJoinPool.commonPool().execute(
+          () -> triggerTimelinePanel.showTimeline(mediaId, username));
+    }
     final boolean canOpenCommunity = movie != null && !viewModel.isLoading();
     addWarningButton.setEnabled(canOpenCommunity);
     communityWarningsButton.setEnabled(canOpenCommunity);

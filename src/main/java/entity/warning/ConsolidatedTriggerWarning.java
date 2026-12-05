@@ -17,6 +17,9 @@ public class ConsolidatedTriggerWarning implements TriggerWarning {
   private final String id;
   private final String mediaId;
   private final TriggerCategory category;
+  private final TriggerLocation tightestLocation;
+  private final TriggerLocation widestLocation;
+  private final TriggerLocation averageLocation;
   private SeverityThreshold severity;
   private TriggerLocation location;
   private String description;
@@ -44,6 +47,44 @@ public class ConsolidatedTriggerWarning implements TriggerWarning {
       String description,
       int confidenceScore,
       List<String> contributingWarningIds) {
+    this(
+        id,
+        mediaId,
+        category,
+        severity,
+        location,
+        location,
+        location,
+        description,
+        confidenceScore,
+        contributingWarningIds);
+  }
+
+  /**
+   * Creates a consolidated warning with all supported location estimates.
+   *
+   * @param id unique consolidated warning identifier
+   * @param mediaId target media identifier
+   * @param category trigger category
+   * @param severity weighted severity rating
+   * @param tightestLocation location shared by the reports when possible
+   * @param widestLocation full span covered by all reports
+   * @param averageLocation weighted average of the report locations
+   * @param description representative warning description
+   * @param confidenceScore confidence percentage in {@code [0, 100]}
+   * @param contributingWarningIds IDs of raw entries combined into this warning
+   */
+  public ConsolidatedTriggerWarning(
+      String id,
+      String mediaId,
+      TriggerCategory category,
+      SeverityThreshold severity,
+      TriggerLocation tightestLocation,
+      TriggerLocation widestLocation,
+      TriggerLocation averageLocation,
+      String description,
+      int confidenceScore,
+      List<String> contributingWarningIds) {
     if (confidenceScore < MIN_CONFIDENCE || confidenceScore > MAX_CONFIDENCE) {
       throw new IllegalArgumentException("confidenceScore must be between 0 and 100.");
     }
@@ -51,7 +92,11 @@ public class ConsolidatedTriggerWarning implements TriggerWarning {
     this.mediaId = Objects.requireNonNull(mediaId, "mediaId must not be null");
     this.category = Objects.requireNonNull(category, "category must not be null");
     this.severity = Objects.requireNonNull(severity, "severity must not be null");
-    this.location = location == null ? new UnspecifiedLocation() : location;
+    this.tightestLocation =
+        tightestLocation == null ? new UnspecifiedLocation() : tightestLocation;
+    this.widestLocation = widestLocation == null ? new UnspecifiedLocation() : widestLocation;
+    this.averageLocation = averageLocation == null ? new UnspecifiedLocation() : averageLocation;
+    this.location = this.averageLocation;
     this.description = description == null ? "" : description;
     this.confidenceScore = confidenceScore;
     this.contributingWarningIds =
@@ -90,6 +135,26 @@ public class ConsolidatedTriggerWarning implements TriggerWarning {
   @Override
   public TriggerLocation getLocation() {
     return location;
+  }
+
+  /** Returns the stored location estimate selected by the user's bound preference. */
+  public TriggerLocation getLocation(LocationBound bound) {
+    if (bound == null) {
+      return averageLocation;
+    }
+    switch (bound) {
+      case TIGHTEST:
+        return tightestLocation;
+      case WIDEST:
+        return widestLocation;
+      default:
+        return averageLocation;
+    }
+  }
+
+  /** Selects which stored estimate the timeline should display for this user. */
+  public void setLocationBound(LocationBound bound) {
+    location = getLocation(bound);
   }
 
   /**

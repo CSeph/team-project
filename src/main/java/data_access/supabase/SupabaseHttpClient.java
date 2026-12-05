@@ -240,9 +240,31 @@ public final class SupabaseHttpClient {
                             + "&movie_id=eq\\.[1-9][0-9]*")
             );
 
+    final String mediaIdPattern = "[A-Za-z0-9%._~-]+";
+    final boolean validTimelineQuery =
+            "rest/v1/media_timelines".equals(path)
+                    && query != null
+                    && ("on_conflict=media_id,owner_id".equals(query)
+                    || query.matches("select=out_of_date&media_id=eq\\." + mediaIdPattern
+                    + "&owner_id=eq\\." + uuidPattern))
+            || "rest/v1/consolidated_warnings".equals(path)
+                    && (query == null
+                    || query.matches("media_id=eq\\." + mediaIdPattern
+                    + "&owner_id=eq\\." + uuidPattern)
+                    || query.matches("select=\\*&media_id=eq\\." + mediaIdPattern
+                    + "&owner_id=eq\\." + uuidPattern
+                    + "&order=start_millis\\.asc\\.nullslast,id\\.asc"))
+            || "rest/v1/community_trigger_warnings".equals(path)
+                    && query != null
+                    && query.matches(
+                    "select=id,media_id,author_id,description,severity,start_seconds,end_seconds,"
+                            + "community_trigger_categories\\(name,display_name,description\\)"
+                            + "&media_id=eq\\." + mediaIdPattern + "&order=created_at,id");
+
     final boolean validQuery =
             query == null
                     || validSavedMovieQuery
+                    || validTimelineQuery
                     || "grant_type=password".equals(query)
                     || query.matches(
                     "user_id=eq\\." + uuidPattern)

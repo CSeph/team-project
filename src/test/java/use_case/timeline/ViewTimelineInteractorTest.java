@@ -12,6 +12,7 @@ import entity.WarningResponse;
 import entity.location.TimeSpanLocation;
 import entity.media.MediaTimelineState;
 import entity.warning.ConsolidatedTriggerWarning;
+import entity.warning.LocationBound;
 import entity.warning.TriggerWarningEntry;
 import java.util.HashMap;
 import java.util.List;
@@ -119,6 +120,52 @@ class ViewTimelineInteractorTest {
     assertEquals(List.of(bloodLow, bloodHigh, noiseHigh), presenter.lastWarnings);
     assertTrue(presenter.lastCategories.isEmpty());
     assertNull(presenter.lastMinSeverity);
+  }
+
+  @Test
+  void loadsTheLocationBoundSelectedByEachCategoryPreference() {
+    final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
+    final ConsolidatedTriggerWarning warning =
+        new ConsolidatedTriggerWarning(
+            "c-bounds",
+            "m1",
+            BLOOD,
+            SeverityThreshold.HIGH,
+            new TimeSpanLocation(20_000L, 80_000L),
+            new TimeSpanLocation(10_000L, 90_000L),
+            new TimeSpanLocation(15_000L, 85_000L),
+            "Major injury",
+            90,
+            List.of("e1", "e2"));
+    dao.timelines.put("m1", new MediaTimelineState("m1", List.of(warning), false));
+    final FakePreferencesDao prefs = new FakePreferencesDao();
+    final TriggerPreference preference =
+        new TriggerPreference(BLOOD, SeverityThreshold.HIGH, WarningResponse.SHOW_WARNING);
+    preference.selected();
+    prefs.prefs.put("cath", List.of(preference));
+    final CapturingTimelinePresenter presenter = new CapturingTimelinePresenter();
+    final ViewTimelineInteractor interactor =
+        new ViewTimelineInteractor(dao, prefs, entries -> List.of(), presenter);
+
+    interactor.loadTimeline("m1", "cath");
+    assertEquals(
+        warning.getLocation(LocationBound.WIDEST), presenter.lastWarnings.get(0).getLocation());
+
+    final TriggerPreference lowSensitivity =
+        new TriggerPreference(BLOOD, SeverityThreshold.LOW, WarningResponse.SHOW_WARNING);
+    lowSensitivity.selected();
+    prefs.prefs.put("cath", List.of(lowSensitivity));
+    interactor.loadTimeline("m1", "cath");
+    assertEquals(
+        warning.getLocation(LocationBound.TIGHTEST), presenter.lastWarnings.get(0).getLocation());
+
+    final TriggerPreference mediumSensitivity =
+        new TriggerPreference(BLOOD, SeverityThreshold.MEDIUM, WarningResponse.SHOW_WARNING);
+    mediumSensitivity.selected();
+    prefs.prefs.put("cath", List.of(mediumSensitivity));
+    interactor.loadTimeline("m1", "cath");
+    assertEquals(
+        warning.getLocation(LocationBound.AVERAGE), presenter.lastWarnings.get(0).getLocation());
   }
 
   @Test

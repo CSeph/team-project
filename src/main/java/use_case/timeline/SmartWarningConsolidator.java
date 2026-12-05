@@ -392,19 +392,34 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     for (TriggerWarningEntry entry : cluster) {
       ids.add(entry.getId());
     }
-    final TriggerLocation location =
-            first.getLocation().isSpecified()
-                    ? locationRules.apply(first.getCategory()).merge(cluster, weights)
-                    : first.getLocation();
-    return new ConsolidatedTriggerWarning(
+    final TriggerLocation tightest;
+    final TriggerLocation widest;
+    final TriggerLocation average;
+    final TriggerLocation selected;
+    if (first.getLocation().isSpecified()) {
+      tightest = new TightestSpanLocationRule().merge(cluster, weights);
+      widest = new WidestSpanLocationRule().merge(cluster, weights);
+      average = new WeightedMeanLocationRule().merge(cluster, weights);
+      selected = locationRules.apply(first.getCategory()).merge(cluster, weights);
+    } else {
+      tightest = first.getLocation();
+      widest = first.getLocation();
+      average = first.getLocation();
+      selected = first.getLocation();
+    }
+    final ConsolidatedTriggerWarning result = new ConsolidatedTriggerWarning(
             "consolidated-" + first.getId(),
             first.getMediaId(),
             first.getCategory(),
             combineSeverity(cluster, weights),
-            location,
+            tightest,
+            widest,
+            average,
             pickDescription(cluster, weights),
             computeConfidence(cluster, agreement),
             ids);
+    result.setLocation(selected);
+    return result;
   }
 
   /** Computes the cluster's severity as the weighted average of its reports' severities, rounded. */

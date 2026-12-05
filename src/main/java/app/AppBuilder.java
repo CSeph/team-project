@@ -11,6 +11,9 @@ import data_access.profile.ProfilePictureSavingTriggerProfileDataAccessObject;
 import data_access.profile.SavedMoviesProfileDataAccessObject;
 import data_access.SrtCaptionSource;
 import data_access.profile.CurrentUserSelectedTriggersDataAccessObject;
+import data_access.account.TriggerPreferencesAdapter;
+import data_access.timeline.RuleBasedTriggerCategoryMapper;
+import data_access.timeline.SupabaseTimelineDataAccess;
 import data_access.supabase.*;
 
 import detection.DefaultLexicon;
@@ -45,6 +48,9 @@ import interface_adapter.profile_overview.ProfileOverviewController;
 import interface_adapter.profile_overview.ProfileOverviewPresenter;
 import interface_adapter.profile_overview.ProfileOverviewViewModel;
 import interface_adapter.search_movie.SearchMovieViewModel;
+import interface_adapter.timeline.TimelineController;
+import interface_adapter.timeline.TimelinePresenter;
+import interface_adapter.timeline.TimelineViewModel;
 
 import use_case.account.change_password.ChangePasswordInputBoundary;
 import use_case.account.change_password.ChangePasswordInteractor;
@@ -66,6 +72,8 @@ import use_case.mainpage_overview.OverviewInteractor;
 import use_case.saved_movies.SavedMoviesDataAccessInterface;
 import use_case.analyze.AnalyzeInteractor;
 import use_case.submit_warning.SubmitWarningInteractor;
+import use_case.timeline.SmartWarningConsolidator;
+import use_case.timeline.ViewTimelineInteractor;
 
 import view.*;
 
@@ -474,6 +482,32 @@ public class AppBuilder {
                 id -> showCommunityWarnings(id, true),
                 id -> showCommunityWarnings(id, false));
 
+        final SupabaseTriggerProfileDataAccessObject triggerProfiles =
+                new SupabaseTriggerProfileDataAccessObject(
+                        supabaseHttpClient,
+                        supabaseAuthDataAccessObject,
+                        supabaseChangePasswordDataAccessObject());
+        final TimelineViewModel timelineViewModel = new TimelineViewModel();
+        final TimelinePresenter timelinePresenter = new TimelinePresenter(timelineViewModel);
+        final SupabaseTimelineDataAccess timelineDataAccess =
+                new SupabaseTimelineDataAccess(
+                        SupabaseConfig.SUPABASE_URL,
+                        SupabaseConfig.SUPABASE_KEY,
+                        new RuleBasedTriggerCategoryMapper(
+                                triggerProfiles.getAvailableTriggerCategories()),
+                        this::timelineAccessToken,
+                        supabaseAuthDataAccessObject::getCurrentUserId);
+        final ViewTimelineInteractor timelineInteractor =
+                new ViewTimelineInteractor(
+                        timelineDataAccess,
+                        new TriggerPreferencesAdapter(triggerProfiles),
+                        new SmartWarningConsolidator(),
+                        timelinePresenter);
+        movieDetails.setTriggerTimelinePanel(
+                new TriggerTimelinePanel(
+                        timelineViewModel, new TimelineController(timelineInteractor)),
+                supabaseAuthDataAccessObject::getCurrentUsername);
+
         if (searchSessionObserver == null) {
 
             supabaseSignupDataAccessObject();
@@ -614,6 +648,14 @@ public class AppBuilder {
             throw new IllegalStateException("Your session has changed or expired. Sign in again.");
         }
         return active.getAccessToken();
+    }
+
+    /** Returns the current unexpired token for timeline requests. */
+    private String timelineAccessToken() {
+        final SupabaseSession active = supabaseAuthDataAccessObject.getCurrentSession();
+        return active == null || !active.getExpiresAt().isAfter(java.time.Instant.now())
+                ? null
+                : active.getAccessToken();
     }
 
     private void showComingSoon(String screenName) {

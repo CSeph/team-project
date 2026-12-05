@@ -333,14 +333,15 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 **Success outcome:** The system returns and displays the latest consolidated trigger warnings, including their descriptions, timestamps, confidence scores, and contributing reports.
 
 **Main success scenario:**
-1. The system retrieves the available trigger reports and previously stored consolidated warnings for the selected media.
-2. The system checks whether the stored consolidated warnings are up to date with the available reports.
-3. If the stored warnings are outdated, the system consolidates the reports and recalculates the confidence scores.
-4. The system saves the updated consolidated warnings and confidence scores.
-5. The system returns the latest consolidated warnings and confidence scores.
-6. The system displays the warnings in a timeline.
-7. The user selects a warning to inspect it.
-8. The system displays the individual reports contributing to the selected warning.
+1. The system checks the signed-in user's saved consolidated timeline for the selected media.
+2. If the user's cache is current and contains all three location estimates for each warning, the system uses it.
+3. If the cache is missing, outdated, or missing a location estimate, the system retrieves the reports and recalculates the consolidated warnings.
+4. For each timed warning, the system stores tightest, widest, and weighted-average location estimates together.
+5. The system saves the updated timeline to that user's cache.
+6. The system selects a location estimate using the user's sensitivity for each category: low uses tightest, high uses widest, and medium or unset uses weighted average.
+7. The system returns the selected warnings and displays them in a timeline.
+8. The user selects a warning to inspect it.
+9. The system displays the individual reports contributing to the selected warning.
 
 **Extensions:**
 - **1a.** No trigger reports are available for the selected media.
@@ -552,6 +553,13 @@ saved movies use `movie_saved_items`, and submitted warnings use `community_trig
 Existing CSV/TSV files remain untouched and are not automatically imported. Warning drafts stay local;
 comment submission and accuracy-review integration remain unchanged.
 
+The trigger timeline cache is scoped to the signed-in owner in `media_timelines` and
+`consolidated_warnings`. Each consolidated row stores tightest, widest, and weighted-average location
+objects. The viewer chooses one from that user's category sensitivity without replacing the other
+two estimates. A low sensitivity uses the tightest estimate, high uses the widest, and medium or
+unset uses the weighted average. A missing, stale, or incomplete set of estimates is rebuilt from
+current reports and all three estimates are saved together for that user.
+
 ---
 ## Notes
 Link to Slides: https://docs.google.com/presentation/d/17c_46VmWSpbKd_MX34flg0v0Y5wzYPyVLOiRjhtNk8g/edit?usp=sharing
@@ -606,8 +614,9 @@ and `~/.trigger-warnings/community.tsv` files are preserved without automatic up
 JSON drafts remain under `~/.trigger-warnings/drafts/`. Comment submission is outside this change.
 
 The deployment sources are `supabase/functions/movie-api/` and
-`supabase/migrations/20261203011900_movie_backend.sql`. The migration creates only
-`movie_saved_items`, owner policies, and a private movie-proxy quota counter. The migration and
+`supabase/migrations/20261203011900_movie_backend.sql`. That migration creates only
+`movie_saved_items`, owner policies, and a private movie-proxy quota counter. The timeline cache
+schema is in `supabase/migrations/20261205130000_trigger_timeline_cache.sql`. The movie migration and
 `movie-api` function are deployed to `grjgaxbhxhbtgburzosu`, which this checkout now targets.
 The former project `hzkgqsgrrcqqrbwzbuil` retains its separate deployment and migration history.
 The function reads the lowercase Edge secret `dtdd`, accepts the project's default publishable
