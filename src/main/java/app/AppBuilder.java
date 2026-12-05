@@ -1,8 +1,9 @@
 package app;
 
-import data_access.account.FileSavedMoviesDataAccessObject;
+import data_access.account.SupabaseSavedMoviesDataAccessObject;
 import data_access.account.FileUserDataAccessObject;
-import data_access.trigger_warning.FileCommunityWarningDataAccessObject;
+import data_access.trigger_warning.SupabaseCommunityWarningDataAccessObject;
+import interface_adapter.movie_api.MovieSessionSource;
 import data_access.profile.InMemoryProfileDataAccessObject;
 import data_access.profile.LocalProfilePictureStore;
 import data_access.profile.LoggedInUserProfileDataAccessObject;
@@ -15,7 +16,6 @@ import data_access.supabase.*;
 import detection.DefaultLexicon;
 import detection.KeywordTriggerDetector;
 
-import entity.TriggerCategory;
 import entity.account.UserFactory;
 
 import interface_adapter.ViewManagerModel;
@@ -75,8 +75,6 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.nio.file.Path;
 import java.util.Objects;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 public class AppBuilder {
 
@@ -114,17 +112,6 @@ public class AppBuilder {
     // Profile pictures chosen on this computer, shared by account settings and the profile page.
     private final LocalProfilePictureStore profilePictures =
             new LocalProfilePictureStore(Path.of("profile_pictures"));
-
-    private final FileCommunityWarningDataAccessObject communityWarnings =
-            new FileCommunityWarningDataAccessObject(
-                    Path.of(
-                            System.getProperty("user.home"),
-                            ".trigger-warnings",
-                            "community.tsv"),
-                    Stream.concat(
-                                    userDataAccessObject.getAvailableTriggerCategories().stream(),
-                                    Stream.of(TriggerCategory.OTHER))
-                            .collect(Collectors.toList()));
 
     private SignupView signupView;
     private SignupViewModel signupViewModel;
@@ -326,6 +313,8 @@ public class AppBuilder {
 
     public AppBuilder addLogoutUseCase() {
 
+        supabaseSignupDataAccessObject();
+
         final LogoutOutputBoundary output =
                 new LogoutPresenter(
                         viewManagerModel,
@@ -336,7 +325,27 @@ public class AppBuilder {
 
         final LogoutInputBoundary interactor =
                 new LogoutInteractor(
-                        userDataAccessObject,
+                        new use_case.account.logout.LogoutUserDataAccessInterface() {
+                            @Override
+                            public String getCurrentUsername() {
+                                return supabaseAuthDataAccessObject.getCurrentUsername();
+                            }
+
+                            @Override
+                            public void logout() {
+                                try {
+                                    supabaseAuthDataAccessObject.logout();
+                                } catch (java.io.IOException exception) {
+                                    // Auth clears its local session even if remote logout fails.
+                                } catch (IllegalStateException exception) {
+                                    // A failed remote revocation must not prevent local sign-out.
+                                } catch (InterruptedException exception) {
+                                    Thread.currentThread().interrupt();
+                                } finally {
+                                    userDataAccessObject.logout();
+                                }
+                            }
+                        },
                         output);
 
         final LogoutController controller =
@@ -384,15 +393,29 @@ public class AppBuilder {
 
         supabaseSignupDataAccessObject();
 
-        final String currentUsername =
-                supabaseAuthDataAccessObject.getCurrentUsername();
+        final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
+        if (session == null) {
+            JOptionPane.showMessageDialog(cardPanel, "Sign in to access community warnings.",
+                    "Community warnings", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
 
-        final CommunityWarningsView warnings =
-                new CommunityWarningsView(
-                        movieId,
-                        currentUsername,
-                        communityWarnings,
-                        communityDrafts);
+        final SupabaseCommunityWarningDataAccessObject communityWarnings;
+        final CommunityWarningsView warnings;
+        try {
+            communityWarnings = new SupabaseCommunityWarningDataAccessObject(
+                    java.net.URI.create(SupabaseConfig.SUPABASE_URL),
+                    SupabaseConfig.SUPABASE_KEY,
+                    java.util.UUID.fromString(session.getUserId()),
+                    () -> communityAccessToken(session.getUserId()));
+            warnings = new CommunityWarningsView(movieId, session.getUserId(),
+                    communityWarnings, communityDrafts);
+        } catch (RuntimeException exception) {
+            JOptionPane.showMessageDialog(cardPanel,
+                    "Community warnings could not be loaded. Please try again.",
+                    "Community warnings", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
 
         warnings.setSubmitWarning(
                 new SubmitWarningInteractor(communityWarnings, warnings));
@@ -543,12 +566,54 @@ public class AppBuilder {
         if (savedMovies == null) {
             supabaseSignupDataAccessObject();
 
-            savedMovies = new FileSavedMoviesDataAccessObject(
-                    Path.of("saved_movies.csv"),
-                    supabaseAuthDataAccessObject);
+            savedMovies = new SupabaseSavedMoviesDataAccessObject(
+                    supabaseHttpClient,
+                    supabaseAuthDataAccessObject::getCurrentUsername,
+                    this::movieSession);
         }
 
         return savedMovies;
+    }
+
+    /**
+     * Supplies the movie port with one authenticated owner and its actual token lifetime.
+     * <ul>
+     *   <li>Input: a saved-movie operation requests the current account session.</li>
+     *   <li>Action: captures the existing Auth session once and adapts its immutable fields.</li>
+     *   <li>Output: cloud storage receives a matching UUID/token or a signed-out null.</li>
+     * </ul>
+     *
+     * <p>SOLID: ISP exposes only the session fields movies need. Pattern: Adapter.</p>
+     *
+     * @return captured movie session, or null when signed out
+     */
+    private MovieSessionSource.Session movieSession() {
+        final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
+        return session == null ? null : new MovieSessionSource.Session(
+                session.getUsername(), java.util.UUID.fromString(session.getUserId()),
+                session.getAccessToken(), session.getExpiresAt());
+    }
+
+    /**
+     * Keeps an open warning screen bound to the account that opened it.
+     * <ul>
+     *   <li>Input: the community adapter requests a token for its captured owner UUID.</li>
+     *   <li>Action: rejects sign-out, account changes, and expired credentials.</li>
+     *   <li>Output: the original owner's token reaches its request, or the request fails.</li>
+     * </ul>
+     *
+     * <p>SOLID: SRP keeps session selection in composition. Pattern: Adapter callback.</p>
+     *
+     * @param ownerId account that opened the community screen
+     * @return that account's active bearer token
+     */
+    private String communityAccessToken(String ownerId) {
+        final SupabaseSession active = supabaseAuthDataAccessObject.getCurrentSession();
+        if (active == null || !ownerId.equals(active.getUserId())
+                || !active.getExpiresAt().isAfter(java.time.Instant.now())) {
+            throw new IllegalStateException("Your session has changed or expired. Sign in again.");
+        }
+        return active.getAccessToken();
     }
 
     private void showComingSoon(String screenName) {
@@ -590,7 +655,7 @@ public class AppBuilder {
     }
 
     public JFrame build() {
-        final JFrame application = new JFrame("User Login Example");
+        final JFrame application = new JFrame("Trigger Warning");
         application.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         application.addWindowListener(new WindowAdapter() {
             @Override

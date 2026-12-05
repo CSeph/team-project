@@ -3,6 +3,7 @@ package interface_adapter.account.signup;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.account.login.LoginViewModel;
 import interface_adapter.profile_overview.ProfileOverviewViewModel;
+import use_case.account.signup.SignupField;
 import use_case.account.signup.SignupOutputBoundary;
 import use_case.account.signup.SignupOutputData;
 
@@ -30,8 +31,22 @@ public class SignupPresenter implements SignupOutputBoundary {
 
     @Override
     public void prepareFailView(String error) {
+        prepareFailView(error, SignupField.USERNAME);
+    }
+
+    /**
+     * Shows the message under the box it belongs to and clears the other two, so an old
+     * message never stays next to a box that is now fine.
+     *
+     * @param error the explanation of the failure
+     * @param field the input the failure belongs to
+     */
+    @Override
+    public void prepareFailView(String error, SignupField field) {
         final SignupState signupState = signupViewModel.getState();
-        signupState.setUsernameError(error);
+        signupState.setUsernameError(field == SignupField.USERNAME ? error : null);
+        signupState.setPasswordError(field == SignupField.PASSWORD ? error : null);
+        signupState.setRepeatPasswordError(field == SignupField.REPEAT_PASSWORD ? error : null);
         signupViewModel.setState(signupState);
         signupViewModel.notifyStateChanged();
     }

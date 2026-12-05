@@ -18,6 +18,20 @@ public interface SignupOutputBoundary {
     void prepareFailView(String errorMessage);
 
     /**
+     * Prepares the failure view and says which input the failure belongs to.
+     *
+     * <p>This is a default method so existing implementations keep compiling (OCP): they still
+     * receive the message through {@link #prepareFailView(String)}. A presenter that can show
+     * the message next to the right box overrides this.</p>
+     *
+     * @param errorMessage the explanation of the failure
+     * @param field the input the failure belongs to
+     */
+    default void prepareFailView(String errorMessage, SignupField field) {
+        prepareFailView(errorMessage);
+    }
+
+    /**
      * Switches to the Login View.
      */
     void switchToLoginView();

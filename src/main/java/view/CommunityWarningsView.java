@@ -260,7 +260,9 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
 
     /** Opens details and optional accuracy feedback for a warning on this movie. */
     public void openReviewForm(String warningId) {
-        refreshWarnings(warningId);
+        if (!refreshWarnings(warningId)) {
+            return;
+        }
         TriggerWarning selected = warnings.getSelectedValue();
         if (selected == null || !selected.getId().equals(warningId)) {
             warnings.clearSelection();
@@ -372,7 +374,12 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     public void prepareSuccessView(SubmitWarningOutputData result) {
         boolean draftRemoved = removeSavedDraft();
         clearWarning();
-        refreshWarnings(result.getWarningId());
+        if (!refreshWarnings(result.getWarningId())) {
+            showCard(REVIEW);
+            prepareFailView("Warning submitted, but the list could not be refreshed. "
+                    + "Reopen this page to retry.");
+            return;
+        }
         showCard(REVIEW);
         status.setText(draftRemoved ? result.getConfirmation()
                 : result.getConfirmation() + " The saved draft could not be deleted.");
@@ -383,8 +390,14 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         status.setText(message);
     }
 
-    private void refreshWarnings(String selectedId) {
-        List<TriggerWarning> items = queries.findWarningsByMediaId(movieId);
+    private boolean refreshWarnings(String selectedId) {
+        final List<TriggerWarning> items;
+        try {
+            items = queries.findWarningsByMediaId(movieId);
+        } catch (RuntimeException exception) {
+            prepareFailView("Community warnings could not be loaded. Reopen this page to retry.");
+            return false;
+        }
         warnings.setListData(items.toArray(new TriggerWarning[0]));
         if (selectedId == null && !items.isEmpty()) {
             warnings.setSelectedIndex(0);
@@ -393,6 +406,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
                     .ifPresent(warning -> warnings.setSelectedValue(warning, true));
         }
         showSelectedWarning();
+        return true;
     }
 
     private void showSelectedWarning() {
