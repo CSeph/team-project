@@ -158,6 +158,13 @@ class SupabaseStorageApplicationIntegrationTest {
     assertEquals(1, warningWrites.get());
   }
 
+  @Test
+  void guestSearchAndFailedLoginRecoverWithoutLeakingAccountState() throws Exception {
+    runScenario("guest-login-recovery");
+    assertNullFixtureFailure();
+    assertEquals(1, logouts.get());
+  }
+
   private void runScenario(String name) throws Exception {
     final Path work = Files.createDirectory(directory.resolve(name));
     final Path home = Files.createDirectory(work.resolve("home"));
@@ -233,6 +240,10 @@ class SupabaseStorageApplicationIntegrationTest {
         assertEquals("password", query.get("grant_type"));
         final boolean alice = "alice@users.invalid".equals(body.getString("email"));
         assertTrue(alice || "bob@users.invalid".equals(body.getString("email")));
+        if ("wrong-password".equals(body.getString("password"))) {
+          respond(exchange, 400, "{\"error_description\":\"Invalid login credentials\"}");
+          return;
+        }
         assertEquals("fixture-password", body.getString("password"));
         respond(exchange, 200, session(alice ? ALICE : BOB).toString());
       } else if ("/auth/v1/logout".equals(path)) {
@@ -415,6 +426,11 @@ class SupabaseStorageApplicationIntegrationTest {
         final AtomicReference<JPanel> panel = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> panel.set(buildApplication()));
         final JPanel application = panel.get();
+        if ("guest-login-recovery".equals(args[0])) {
+          guestLoginRecovery(application);
+          System.exit(0);
+          return;
+        }
         final boolean bob = "bob-view-warning".equals(args[0]);
         login(application, bob ? "Bob" : "Alice");
         if ("alice-restart-remove".equals(args[0])) {
@@ -511,6 +527,39 @@ class SupabaseStorageApplicationIntegrationTest {
           .addSearchMovieUseCase()
           .addAnalyzeUseCase()
           .buildContent();
+    }
+
+    private static void guestLoginRecovery(JPanel application) throws Exception {
+      final LoginView loginView = first(application, LoginView.class);
+      final SearchMovieView searchView = first(application, SearchMovieView.class);
+      SwingUtilities.invokeAndWait(() -> button(loginView, "Explore").doClick());
+      await(searchView::isVisible);
+      SwingUtilities.invokeAndWait(() -> {
+        named(application, "movieSearchQuery", JTextField.class).setText("Missing movie");
+        named(application, "movieSearchButton", JButton.class).doClick();
+      });
+      await(() -> all(searchView, JLabel.class).stream()
+          .anyMatch(label -> "No movies were found for \"Missing movie\".".equals(label.getText())));
+      SwingUtilities.invokeAndWait(() -> {
+        named(application, "movieSearchQuery", JTextField.class).setText("Cloud Fixture");
+        named(application, "movieSearchButton", JButton.class).doClick();
+      });
+      await(() -> all(searchView, MovieCardPanel.class).size() == 1);
+      SwingUtilities.invokeAndWait(() -> button(searchView, "My Profile").doClick());
+      await(loginView::isVisible);
+      SwingUtilities.invokeAndWait(() -> {
+        first(loginView, JTextField.class).setText("Alice");
+        first(loginView, JPasswordField.class).setText("wrong-password");
+        button(loginView, "Log In").doClick();
+      });
+      await(() -> all(loginView, JLabel.class).stream()
+          .anyMatch(label -> "Invalid login credentials".equals(label.getText())));
+      assertTrue(loginView.isVisible());
+      assertFalse(searchView.isVisible());
+      login(application, "Alice");
+      openProfile(application);
+      assertProfileSavedCount(application, 0);
+      signOut(application);
     }
 
     private static void login(JPanel application, String username) throws Exception {

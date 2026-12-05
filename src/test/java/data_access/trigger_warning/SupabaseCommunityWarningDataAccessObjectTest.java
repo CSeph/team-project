@@ -8,6 +8,8 @@ import entity.TriggerWarning;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -148,6 +150,48 @@ class SupabaseCommunityWarningDataAccessObjectTest {
         try {
             assertFalse(dao(server, ALICE, "alice-token")
                     .addCategoryIfAbsent(TriggerCategory.community("Flashes", "Flashing lights")));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void deleteRequestUsesActiveSessionAndTreatsRepeatedDeletionAsNoChange() throws IOException {
+        var stored = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var requestBody = new AtomicReference<JSONObject>();
+        HttpServer server = server();
+        server.createContext("/rest/v1/rpc/community_delete_own_warning", exchange -> {
+            requestBody.set(new JSONObject(new String(exchange.getRequestBody().readAllBytes(),
+                    StandardCharsets.UTF_8)));
+            boolean owner = "Bearer alice-token".equals(exchange.getRequestHeaders().getFirst("Authorization"));
+            respond(exchange, 200, Boolean.toString(owner && stored.compareAndSet(true, false)));
+        });
+        server.start();
+        try {
+            String warningId = "00000000-0000-0000-0000-000000000003";
+            var alice = dao(server, ALICE, "alice-token");
+            var bob = dao(server, BOB, "bob-token");
+            assertFalse(bob.deleteOwnWarning(warningId));
+            assertTrue(stored.get());
+            assertTrue(alice.deleteOwnWarning(warningId));
+            assertFalse(alice.deleteOwnWarning(warningId));
+            assertEquals(java.util.Set.of("report_id"), requestBody.get().keySet());
+            assertEquals(warningId, requestBody.get().getString("report_id"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "{}", "true false"})
+    void rejectsMalformedDeleteConfirmation(String response) throws IOException {
+        HttpServer server = server();
+        server.createContext("/rest/v1/rpc/community_delete_own_warning",
+                exchange -> respond(exchange, 200, response));
+        server.start();
+        try {
+            var store = dao(server, ALICE, "alice-token");
+            assertThrows(IllegalStateException.class, () -> store.deleteOwnWarning("report"));
         } finally {
             server.stop(0);
         }

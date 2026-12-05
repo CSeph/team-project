@@ -160,6 +160,60 @@ class CommunityWarningsViewTest {
     }
 
     @Test
+    void failedDeletionLeavesWarningVisibleAndAllowsRetry() throws Exception {
+        store.saveWarning(new TriggerWarning("own-report", "film-a", "Alice", TriggerCategory.OTHER,
+                0, 10, "Keep this until confirmed by storage", SeverityThreshold.LOW));
+        SwingUtilities.invokeAndWait(() -> {
+            var attempts = new java.util.concurrent.atomic.AtomicInteger();
+            var view = new CommunityWarningsView("film-a", "Alice", store);
+            view.setDeleteActions(id -> true, id -> {
+                if (attempts.getAndIncrement() == 0) {
+                    throw new IllegalStateException("Temporary failure");
+                }
+                return false;
+            });
+            view.openReviewForm("own-report");
+            var details = find(view, WarningDetailsView.class, component -> true);
+            details.confirmDelete(() -> true);
+            find(view, JLabel.class, label -> label.getText().contains("Could not delete"));
+            assertTrue(button(view, "Delete warning").isEnabled());
+            assertEquals("Keep this until confirmed by storage",
+                    find(view, JTextArea.class, area -> !area.isEditable()).getText());
+
+            details.confirmDelete(() -> true);
+            find(view, JLabel.class, label -> label.getText().contains("no longer available to delete"));
+            assertEquals(2, attempts.get());
+            assertEquals(1, store.findWarningsByMediaId("film-a").size());
+        });
+    }
+
+    @Test
+    void corruptDraftCanBeReplacedAndRestored(@TempDir Path folder) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var drafts = new CommunityWarningsView.Drafts(folder);
+            var original = new CommunityWarningsView("film-a", "Alice", store, drafts);
+            original.openSubmitForm();
+            text(original, "Warning description").setText("Initial draft");
+            assertTrue(original.confirmLeaving(() -> 1));
+            try (var files = Files.list(folder)) {
+                Files.writeString(files.findFirst().orElseThrow(), "{ invalid draft");
+            } catch (java.io.IOException error) {
+                throw new AssertionError(error);
+            }
+
+            var replacement = new CommunityWarningsView("film-a", "Alice", store, drafts);
+            replacement.openSubmitForm(() -> { throw new AssertionError("Invalid draft offered"); });
+            find(replacement, JLabel.class, label -> label.getText().contains("Could not read"));
+            text(replacement, "Warning description").setText("Replacement draft");
+            assertTrue(replacement.confirmLeaving(() -> 1));
+
+            var reopened = new CommunityWarningsView("film-a", "Alice", store, drafts);
+            reopened.openSubmitForm(() -> 0);
+            assertEquals("Replacement draft", text(reopened, "Warning description").getText());
+        });
+    }
+
+    @Test
     void cancellingDiscardsTheWarningDraft() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             CommunityWarningsView view = open("film-a", "Alice");
