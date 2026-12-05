@@ -30,16 +30,27 @@ public class TimelinePresenter implements TimelineOutputBoundary {
       List<ConsolidatedTriggerWarning> warnings,
       Set<TriggerCategory> activeCategories,
       SeverityThreshold minSeverity) {
-    // TODO(presenter-timeline-1): Populate TimelineState fields (mediaId, warnings,
-    //   activeCategories, minSeverity, loading = false, errorMessage = null) and call
-    //   timelineViewModel.notifyStateChanged().
-    throw new UnsupportedOperationException("TODO: implement TimelinePresenter.presentTimeline");
+
+    final TimelineState state = timelineViewModel.getState();
+
+    state.setMediaId(mediaId);
+    state.setWarnings(List.copyOf(warnings));
+    state.setActiveCategories(Set.copyOf(activeCategories));
+    state.setMinSeverity(minSeverity);
+    state.setLoading(false);
+    state.setErrorMessage(null);
+
+    timelineViewModel.notifyStateChanged();
   }
 
   @Override
   public void presentError(String message) {
-    // TODO(presenter-timeline-2): Clear warnings or preserve previous mediaId, set loading = false,
-    //   set errorMessage = message, and notify timelineViewModel.
-    throw new UnsupportedOperationException("TODO: implement TimelinePresenter.presentError");
+    final TimelineState state = timelineViewModel.getState();
+
+    state.setWarnings(List.of());
+    state.setLoading(false);
+    state.setErrorMessage(message);
+
+    timelineViewModel.notifyStateChanged();
   }
 }
