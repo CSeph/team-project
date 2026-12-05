@@ -145,7 +145,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         categories.setSelectedItem(null);
         emptyDraft = captureDraft();
         if (!refreshWarnings(null)) {
-            prepareFailView("Could not load community warnings. Reopen this screen to try again.");
+            prepareFailView("Community warnings could not be loaded. Reopen this screen to try again.");
         }
     }
 
@@ -272,7 +272,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     public void openReviewForm(String warningId) {
         if (!refreshWarnings(warningId)) {
             showCard(REVIEW);
-            prepareFailView("Could not load warning details. Please try again.");
+            prepareFailView("Warning details could not be loaded. Please try again.");
             return;
         }
         TriggerWarning selected = warnings.getSelectedValue();

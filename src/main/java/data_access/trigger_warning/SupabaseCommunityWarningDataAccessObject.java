@@ -5,6 +5,7 @@ import entity.TriggerCategory;
 import entity.TriggerWarning;
 import entity.WarningComment;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 import use_case.comment_on_warning.CommentOnWarningDataAccessInterface;
 import use_case.community.CommunityWarningQueries;
@@ -28,7 +29,17 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-/** Stores Community reports using the signed-in user's Supabase Auth session. */
+/**
+ * Stores community reports using one authenticated Supabase account.
+ *
+ * <ul>
+ *   <li>Input: existing community use cases supply categories, warnings, and comments.</li>
+ *   <li>Action: sends authenticated requests through the existing community storage ports.</li>
+ *   <li>Output: confirmed writes or readable records return to those use cases.</li>
+ * </ul>
+ *
+ * <p>SOLID: DIP implements application-owned interfaces. Pattern: Repository Adapter.</p>
+ */
 public final class SupabaseCommunityWarningDataAccessObject implements SubmitWarningDataAccessInterface,
         CreateCategoryDataAccessInterface, CommentOnWarningDataAccessInterface, CommunityWarningQueries {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
@@ -43,12 +54,30 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
     private final String userId;
     private final Supplier<String> accessToken;
 
-    /** The token supplier returns the current access token for this user, including after refresh. */
+    /**
+     * Captures the owner while allowing its token to be refreshed by account composition.
+     *
+     * <ul>
+     *   <li>Input: composition supplies the project, public key, owner UUID, and token source.</li>
+     *   <li>Action: validates the destination and retains the authenticated owner's identity.</li>
+     *   <li>Output: existing warning forms receive the community storage interfaces.</li>
+     * </ul>
+     *
+     * <p>SOLID: ISP receives only the needed authentication fields. Pattern: Adapter.</p>
+     *
+     * @param projectUrl project HTTPS origin, or loopback HTTP for isolated tests
+     * @param publishableKey public Supabase client key
+     * @param userId captured Auth UUID used for author validation
+     * @param accessToken token supplier which rejects a different current account
+     */
     public SupabaseCommunityWarningDataAccessObject(URI projectUrl, String publishableKey,
                                                    UUID userId, Supplier<String> accessToken) {
         String host = projectUrl.getHost();
         boolean local = "localhost".equals(host) || "127.0.0.1".equals(host);
         if (host == null || projectUrl.getUserInfo() != null
+                || projectUrl.getQuery() != null || projectUrl.getFragment() != null
+                || (projectUrl.getPath() != null && !projectUrl.getPath().isEmpty()
+                && !"/".equals(projectUrl.getPath()))
                 || !("https".equals(projectUrl.getScheme()) || (local && "http".equals(projectUrl.getScheme())))) {
             throw new IllegalArgumentException("Use an HTTPS Supabase project URL.");
         }
@@ -147,11 +176,16 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
             if (response.statusCode() != 200) {
                 throw failure(response);
             }
-            JSONArray page = new JSONArray(response.body());
-            for (int index = 0; index < page.length(); index++) {
-                result.add(decode.apply(page.getJSONObject(index)));
+            final JSONArray page;
+            try {
+                page = new JSONArray(response.body());
+                for (int index = 0; index < page.length(); index++) {
+                    result.add(decode.apply(page.getJSONObject(index)));
+                }
+            } catch (JSONException | IllegalArgumentException error) {
+                throw new IllegalStateException("Supabase returned invalid Community data.", error);
             }
-            if (page.isEmpty()) {
+            if (page.length() < PAGE_SIZE) {
                 return List.copyOf(result);
             }
         }
@@ -164,9 +198,14 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
         if (response.statusCode() == 201) {
             return true;
         }
-        if (response.statusCode() == 409 && conflictCode != null
-                && conflictCode.equals(new JSONObject(response.body()).optString("code"))) {
-            return false;
+        if (response.statusCode() == 409 && conflictCode != null) {
+            try {
+                if (conflictCode.equals(new JSONObject(response.body()).optString("code"))) {
+                    return false;
+                }
+            } catch (JSONException error) {
+                throw failure(response);
+            }
         }
         throw failure(response);
     }
@@ -175,6 +214,10 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
         String token = accessToken.get();
         if (token == null || token.isBlank()) {
             throw new IllegalStateException("Sign in to Supabase to access Community warnings.");
+        }
+        if (token.chars().anyMatch(value -> value <= 32 || value > 126)) {
+            throw new IllegalStateException(
+                    "The Community account session is invalid. Sign in again.");
         }
         return HttpRequest.newBuilder(endpoint.resolve(resource)).timeout(TIMEOUT)
                 .header("apikey", publishableKey).header("Authorization", "Bearer " + token);

@@ -417,7 +417,7 @@ with their categories, timestamps, confidence score, and the ability to accept o
 
 This section follows the Community numbering in the updated use-case draft. Catherine owns viewing consolidated warnings and submitting accuracy feedback (UC10 and UC11 in that draft, titled “View and Review Consolidated Trigger Warnings” and “Submit Trigger Warning Feedback” above). Viewing warning details requires no feedback or comment. Accuracy feedback is optional and separate from the UC14 text comment.
 
-The shared Supabase database has tables for categories, warnings, and comments. The Supabase data access adapter uses the current app user’s Supabase Auth access token. The current Swing startup still uses local file storage while shared app sign-in is being integrated. Consolidation and accuracy feedback require Catherine’s use-case wiring. UC14 has a separate comment interactor and storage support, with the comment screen pending.
+The shared Supabase database has tables for categories, warnings, and comments. The Supabase data access adapter uses the current app user’s Supabase Auth access token. Submitted warnings are stored in Supabase. Unsubmitted drafts are saved on the current device. Consolidation and accuracy feedback require Catherine’s use-case wiring. UC14 has a separate comment interactor and storage support, with the comment screen pending.
 
 ### Use Case 12: Submit Trigger Warning
 
@@ -529,7 +529,22 @@ The shared Supabase database has tables for categories, warnings, and comments. 
 ### Sequence Diagrams
 ---
 ## How to Run
-[Instructions for running the program.]
+
+Open `pom.xml` as a Maven project in IntelliJ and select a Java SDK version 11 or newer.
+Select **Main (Supabase)** from the run configuration dropdown and click Run. The shared
+configuration is `.run/Main_Supabase.run.xml`; it uses the bundled public project settings.
+
+Running `app.Main` directly also works without manually entering environment variables:
+`SupabaseConfig` loads the existing `movie-supabase.properties` resource. Deployment overrides
+remain available through `SUPABASE_URL` and `SUPABASE_KEY` (or `SUPABASE_PUBLISHABLE_KEY`).
+Users need an account in this application for private account features; they do not need a
+Supabase dashboard account, an IntelliJ database connection, or the provider's private API key.
+
+To inspect hosted records, open the project's **Table Editor** and choose `profiles` or
+`trigger_preferences`; Auth accounts are under **Authentication → Users**. On this branch, new
+saved movies use `movie_saved_items`, and submitted warnings use `community_trigger_warnings`.
+Existing CSV/TSV files remain untouched and are not automatically imported. Warning drafts stay local;
+comment submission and accuracy-review integration remain unchanged.
 
 ---
 ## Notes
@@ -573,14 +588,16 @@ retains its existing formatting through an explicit Checkstyle legacy baseline.
 
 ## Supabase movie backend
 
-This integration is limited to movie search/details and a saved-movie persistence adapter. Existing
-account login, passwords, trigger preferences, and teammates' Swing layouts keep their current
-implementations. Until the account team supplies its authenticated profile/session integration,
-the default application's Save and Remove actions show a **Coming soon** information dialog:
-"Saving movies has not been connected yet." or "Removing saved movies has not been connected yet."
-Opening movie details does not attempt a saved-membership lookup in this pending mode. Existing
-local saved collections remain available to the profile; the placeholder actions do not edit them.
-No local account or preference data is uploaded automatically.
+The default application connects movie search/details, Saved Movies, and community warning
+submissions to the existing Supabase project. Account/password/preference implementations and
+teammates' Swing layouts are retained. Save/Remove uses the existing cloud saved-movie adapter;
+community warning forms use the existing cloud community adapter. Rejected writes use existing
+failure views. A confirmed warning whose list refresh fails reports that it was submitted and
+asks the user to reopen the page rather than suggesting that the write failed.
+
+New records appear in `movie_saved_items` and `community_trigger_warnings`. Local `saved_movies.csv`
+and `~/.trigger-warnings/community.tsv` files are preserved without automatic upload. Warning
+JSON drafts remain under `~/.trigger-warnings/drafts/`. Comment submission is outside this change.
 
 The deployment sources are `supabase/functions/movie-api/` and
 `supabase/migrations/20261203011900_movie_backend.sql`. The migration creates only
@@ -613,36 +630,24 @@ file automatically activates the Maven `supabase` profile, which excludes `movie
 from the distributable JAR, including stale compiler output. `mvn -Psupabase clean verify` also
 selects that packaging profile explicitly; provide the public settings before distributing it.
 
-For the account team's future login, `MovieSupabaseBackend.savedMovies(currentUsername, sessions)`
-returns the existing `SavedMoviesDataAccessInterface`. `MovieSessionSource` supplies an immutable
-snapshot of the app username, Supabase user UUID, bearer token, and expiry from that login result.
-Missing, expired, or mismatched sessions fail before HTTP. Each request captures one owner/token
-pair so Alice's pending request cannot be reassigned to Bob. No cloud accounts are fabricated.
+`AppBuilder` adapts the existing Supabase login session to `MovieSessionSource` and shares the
+cloud saved-movie port with movie details and the profile decorator. The snapshot contains the
+username, Auth UUID, bearer token, and actual expiration from `expires_at` or `expires_in`.
+Missing, expired, or mismatched sessions fail before saved-movie HTTP requests. No token lifetime
+is invented for older sessions; users with expired credentials must sign in again.
 
-An end user signs in through this application's login screen, never the Supabase dashboard.
-The future account backend authenticates that app user and provides a token and the existing
-`auth.users.id` to the movie session port behind the scenes. The current CSV-only login does not
-create such a token; cloud saves therefore remain opt-in to the team's future login integration.
-There is no extra ID field in the existing `User` class. Saved rows reference Supabase's existing
-Auth UUID with `ON DELETE CASCADE`, and owner policies compare that UUID with `auth.uid()`.
-Deleting the actual Auth user removes its movies; recreating the same username gets a different
-UUID and cannot inherit them. Editing/resetting a local CSV does not delete a hosted Auth user.
+Each community screen captures the signed-in Auth UUID as its author. Its token callback rejects
+sign-out, account changes, and expiry, so an old screen cannot submit using another account's
+token. Existing category and warning lists come from Supabase. Logout clears the cloud session
+as well as the existing local session, even if remote session revocation is unavailable.
 
-For the local fallback, saved storage removes rows for accounts absent from the account port at
-startup and before collection operations. Known live renames are migrated before orphan cleanup,
-and normal restarts/password edits preserve the collection. Cleanup failures reject access instead
-of silently retaining reclaimable rows. There is no account deletion API in the current login
-code; external `users.csv` changes are loaded at the next restart. Deleting and recreating an
-identical username entirely between app runs cannot be distinguished from the original CSV
-account without a persistent identity or a deletion event; the cloud UUID addresses that limit.
+Saved rows reference `auth.users.id` with `ON DELETE CASCADE`, and owner policies compare that
+UUID with `auth.uid()`. Deleting an Auth user removes its saved movies; a replacement account
+cannot inherit them by reusing a username. Editing a local CSV does not delete a hosted account.
 
-Supply the ready port through `AppBuilder.withSavedMovies(store)` before installing search and
-profile use cases. The builder shares it with `MovieFeature.install(...)` and the
-`SavedMoviesProfileDataAccessObject` decorator. The explicit ready-store selection activates the
-real Save/Remove controls; `app.Main` keeps the pending dialog behavior until then. Cloud calls
-belong on a worker thread; the saved-movie controller already provides that dispatch. Profile
-loading also needs worker dispatch when connecting the cloud store. Metadata JSON remains
-available through `MovieJsonOutput`, and the reusable movie panel remains `MovieMetadataPanel`.
+`AppBuilder.withSavedMovies(store)` remains available for an alternate persistence port supplied
+before installing movie/profile use cases. The default already selects Supabase. Native metadata
+JSON remains available through `MovieJsonOutput`, and `MovieMetadataPanel` remains embeddable.
 
 In connected mode, a provider's missing-movie exception prepares the saved-movie failure view;
 storage, wrapped I/O, and invalid-response failures prepare the safe storage failure view. A
@@ -655,6 +660,25 @@ Java tests under `src/test/java/data_access/supabase/`,
 `src/test/java/interface_adapter/movie_api/MovieSessionSourceTest.java`, and
 `src/test/java/app/MovieSupabaseBackendTest.java` exercise transport, proxy, session, and saved-row
 contracts using local HTTP fixtures. No project account files or real credentials are used.
+
+Feature regression tests include `SupabaseSavedMovieHttpIntegrationTest`,
+`SupabaseSessionExpiryTest`, `SupabaseCommunityPersistenceIntegrationTest`,
+`CommunityCloudFailureViewTest`, and `SupabaseStorageApplicationIntegrationTest`. The last fixture
+uses the actual Swing controls and isolated child applications against a loopback Supabase contract,
+covering cloud save/read/remove, cross-account isolation, restart, warning submission, and rejected
+writes. It does not create hosted test accounts or modify real account files.
+
+Run the focused storage regression suite with:
+
+```sh
+mvn -Pcloud-storage-tests -Dcheckstyle.skip test
+```
+
+The explicit profile limits test compilation/execution to these feature checks and their existing
+regressions. Default builds retain the full test suite and Checkstyle enforcement. The starting
+branch already has legacy account/CSV test constructor/interface mismatches and project-wide
+Checkstyle failures; this change preserves teammates' formatting rather than rewriting their files.
+
 
 Backend tests use Node 24+, a development-only PostgreSQL/WASM engine, and the pinned Edge SDK:
 
