@@ -5,9 +5,11 @@ import interface_adapter.navigation.ViewSwitcher;
 import use_case.account.edit_trigger_profile.EditTriggerProfileOutputBoundary;
 import use_case.account.edit_trigger_profile.EditTriggerProfileOutputData;
 
+/**
+ * The Presenter for the EditTriggerProfile Use Case.
+ */
 public class EditTriggerProfilePresenter
         implements EditTriggerProfileOutputBoundary {
-
     private final EditTriggerProfileViewModel viewModel;
     private final ViewSwitcher viewSwitcher;
     private final Runnable refreshProfileOverview;
@@ -16,7 +18,6 @@ public class EditTriggerProfilePresenter
             EditTriggerProfileViewModel viewModel,
             ViewSwitcher viewSwitcher,
             Runnable refreshProfileOverview) {
-
         this.viewModel = Objects.requireNonNull(viewModel);
         this.viewSwitcher = Objects.requireNonNull(viewSwitcher);
         this.refreshProfileOverview =

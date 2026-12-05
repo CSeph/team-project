@@ -17,7 +17,6 @@ import java.awt.event.ActionListener;
  * The View for the Signup Use Case.
  */
 public class SignupView extends JPanel implements SignupViewModelListener {
-
     private final SignupViewModel signupViewModel;
 
     private final JTextField usernameInputField = new JTextField(25);

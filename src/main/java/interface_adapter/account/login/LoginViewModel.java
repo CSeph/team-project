@@ -14,10 +14,12 @@ public class LoginViewModel {
 
     private LoginState state = new LoginState();
 
+    // Getter
     public LoginState getState() {
         return this.state;
     }
 
+    // Setter
     public void setState(LoginState state) {
         this.state = state;
         notifyStateChanged();
