@@ -4,7 +4,6 @@ import entity.SeverityThreshold;
 import entity.TriggerCategory;
 import entity.location.TimeSpanLocation;
 import entity.location.TriggerLocation;
-import entity.location.UnspecifiedLocation;
 import entity.warning.ConsolidatedTriggerWarning;
 import entity.warning.TriggerWarning;
 import entity.warning.TriggerWarningEntry;
@@ -93,13 +92,21 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     this.locationRules = Objects.requireNonNull(locationRules, "locationRules must not be null");
   }
 
+  /**
+   * Turns raw reports into consolidated warnings, one per group of reports describing the same event.
+   *
+   * @param entries raw reports; may be null or empty
+   * @return an unmodifiable list of consolidated warnings, sorted by media and location
+   */
   @Override
   public List<ConsolidatedTriggerWarning> consolidate(List<TriggerWarningEntry> entries) {
     if (entries == null || entries.isEmpty()) {
       return List.of();
     }
+
     final Map<PartitionKey, List<TriggerWarningEntry>> partitions = partition(entries);
     final List<ConsolidatedTriggerWarning> result = new ArrayList<>();
+
     for (Map.Entry<PartitionKey, List<TriggerWarningEntry>> bucket : partitions.entrySet()) {
       final List<TriggerWarningEntry> group = new ArrayList<>(bucket.getValue());
       group.sort(BY_LOCATION_THEN_ID);
@@ -111,10 +118,17 @@ public class SmartWarningConsolidator implements WarningConsolidator {
         result.add(buildWarning(group));
       }
     }
+
     result.sort(RESULT_ORDER);
     return List.copyOf(result);
   }
 
+  /**
+   * Groups reports so that only reports that could describe the same event are compared.
+   *
+   * @param entries the raw reports
+   * @return a map from partition key to the reports with that key, in original order
+   */
   private static Map<PartitionKey, List<TriggerWarningEntry>> partition(
           List<TriggerWarningEntry> entries) {
     final Map<PartitionKey, List<TriggerWarningEntry>> partitions = new LinkedHashMap<>();
@@ -127,6 +141,10 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     return partitions;
   }
 
+  /**
+   * Identifies one partition: media item, trigger category, and whether the report has a
+   * specific location. Used as a map key, so it defines equals and hashCode.
+   */
   private static final class PartitionKey {
     private final String mediaId;
     private final TriggerCategory category;
@@ -149,7 +167,7 @@ public class SmartWarningConsolidator implements WarningConsolidator {
       final PartitionKey other = (PartitionKey) obj;
       return specified == other.specified
               && mediaId.equals(other.mediaId)
-              && category == other.category;
+              && category.equals(other.category);
     }
 
     @Override
@@ -158,10 +176,17 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     }
   }
 
+  /**
+   * Splits sorted timed reports into clusters of reports that describe the same event.
+   *
+   * @param sorted timed reports sorted by location
+   * @return the clusters, in order
+   */
   private List<List<TriggerWarningEntry>> splitIntoClusters(List<TriggerWarningEntry> sorted) {
     final List<List<TriggerWarningEntry>> clusters = new ArrayList<>();
     List<TriggerWarningEntry> current = null;
     long clusterMaxEnd = 0L;
+
     for (TriggerWarningEntry entry : sorted) {
       final TimeSpanLocation span = ConsolidationHelpers.asSpan(entry);
       if (current != null && belongsToCluster(entry, current, clusterMaxEnd)) {
@@ -177,18 +202,36 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     return clusters;
   }
 
+  /**
+   * Decides whether a report describes the same event as the open cluster, based on time gap,
+   * severity difference, and description similarity
+   *
+   * @param entry the next report
+   * @param cluster the reports already in the cluster
+   * @param clusterMaxEnd the latest end time in the cluster, in milliseconds
+   * @return true if the report should join the cluster
+   */
   private boolean belongsToCluster(
           TriggerWarningEntry entry, List<TriggerWarningEntry> cluster, long clusterMaxEnd) {
     final long gap = ConsolidationHelpers.asSpan(entry).getStartMillis() - clusterMaxEnd;
+
     if (gap > maxGapMillis) {
       return false;
     }
     if (severityConflicts(entry, cluster)) {
       return false;
     }
-    return !descriptionConflicts(entry, cluster);
+
+    final boolean overlapsCluster = gap <= 0;
+    return overlapsCluster || !descriptionConflicts(entry, cluster);
   }
 
+  /**
+   * Checks whether the report's severity is 2 or more levels away from any report in the cluster.
+   * @param entry the report being consolidated
+   * @param cluster the reports already in the cluster
+   * @return true if any cluster member's severity is too far from the report's
+   */
   private static boolean severityConflicts(
           TriggerWarningEntry entry, List<TriggerWarningEntry> cluster) {
     for (TriggerWarningEntry other : cluster) {
@@ -201,6 +244,14 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     return false;
   }
 
+  /**
+   * Checks whether the report's description clearly disagrees with the cluster, by comparing it to
+   * the most similar description in the cluster.
+   *
+   * @param entry the report being considered
+   * @param cluster the reports already in the cluster
+   * @return true if descriptions were compared and even the closest match is below the threshold
+   */
   private boolean descriptionConflicts(
           TriggerWarningEntry entry, List<TriggerWarningEntry> cluster) {
     final Set<String> mine = tokens(entry.getDescription());
@@ -220,6 +271,12 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     return comparedAny && bestSimilarity < minTextSimilarity;
   }
 
+  /**
+   * Splits text into distinct lowercase words.
+   *
+   * @param text the text to split
+   * @return the set of words; empty if the text has none
+   */
   private static Set<String> tokens(String text) {
     final Set<String> tokens = new HashSet<>();
     for (String token : text.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) {
@@ -230,6 +287,13 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     return tokens;
   }
 
+  /**
+   * Computes Jaccard similarity; shared words divided by total distinct words.
+   *
+   * @param a the first non-empty word set
+   * @param b the second non-empty word set
+   * @return similarity from 0.0 (nothing shared) to 1.0 (identical)
+   */
   private static double jaccard(Set<String> a, Set<String> b) {
     final Set<String> intersection = new HashSet<>(a);
     intersection.retainAll(b);
@@ -237,7 +301,7 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     return (double) intersection.size() / union;
   }
 
-  /** For each entry: how closely it matches the others in its cluster, in [0, 1]. */
+  /** For each entry: scores how closely it matches the others in its cluster, in [0, 1]. */
   private static double[] rawAgreement(List<TriggerWarningEntry> cluster) {
     final int n = cluster.size();
     final double[] raw = new double[n];
@@ -257,11 +321,13 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     return raw;
   }
 
+  /** Scores how closely two reports match: half from location, half from severity, in [0, 1] */
   private static double pairAgreement(TriggerWarningEntry a, TriggerWarningEntry b) {
     return PAIR_LOCATION_SHARE * locationAgreement(a.getLocation(), b.getLocation())
             + (1.0 - PAIR_LOCATION_SHARE) * severityAgreement(a.getSeverity(), b.getSeverity());
   }
 
+  /** Scores how much two locations overlap: shared time divided by the whole time range covered. */
   private static double locationAgreement(TriggerLocation a, TriggerLocation b) {
     if (a instanceof TimeSpanLocation && b instanceof TimeSpanLocation) {
       final TimeSpanLocation x = (TimeSpanLocation) a;
@@ -279,14 +345,24 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     return 1.0; // untimed entries all "agree" on location (they have none)
   }
 
+  /** Scores how close two severities are: 1.0 if equal, 0.0 for the lowest against the highest. */
   private static double severityAgreement(SeverityThreshold a, SeverityThreshold b) {
     final int maxDifference = Math.max(1, SeverityThreshold.values().length - 1);
     return 1.0 - (double) Math.abs(a.ordinal() - b.ordinal()) / maxDifference;
   }
 
+  /**
+   * Computes each report's share of influence in its cluster: 60% agreement, 40% review score,
+   * normalized so the weights add up to 1.
+   *
+   * @param cluster the reports in one cluster
+   * @param agreement each report's agreement score, in cluster order
+   * @return one weight per report, in cluster order, summing to 1
+   */
   private static double[] computeWeights(List<TriggerWarningEntry> cluster, double[] agreement) {
     final double[] weights = new double[cluster.size()];
     double total = 0.0;
+
     for (int i = 0; i < weights.length; i++) {
       final int[] checks = ConsolidationHelpers.reviewChecks(cluster.get(i));
       weights[i] =
@@ -294,12 +370,20 @@ public class SmartWarningConsolidator implements WarningConsolidator {
                       + REVIEW_SHARE * ConsolidationHelpers.reviewFactor(checks[0], checks[1]);
       total += weights[i];
     }
+
     for (int i = 0; i < weights.length; i++) {
       weights[i] /= total;
     }
+
     return weights;
   }
 
+  /**
+   * Merges one cluster of reports into a single consolidated warning.
+   *
+   * @param cluster the reports to merge; must not be empty
+   * @return the consolidated warning
+   */
   private ConsolidatedTriggerWarning buildWarning(List<TriggerWarningEntry> cluster) {
     final double[] agreement = rawAgreement(cluster);
     final double[] weights = computeWeights(cluster, agreement);
@@ -311,7 +395,7 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     final TriggerLocation location =
             first.getLocation().isSpecified()
                     ? locationRules.apply(first.getCategory()).merge(cluster, weights)
-                    : new UnspecifiedLocation();
+                    : first.getLocation();
     return new ConsolidatedTriggerWarning(
             "consolidated-" + first.getId(),
             first.getMediaId(),
@@ -323,6 +407,7 @@ public class SmartWarningConsolidator implements WarningConsolidator {
             ids);
   }
 
+  /** Computes the cluster's severity as the weighted average of its reports' severities, rounded. */
   private static SeverityThreshold combineSeverity(
           List<TriggerWarningEntry> cluster, double[] weights) {
     double weightedOrdinal = 0.0;
@@ -334,6 +419,7 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     return levels[Math.max(0, Math.min(levels.length - 1, index))];
   }
 
+  /** Chooses the description of the report with the highest weight; ties go to the earliest report. */
   private static String pickDescription(List<TriggerWarningEntry> cluster, double[] weights) {
     int best = 0;
     for (int i = 1; i < weights.length; i++) {
@@ -344,6 +430,7 @@ public class SmartWarningConsolidator implements WarningConsolidator {
     return cluster.get(best).getDescription();
   }
 
+  /** Computes a confidence score from 0 to 100 from the number of reports, how much they agree, and their reviews. */
   private static int computeConfidence(List<TriggerWarningEntry> cluster, double[] agreement) {
     double agreementSum = 0.0;
     for (double value : agreement) {
