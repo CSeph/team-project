@@ -77,6 +77,8 @@ public final class TriggerWarning {
      * @param createdAt submission timestamp, or null for older data without a timestamp
      * @param moviesReviewed distinct movies whose warnings the author has reviewed, if available
      * @param likesReceived likes on the author's named warnings, if available
+     * @throws IllegalArgumentException if the timestamps do not form a valid range
+     * @throws NullPointerException if a required identifier, category, description, or severity is null
      */
     public TriggerWarning(String id, String mediaId, String authorId, TriggerCategory category,
             Integer startSeconds, Integer endSeconds, String description,
@@ -104,7 +106,16 @@ public final class TriggerWarning {
         this.containsSpoilers = containsSpoilers;
     }
 
-    /** Timestamps may both be absent for a warning about the entire movie. */
+    /**
+     * Checks whether the timestamps can be stored on a warning.
+     * Both may be null for an entire-movie warning. Otherwise, the start must be
+     * nonnegative and the end must be at or after the start. The submission form
+     * applies a stricter rule and requires the end to be after the start.
+     *
+     * @param startSeconds start timestamp in seconds, or null for the entire movie
+     * @param endSeconds end timestamp in seconds, or null for the entire movie
+     * @return whether the timestamps represent a valid stored range
+     */
     public static boolean isValidTimeRange(Integer startSeconds, Integer endSeconds) {
         if (startSeconds == null || endSeconds == null) {
             return startSeconds == null && endSeconds == null;
@@ -116,6 +127,7 @@ public final class TriggerWarning {
         return id;
     }
 
+    /** Returns the media identifier supplied by the source, such as a DTDD item ID. */
     public String getMediaId() {
         return mediaId;
     }
