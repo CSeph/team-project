@@ -7,7 +7,6 @@ import use_case.account.change_password.ChangePasswordOutputData;
  * The Presenter for the Change Password Use Case.
  */
 public class ChangePasswordPresenter implements ChangePasswordOutputBoundary {
-
     private final LoggedInViewModel loggedInViewModel;
 
     public ChangePasswordPresenter(LoggedInViewModel loggedInViewModel) {

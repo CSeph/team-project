@@ -1,12 +1,24 @@
 package use_case.account.signup;
 
+/**
+ * The Signup Interactor.
+ */
 public class SignupInteractor implements SignupInputBoundary {
     /** Supabase Auth rejects shorter passwords, so the rule is checked here first. */
     public static final int MIN_PASSWORD_LENGTH = 6;
 
+    /** Gives access to operating user registration.*/
     private final SignupUserDataAccessInterface userDataAccessObject;
+
+    /** Handles the success and failure of signning up.*/
     private final SignupOutputBoundary userPresenter;
 
+    /**
+     * Creates a new signup interactor with the required data access and presentation dependencies.
+     *
+     * @param signupDataAccessInterface The interface for user registration.
+     * @param signupOutputBoundary The interface for presenting signup results.
+     */
     public SignupInteractor(
             SignupUserDataAccessInterface signupDataAccessInterface,
             SignupOutputBoundary signupOutputBoundary) {
