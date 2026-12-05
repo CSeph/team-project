@@ -3,6 +3,9 @@ import entity.location.TimeSpanLocation;
 import entity.location.TriggerLocation;
 import entity.warning.TriggerWarning;
 import entity.warning.TriggerWarningEntry;
+import entity.review.AccuracyReview;
+import entity.review.TimingReview;
+import entity.review.WarningReview;
 
 
 /** Small static helpers shared by the consolidator and its merge rules.*/
@@ -22,8 +25,58 @@ public class ConsolidationHelpers {
 
     /** Returns {goodChecks, totalChecks} for this entry's start (or end) timing reviews. */
     static int[] timingChecks(TriggerWarningEntry entry, boolean start) {
-        // TODO: count GOOD vs. all non-null startTiming/endTiming checks once WarningReview is known.
-        return new int[] {0, 0};
+        int good = 0;
+        int total = 0;
+        for (WarningReview review : entry.getReviews()) {
+            final TimingReview rating = start ? review.getStartTiming() : review.getEndTiming();
+            if (rating != null) {
+                total++;
+                if (rating == TimingReview.GOOD) {
+                    good++;
+                }
+            }
+        }
+        return new int[] {good, total};
+    }
+
+    /** Returns {goodChecks, totalChecks} across all non-null review dimensions on this entry. */
+    static int[] reviewChecks(TriggerWarningEntry entry) {
+        int good = 0;
+        int total = 0;
+        for (WarningReview review : entry.getReviews()) {
+            final TimingReview start = review.getStartTiming();
+            if (start != null) {
+                total++;
+                if (start == TimingReview.GOOD) {
+                    good++;
+                }
+            }
+
+            final TimingReview end = review.getEndTiming();
+            if (end != null) {
+                total++;
+                if (end == TimingReview.GOOD) {
+                    good++;
+                }
+            }
+
+            final AccuracyReview description = review.getDescriptionAccuracy();
+            if (description != null) {
+                total++;
+                if (description == AccuracyReview.ACCURATE) {
+                    good++;
+                }
+            }
+
+            final AccuracyReview severity = review.getSeverityAccuracy();
+            if (severity != null) {
+                total++;
+                if (severity == AccuracyReview.ACCURATE) {
+                    good++;
+                }
+            }
+        }
+        return new int[] {good, total};
     }
 
     static TimeSpanLocation asSpan(TriggerWarning entry) {

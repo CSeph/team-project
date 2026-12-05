@@ -14,7 +14,6 @@ import entity.review.WarningReview;
 import entity.warning.ConsolidatedTriggerWarning;
 import entity.warning.TriggerWarningEntry;
 import java.util.List;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /** Unit test specifications for {@link SmartWarningConsolidator}. */
@@ -22,7 +21,6 @@ class SmartWarningConsolidatorTest {
   private static final TriggerCategory VIOLENCE = new TriggerCategory("violence", "Violence");
 
   @Test
-  @Disabled("TODO: enable after implementing SmartWarningConsolidator.consolidate")
   void consolidatesOverlappingEntriesWithZeroReviewsWithoutReviewBias() {
     final SmartWarningConsolidator consolidator = new SmartWarningConsolidator();
     final TriggerWarningEntry first =
@@ -56,7 +54,6 @@ class SmartWarningConsolidatorTest {
   }
 
   @Test
-  @Disabled("TODO: enable after implementing SmartWarningConsolidator.consolidate")
   void separatesUnspecifiedLocationsAndDistantSpans() {
     final SmartWarningConsolidator consolidator = new SmartWarningConsolidator();
     final TriggerWarningEntry timed =
@@ -100,7 +97,6 @@ class SmartWarningConsolidatorTest {
   }
 
   @Test
-  @Disabled("TODO: enable after implementing SmartWarningConsolidator.consolidate")
   void singleReviewHasBoundedInfluenceComparedToClusterAgreement() {
     final SmartWarningConsolidator consolidator = new SmartWarningConsolidator();
     final WarningReview negativeSingleReview =
