@@ -2,6 +2,7 @@ package use_case.timeline;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import entity.SeverityThreshold;
@@ -16,7 +17,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import use_case.account.TriggerPreferencesDataAccessInterface;
 
@@ -26,7 +26,6 @@ class ViewTimelineInteractorTest {
   private static final TriggerCategory LOUD_NOISE = new TriggerCategory("noise", "Loud Noise");
 
   @Test
-  @Disabled("TODO: enable after implementing ViewTimelineInteractor.loadTimeline")
   void returnsCachedTimelineWhenInDateWithoutRecalculating() {
     final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
     final ConsolidatedTriggerWarning bloodLow =
@@ -68,7 +67,6 @@ class ViewTimelineInteractorTest {
   }
 
   @Test
-  @Disabled("TODO: enable after implementing ViewTimelineInteractor.loadTimeline")
   void recomputesAndSavesWhenStoredTimelineIsOutOfDate() {
     final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
     dao.timelines.put("m1", new MediaTimelineState("m1", List.of(), true));
@@ -93,6 +91,60 @@ class ViewTimelineInteractorTest {
     assertEquals(1, dao.saveTimelineCalls);
     assertFalse(dao.timelines.get("m1").isOutOfDate());
     assertTrue(presenter.lastWarnings.contains(recomputed));
+  }
+
+  @Test
+  void applyFilterUsesCategoryAndSeverityAndCanClearFilters() {
+    final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
+    final ConsolidatedTriggerWarning bloodLow =
+        warning("blood-low", BLOOD, SeverityThreshold.LOW);
+    final ConsolidatedTriggerWarning bloodHigh =
+        warning("blood-high", BLOOD, SeverityThreshold.HIGH);
+    final ConsolidatedTriggerWarning noiseHigh =
+        warning("noise-high", LOUD_NOISE, SeverityThreshold.HIGH);
+    dao.timelines.put(
+        "m1", new MediaTimelineState("m1", List.of(bloodLow, bloodHigh, noiseHigh), false));
+    final CapturingTimelinePresenter presenter = new CapturingTimelinePresenter();
+    final ViewTimelineInteractor interactor =
+        new ViewTimelineInteractor(
+            dao, new FakePreferencesDao(), entries -> List.of(), presenter);
+
+    interactor.applyFilter("m1", Set.of(BLOOD), SeverityThreshold.MEDIUM);
+
+    assertEquals(List.of(bloodHigh), presenter.lastWarnings);
+    assertEquals(Set.of(BLOOD), presenter.lastCategories);
+    assertEquals(SeverityThreshold.MEDIUM, presenter.lastMinSeverity);
+
+    interactor.applyFilter("m1", Set.of(), null);
+    assertEquals(List.of(bloodLow, bloodHigh, noiseHigh), presenter.lastWarnings);
+    assertTrue(presenter.lastCategories.isEmpty());
+    assertNull(presenter.lastMinSeverity);
+  }
+
+  @Test
+  void invalidMediaIdIsPresentedAsAnError() {
+    final CapturingTimelinePresenter presenter = new CapturingTimelinePresenter();
+    final ViewTimelineInteractor interactor =
+        new ViewTimelineInteractor(
+            new InMemoryTimelineDataAccess(), new FakePreferencesDao(), entries -> List.of(),
+            presenter);
+
+    interactor.loadTimeline("  ", null);
+
+    assertTrue(presenter.lastError != null && !presenter.lastError.isBlank());
+  }
+
+  private static ConsolidatedTriggerWarning warning(
+      String id, TriggerCategory category, SeverityThreshold severity) {
+    return new ConsolidatedTriggerWarning(
+        id,
+        "m1",
+        category,
+        severity,
+        new TimeSpanLocation(1_000L, 2_000L),
+        id,
+        80,
+        List.of(id));
   }
 
   private static final class InMemoryTimelineDataAccess implements TimelineDataAccess {
@@ -154,6 +206,9 @@ class ViewTimelineInteractorTest {
 
   private static final class CapturingTimelinePresenter implements TimelineOutputBoundary {
     List<ConsolidatedTriggerWarning> lastWarnings = List.of();
+    Set<TriggerCategory> lastCategories = Set.of();
+    SeverityThreshold lastMinSeverity;
+    String lastError;
 
     @Override
     public void presentTimeline(
@@ -162,9 +217,13 @@ class ViewTimelineInteractorTest {
         Set<TriggerCategory> activeCategories,
         SeverityThreshold minSeverity) {
       lastWarnings = warnings;
+      lastCategories = activeCategories;
+      lastMinSeverity = minSeverity;
     }
 
     @Override
-    public void presentError(String message) {}
+    public void presentError(String message) {
+      lastError = message;
+    }
   }
 }

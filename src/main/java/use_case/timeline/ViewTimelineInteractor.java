@@ -2,6 +2,13 @@ package use_case.timeline;
 
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
+import entity.TriggerPreference;
+import entity.media.MediaTimelineState;
+import entity.warning.ConsolidatedTriggerWarning;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import use_case.account.TriggerPreferencesDataAccessInterface;
@@ -40,39 +47,82 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
 
   @Override
   public void loadTimeline(String mediaId, String username) {
-    // TODO(uc7-load-1): Validate mediaId (presentError if null/blank).
-    //
-    // TODO(uc7-load-2): Read stored state:
-    //   MediaTimelineState state = timelineDataAccess.getTimeline(mediaId);
-    //
-    // TODO(uc7-load-3): If state == null || state.isOutOfDate():
-    //   - Fetch raw entries via timelineDataAccess.getRawWarnings(mediaId).
-    //   - Consolidate via warningConsolidator.consolidate(entries).
-    //   - Persist new timeline via timelineDataAccess.saveTimeline(mediaId, consolidated).
-    //   - Use consolidated list as the base warnings; otherwise use state.getWarnings().
-    //
-    // TODO(uc7-load-4): Resolve initial filter from preferencesDataAccess.getPreferences(username)
-    //   (gracefully fall back to empty category filter if username is null or lookup fails):
-    //   - Collect selected TriggerPreference entries (pref.isSelected()).
-    //   - Filter warnings: include warnings whose category is selected AND whose severity.ordinal()
-    //     >= matching preference's getSeverityThreshold().ordinal().
-    //   - Pass matching warnings and active filter state to timelinePresenter.presentTimeline(...).
-    throw new UnsupportedOperationException("TODO: implement ViewTimelineInteractor.loadTimeline");
+    if (mediaId == null || mediaId.isBlank()) {
+      timelinePresenter.presentError("Select a media item to view its trigger timeline.");
+      return;
+    }
+
+    try {
+      final List<ConsolidatedTriggerWarning> warnings = readOrRebuildTimeline(mediaId);
+      final Set<TriggerCategory> categories = new java.util.HashSet<>();
+      final Map<TriggerCategory, SeverityThreshold> thresholds = new HashMap<>();
+      if (username != null && !username.isBlank()) {
+        try {
+          final List<TriggerPreference> preferences = preferencesDataAccess.getPreferences(username);
+          if (preferences != null) {
+            for (TriggerPreference preference : preferences) {
+              if (preference != null && preference.isSelected()) {
+                categories.add(preference.getCategory());
+                thresholds.put(preference.getCategory(), preference.getSeverityThreshold());
+              }
+            }
+          }
+        } catch (RuntimeException ignored) {
+          categories.clear();
+          thresholds.clear();
+        }
+      }
+
+      final List<ConsolidatedTriggerWarning> filtered = new ArrayList<>();
+      for (ConsolidatedTriggerWarning warning : warnings) {
+        final SeverityThreshold threshold = thresholds.get(warning.getCategory());
+        if ((categories.isEmpty() || categories.contains(warning.getCategory()))
+            && (threshold == null
+                || warning.getSeverity().ordinal() >= threshold.ordinal())) {
+          filtered.add(warning);
+        }
+      }
+      timelinePresenter.presentTimeline(mediaId, filtered, categories, null);
+    } catch (RuntimeException exception) {
+      timelinePresenter.presentError("The trigger timeline could not be loaded.");
+    }
   }
 
   @Override
   public void applyFilter(
       String mediaId, Set<TriggerCategory> categories, SeverityThreshold minSeverity) {
-    // TODO(uc7-filter-1): Validate mediaId (presentError if null/blank).
-    //
-    // TODO(uc7-filter-2): Read consolidated timeline (from timelineDataAccess.getTimeline(mediaId),
-    //   or consolidate & save if missing/out of date just like loadTimeline).
-    //
-    // TODO(uc7-filter-3): Filter warnings against provided categories (empty => all categories) and
-    //   minSeverity (null => any severity, else warning.getSeverity().ordinal() >= minSeverity).
-    //
-    // TODO(uc7-filter-4): Call timelinePresenter.presentTimeline(mediaId, filtered, categories,
-    //   minSeverity).
-    throw new UnsupportedOperationException("TODO: implement ViewTimelineInteractor.applyFilter");
+    if (mediaId == null || mediaId.isBlank()) {
+      timelinePresenter.presentError("Select a media item to view its trigger timeline.");
+      return;
+    }
+
+    try {
+      final List<ConsolidatedTriggerWarning> warnings = readOrRebuildTimeline(mediaId);
+      final Set<TriggerCategory> activeCategories =
+          categories == null ? Set.of() : Set.copyOf(categories);
+      final List<ConsolidatedTriggerWarning> filtered = new ArrayList<>();
+      for (ConsolidatedTriggerWarning warning : warnings) {
+        if ((activeCategories.isEmpty() || activeCategories.contains(warning.getCategory()))
+            && (minSeverity == null
+                || warning.getSeverity().ordinal() >= minSeverity.ordinal())) {
+          filtered.add(warning);
+        }
+      }
+      timelinePresenter.presentTimeline(mediaId, filtered, activeCategories, minSeverity);
+    } catch (RuntimeException exception) {
+      timelinePresenter.presentError("The trigger timeline could not be loaded.");
+    }
+  }
+
+  private List<ConsolidatedTriggerWarning> readOrRebuildTimeline(String mediaId) {
+    final MediaTimelineState state = timelineDataAccess.getTimeline(mediaId);
+    if (state != null && !state.isOutOfDate()) {
+      return state.getWarnings();
+    }
+
+    final List<ConsolidatedTriggerWarning> consolidated =
+        warningConsolidator.consolidate(timelineDataAccess.getRawWarnings(mediaId));
+    timelineDataAccess.saveTimeline(mediaId, consolidated);
+    return consolidated;
   }
 }

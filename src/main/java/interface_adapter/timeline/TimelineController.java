@@ -29,8 +29,6 @@ public class TimelineController {
    * @param username current logged-in username, or {@code null}
    */
   public void loadTimeline(String mediaId, String username) {
-    // TODO(controller-timeline-1): Call viewTimelineInteractor.loadTimeline(mediaId, username).
-    //   (Can be wrapped asynchronously later if needed without changing the interactor.)
     viewTimelineInteractor.loadTimeline(mediaId, username);
   }
 
@@ -43,7 +41,6 @@ public class TimelineController {
    */
   public void applyFilter(
       String mediaId, Set<TriggerCategory> categories, SeverityThreshold minSeverity) {
-    // TODO(controller-timeline-2): Call viewTimelineInteractor.applyFilter(...).
     viewTimelineInteractor.applyFilter(mediaId, categories, minSeverity);
   }
 }

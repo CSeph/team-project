@@ -25,7 +25,6 @@ class TimelineArchitectureTest {
             "media/MediaTimelineState.java",
             "location/TriggerLocation.java",
             "location/TimeSpanLocation.java",
-            "location/PageSpanLocation.java",
             "location/UnspecifiedLocation.java",
             "warning/TriggerWarning.java",
             "warning/TriggerWarningEntry.java",

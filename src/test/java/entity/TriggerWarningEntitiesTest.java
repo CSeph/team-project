@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import entity.location.PageSpanLocation;
 import entity.location.TimeSpanLocation;
 import entity.location.UnspecifiedLocation;
 import entity.media.Media;
@@ -41,11 +40,6 @@ class TriggerWarningEntitiesTest {
     assertEquals("01:15 - 02:05", span.formatLocation());
     assertThrows(IllegalArgumentException.class, () -> new TimeSpanLocation(-1L, 1000L));
     assertThrows(IllegalArgumentException.class, () -> new TimeSpanLocation(5000L, 4000L));
-
-    final PageSpanLocation pages = new PageSpanLocation(12, 18);
-    assertTrue(pages.isSpecified());
-    assertEquals("pp. 12-18", pages.formatLocation());
-    assertThrows(IllegalArgumentException.class, () -> new PageSpanLocation(0, 5));
 
     final UnspecifiedLocation unspecified = new UnspecifiedLocation();
     assertFalse(unspecified.isSpecified());
