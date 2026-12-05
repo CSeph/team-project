@@ -7,17 +7,18 @@ import java.util.List;
  * The View Model for the Logged In View.
  */
 public class LoggedInViewModel {
-
     private final List<LoggedInViewModelListener> listeners = new ArrayList<>();
 
     public static final String VIEW_NAME = "logged in";
 
     private LoggedInState state = new LoggedInState();
 
+    // Getter
     public LoggedInState getState() {
         return this.state;
     }
 
+    // Setter
     public void setState(LoggedInState state) {
         this.state = state;
     }

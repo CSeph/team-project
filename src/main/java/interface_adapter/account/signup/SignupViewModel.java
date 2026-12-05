@@ -7,7 +7,6 @@ import java.util.List;
  * The ViewModel for the Signup View.
  */
 public class SignupViewModel {
-
     public static final String TITLE_LABEL = "Create an Account";
     public static final String USERNAME_LABEL = "Choose username";
     public static final String PASSWORD_LABEL = "Choose password";
@@ -22,10 +21,12 @@ public class SignupViewModel {
 
     private SignupState state = new SignupState();
 
+    // Getter
     public SignupState getState() {
         return this.state;
     }
 
+    // Setter
     public void setState(SignupState state) {
         this.state = state;
         notifyStateChanged();
