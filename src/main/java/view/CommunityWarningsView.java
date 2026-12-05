@@ -150,6 +150,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         }
     }
 
+    /** Connects the details button to the signed-in account’s like action. */
     public void setLikeAction(Function<String, Boolean> likeAction) {
         warningDetails.setLikeAction(likeAction);
     }

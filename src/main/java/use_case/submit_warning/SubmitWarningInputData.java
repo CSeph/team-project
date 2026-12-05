@@ -76,6 +76,7 @@ public final class SubmitWarningInputData {
         return endSeconds;
     }
 
+    /** Reports whether the author opted to hide their identity on this warning. */
     public boolean isAnonymous() {
         return anonymous;
     }

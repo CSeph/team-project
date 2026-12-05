@@ -184,6 +184,7 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
         }
     }
 
+    /** Maps the public warning record and discards identity on anonymous responses. */
     private TriggerWarning decodeWarning(JSONObject row) {
         boolean anonymous = row.optBoolean("is_anonymous");
         return new TriggerWarning(row.getString("id"), row.getString("media_id"),
@@ -195,6 +196,12 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
                 seconds(row, "movies_reviewed"), seconds(row, "likes_received"));
     }
 
+    /**
+     * Records a like under the signed-in account.
+     *
+     * @param warningId the warning receiving the like
+     * @return true if a new like was saved, or false if the account already liked the warning
+     */
     public boolean likeWarning(String warningId) {
         return insert("community_warning_likes", new JSONObject().put("warning_id", warningId), "23505");
     }

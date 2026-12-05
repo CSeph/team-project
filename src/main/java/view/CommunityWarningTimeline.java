@@ -40,6 +40,12 @@ final class CommunityWarningTimeline extends JPanel {
     track.setToolTipText("");
   }
 
+  /**
+   * Replaces the displayed reports and sets the time scale for the selected movie.
+   *
+   * @param reports movie-scoped reports, or null when Community access is unavailable
+   * @param runtime movie duration in seconds, or zero when the duration is unknown
+   */
   void setWarnings(List<TriggerWarning> reports, double runtime) {
     warnings = reports == null ? List.of() : List.copyOf(reports);
     int lastEnd = warnings.stream().map(TriggerWarning::getEndSeconds)

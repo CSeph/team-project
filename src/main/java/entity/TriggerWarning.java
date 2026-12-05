@@ -60,6 +60,24 @@ public final class TriggerWarning {
                 containsSpoilers, authorName, false, null, null, null);
     }
 
+    /**
+     * Creates a stored or displayed warning with optional display metadata.
+     *
+     * @param id warning identifier
+     * @param mediaId stable identifier from the movie source
+     * @param authorId account identifier for storage, or an empty value for a masked read
+     * @param category reported trigger category
+     * @param startSeconds start time in seconds, or null for an entire-movie warning
+     * @param endSeconds end time in seconds, or null for an entire-movie warning
+     * @param description description entered by the reporter
+     * @param severity reporter-selected severity
+     * @param containsSpoilers whether readers must explicitly reveal the description
+     * @param authorName display username, or null if unavailable
+     * @param anonymous whether the reporter chose to hide their identity
+     * @param createdAt submission timestamp, or null for older data without a timestamp
+     * @param moviesReviewed distinct movies whose warnings the author has reviewed, if available
+     * @param likesReceived likes on the author's named warnings, if available
+     */
     public TriggerWarning(String id, String mediaId, String authorId, TriggerCategory category,
             Integer startSeconds, Integer endSeconds, String description,
             SeverityThreshold severity, boolean containsSpoilers, String authorName,
@@ -106,6 +124,7 @@ public final class TriggerWarning {
         return authorId;
     }
 
+    /** Returns the display username or the anonymous or unavailable label. */
     public String getAuthorName() {
         return anonymous ? "Anonymous" : authorName;
     }
