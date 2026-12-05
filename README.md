@@ -540,6 +540,9 @@ The shared Supabase database has tables for categories, warnings, comments, and 
 Open `pom.xml` as a Maven project in IntelliJ and select a Java SDK version 11 or newer.
 Select **Main (Supabase)** from the run configuration dropdown and click Run. The shared
 configuration is `.run/Main_Supabase.run.xml`; it uses the bundled public project settings.
+Build the production classes first using the package command below. The run configuration skips
+IntelliJ's automatic Make step because it compiles the unrelated legacy account/profile tests,
+which currently use outdated interfaces.
 
 Running `app.Main` directly also works without manually entering environment variables:
 `SupabaseConfig` loads the existing `movie-supabase.properties` resource. Deployment overrides
