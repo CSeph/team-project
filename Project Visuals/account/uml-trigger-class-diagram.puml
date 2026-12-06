@@ -4,43 +4,68 @@ skinparam classAttributeIconSize 0
 skinparam nodesep 55
 skinparam linetype ortho
 skinparam packageStyle rectangle
+
 skinparam package {
   FontColor black
   BorderColor white
   TitleAlignment right
 }
+
 skinparam class {
   BackgroundColor white
   FontColor black
   BorderColor black
 }
+
 hide empty members
 
-title Account Management - Use Cases 1-3 (Selected Members)
+title Account Related Classes (Use Cases 1-3 Selected Members)
 
-' Scope:
+' =====================================================
+' SCOPE
+' =====================================================
+'
 ' Use Case 1 - Create Account
 ' Use Case 2 - Login to an Account
 ' Use Case 3 - Edit Trigger Profile Settings
 '
-' Logout is a related account action, but is documented under
-' the Profile Overview use case rather than Use Case 1-3.
-'
-' Selected account classes and members are shown.
-' Profile picture saving uses local storage, not Supabase Storage.
-
 ' =====================================================
 ' FRAMEWORKS & DRIVERS - VIEWS
 ' =====================================================
 
 package "Frameworks & Drivers\nSwing - Views" as Views #E8F4FA {
 
-  class SignupView
+  class SignupView {
+    - signupViewModel: SignupViewModel
+    - signupController: SignupController
+    - loginController: LoginController
+    + SignupView(signupViewModel: SignupViewModel)
+    + stateChanged(): void
+    + setSignupController(controller: SignupController): void
+    + setLoginController(controller: LoginController): void
+    + resetFields(): void
+  }
 
-  class LoginView
+  class LoginView {
+    - loginViewModel: LoginViewModel
+    - loginController: LoginController
+    + LoginView(loginViewModel: LoginViewModel)
+    + stateChanged(): void
+    + setLoginController(controller: LoginController): void
+    + resetFields(): void
+  }
 
-  class EditTriggerProfileView
-
+  class EditTriggerProfileView {
+    - viewModel: EditTriggerProfileViewModel
+    - loginController: LoginController
+    - controller: EditTriggerProfileController
+    - cancelAction: Runnable
+    + EditTriggerProfileView(viewModel: EditTriggerProfileViewModel)
+    + stateChanged(): void
+    + setController(controller: EditTriggerProfileController): void
+    + setLoginController(controller: LoginController): void
+    + setCancelAction(cancelAction: Runnable): void
+  }
 }
 
 ' =====================================================
@@ -48,15 +73,16 @@ package "Frameworks & Drivers\nSwing - Views" as Views #E8F4FA {
 ' =====================================================
 
 package "Interface Adapters\nRequest" as Request #E8F5E9 {
-
   class SignupController {
     - userSignupUseCaseInteractor: SignupInputBoundary
+    + SignupController(interactor: SignupInputBoundary)
     + execute(username: String, password1: String, password2: String): void
     + switchToLoginView(): void
   }
 
   class LoginController {
     - loginUseCaseInteractor: LoginInputBoundary
+    + LoginController(interactor: LoginInputBoundary)
     + execute(username: String, password: String): void
     + switchToSignupView(): void
     + switchToSearchMovieView(): void
@@ -64,12 +90,14 @@ package "Interface Adapters\nRequest" as Request #E8F5E9 {
 
   class EditTriggerProfileController {
     - interactor: EditTriggerProfileInputBoundary
+    + EditTriggerProfileController(interactor: EditTriggerProfileInputBoundary)
     + loadPreferences(): void
     + savePreferences(inputData: EditTriggerProfileInputData): void
   }
 
   class ChangePasswordController {
     - userChangePasswordUseCaseInteractor: ChangePasswordInputBoundary
+    + ChangePasswordController(interactor: ChangePasswordInputBoundary)
     + execute(password: String, username: String): void
   }
 }
@@ -80,29 +108,180 @@ package "Interface Adapters\nRequest" as Request #E8F5E9 {
 
 package "Interface Adapters\nPresentation" as Presentation #E8F5E9 {
 
+  ' -------------------------------
+  ' SIGNUP PRESENTATION
+  ' -------------------------------
+
   class SignupPresenter {
+    - signupViewModel: SignupViewModel
+    - viewManagerModel: ViewManagerModel
+    + prepareSuccessView(response: SignupOutputData): void
+    + prepareFailView(error: String): void
+    + prepareFailView(error: String, field: SignupField): void
+    + switchToLoginView(): void
   }
 
   class SignupViewModel {
+    - listeners: List<SignupViewModelListener>
+    - state: SignupState
+    - resetRequested: boolean
+    + getState(): SignupState
+    + setState(state: SignupState): void
+    + addListener(listener: SignupViewModelListener): void
+    + notifyStateChanged(): void
+    + requestReset(): void
+    + isResetRequested(): boolean
+    + clearResetRequest(): void
   }
 
+  class SignupState {
+    - username: String
+    - usernameError: String
+    - password: String
+    - passwordError: String
+    - repeatPassword: String
+    - repeatPasswordError: String
+    + getUsername(): String
+    + getUsernameError(): String
+    + getPassword(): String
+    + getPasswordError(): String
+    + getRepeatPassword(): String
+    + getRepeatPasswordError(): String
+    + setUsername(username: String): void
+    + setUsernameError(error: String): void
+    + setPassword(password: String): void
+    + setPasswordError(error: String): void
+    + setRepeatPassword(password: String): void
+    + setRepeatPasswordError(error: String): void
+  }
+
+  interface SignupViewModelListener {
+    + stateChanged(): void
+  }
+
+  ' -------------------------------
+  ' LOGIN PRESENTATION
+  ' -------------------------------
+
   class LoginPresenter {
+    - loginViewModel: LoginViewModel
+    - loggedInViewModel: LoggedInViewModel
+    - viewManagerModel: ViewManagerModel
+    + prepareSuccessView(response: LoginOutputData): void
+    + prepareFailView(error: String): void
+    + switchToSignupView(): void
+    + switchToSearchMovieView(): void
   }
 
   class LoginViewModel {
+    - listeners: List<LoginViewModelListener>
+    - state: LoginState
+    + getState(): LoginState
+    + setState(state: LoginState): void
+    + addListener(listener: LoginViewModelListener): void
+    + notifyStateChanged(): void
   }
 
+  class LoginState {
+    - username: String
+    - loginError: String
+    - password: String
+    + getUsername(): String
+    + getLoginError(): String
+    + getPassword(): String
+    + setUsername(username: String): void
+    + setLoginError(error: String): void
+    + setPassword(password: String): void
+  }
+
+  interface LoginViewModelListener {
+    + stateChanged(): void
+  }
+
+  ' -------------------------------
+  ' EDIT TRIGGER PROFILE PRESENTATION
+  ' -------------------------------
+
   class EditTriggerProfilePresenter {
+    - viewModel: EditTriggerProfileViewModel
+    - viewSwitcher: ViewSwitcher
+    - refreshProfileOverview: Runnable
+    + prepareSuccessView(outputData: EditTriggerProfileOutputData): void
+    + prepareSaveSuccessView(): void
+    + prepareFailView(errorMessage: String): void
   }
 
   class EditTriggerProfileViewModel {
+    - listeners: List<EditTriggerProfileViewModelListener>
+    - state: EditTriggerProfileState
+    + getState(): EditTriggerProfileState
+    + setState(state: EditTriggerProfileState): void
+    + addListener(listener: EditTriggerProfileViewModelListener): void
+    + notifyStateChanged(): void
   }
 
+  class EditTriggerProfileState {
+    - availableCategories: List<TriggerCategory>
+    - triggerProfile: TriggerProfile
+    - username: String
+    - profilePicturePath: String
+    - errorMessage: String
+    + getAvailableCategories(): List<TriggerCategory>
+    + getTriggerProfile(): TriggerProfile
+    + getUsername(): String
+    + getProfilePicturePath(): String
+    + getErrorMessage(): String
+    + setAvailableCategories(categories: List<TriggerCategory>): void
+    + setTriggerProfile(profile: TriggerProfile): void
+    + setUsername(username: String): void
+    + setProfilePicturePath(path: String): void
+    + setErrorMessage(message: String): void
+    + reset(): void
+  }
+
+  interface EditTriggerProfileViewModelListener {
+    + stateChanged(): void
+  }
+
+  ' -------------------------------
+  ' RELATED PASSWORD PRESENTATION
+  ' -------------------------------
+
   class ChangePasswordPresenter {
+    - loggedInViewModel: LoggedInViewModel
+    + prepareSuccessView(outputData: ChangePasswordOutputData): void
+    + prepareFailView(error: String): void
   }
 
   class LoggedInViewModel {
+    - listeners: List<LoggedInViewModelListener>
+    - state: LoggedInState
+    + getState(): LoggedInState
+    + setState(state: LoggedInState): void
+    + addListener(listener: LoggedInViewModelListener): void
+    + notifyStateChanged(): void
+    + notifyPasswordChangeUpdate(): void
   }
+
+  class LoggedInState {
+    - username: String
+    - password: String
+    - passwordError: String
+    + getUsername(): String
+    + getPassword(): String
+    + getPasswordError(): String
+    + setUsername(username: String): void
+    + setPassword(password: String): void
+    + setPasswordError(error: String): void
+  }
+
+  interface LoggedInViewModelListener {
+    + stateChanged(): void
+    + passwordChanged(): void
+  }
+
+  class ViewManagerModel
+  interface ViewSwitcher
 }
 
 ' =====================================================
@@ -112,16 +291,19 @@ package "Interface Adapters\nPresentation" as Presentation #E8F5E9 {
 package "Application Business Rules\nuse_case.account" as Application #FFF0DA {
 
   ' -------------------------------
-  ' USE CASE 1 - SIGN UP
+  ' USE CASE 1 - SIGNUP
   ' -------------------------------
 
   interface SignupInputBoundary {
     + execute(inputData: SignupInputData): void
+    + switchToLoginView(): void
   }
 
   interface SignupOutputBoundary {
     + prepareSuccessView(outputData: SignupOutputData): void
-    + prepareFailView(message: String): void
+    + prepareFailView(errorMessage: String): void
+    + prepareFailView(errorMessage: String, field: SignupField): void
+    + switchToLoginView(): void
   }
 
   interface SignupUserDataAccessInterface {
@@ -132,10 +314,24 @@ package "Application Business Rules\nuse_case.account" as Application #FFF0DA {
     - userDataAccessObject: SignupUserDataAccessInterface
     - userPresenter: SignupOutputBoundary
     + execute(inputData: SignupInputData): void
+    + switchToLoginView(): void
   }
 
-  class SignupInputData
-  class SignupOutputData
+  class SignupInputData {
+    - username: String
+    - password: String
+    - repeatPassword: String
+    ~ getUsername(): String
+    ~ getPassword(): String
+    + getRepeatPassword(): String
+  }
+
+  class SignupOutputData {
+    - username: String
+    + getUsername(): String
+  }
+
+  enum SignupField
 
   ' -------------------------------
   ' USE CASE 2 - LOGIN
@@ -143,56 +339,94 @@ package "Application Business Rules\nuse_case.account" as Application #FFF0DA {
 
   interface LoginInputBoundary {
     + execute(inputData: LoginInputData): void
+    + switchToSignupView(): void
+    + switchToSearchMovieView(): void
   }
 
   interface LoginOutputBoundary {
     + prepareSuccessView(outputData: LoginOutputData): void
-    + prepareFailView(message: String): void
+    + prepareFailView(errorMessage: String): void
+    + switchToSignupView(): void
+    + switchToSearchMovieView(): void
   }
 
   interface LoginAuthenticationDataAccessInterface {
-    + authenticate(username: String, password: String): boolean
+    + authenticate(username: String, password: String): void
   }
 
   class LoginInteractor {
     - userDataAccessObject: LoginAuthenticationDataAccessInterface
     - loginPresenter: LoginOutputBoundary
     + execute(inputData: LoginInputData): void
+    + switchToSignupView(): void
+    + switchToSearchMovieView(): void
   }
 
-  class LoginInputData
-  class LoginOutputData
+  class LoginInputData {
+    - username: String
+    - password: String
+    ~ getUsername(): String
+    ~ getPassword(): String
+  }
+
+  class LoginOutputData {
+    - username: String
+    + getUsername(): String
+  }
 
   ' -------------------------------
   ' USE CASE 3 - EDIT TRIGGER PROFILE
   ' -------------------------------
 
   interface EditTriggerProfileInputBoundary {
-    + loadPreferences()
-    + savePreferences(inputData: EditTriggerProfileInputData)
+    + loadPreferences(): void
+    + savePreferences(inputData: EditTriggerProfileInputData): void
   }
 
   interface EditTriggerProfileOutputBoundary {
-    + prepareSuccessView(outputData: EditTriggerProfileOutputData)
-    + prepareFailView(message: String)
+    + prepareSuccessView(outputData: EditTriggerProfileOutputData): void
+    + prepareSaveSuccessView(): void
+    + prepareFailView(errorMessage: String): void
   }
 
   interface TriggerProfileDataAccessInterface {
     + getCurrentUsername(): String
+    + getAvailableTriggerCategories(): List<TriggerCategory>
     + getTriggerProfile(username: String): TriggerProfile
-    + saveTriggerProfile(username: String, triggerProfile: TriggerProfile)
-    + saveAccountSettings(...)
+    + saveTriggerProfile(username: String, triggerProfile: TriggerProfile): void
+    + saveAccountSettings(currentUsername: String, newUsername: String, newPassword: String, selectedProfilePicturePath: String, triggerProfile: TriggerProfile): void
   }
 
   class EditTriggerProfileInteractor {
     - dataAccess: TriggerProfileDataAccessInterface
     - presenter: EditTriggerProfileOutputBoundary
-    + loadPreferences()
-    + savePreferences(inputData: EditTriggerProfileInputData)
+    + loadPreferences(): void
+    + savePreferences(inputData: EditTriggerProfileInputData): void
   }
 
-  class EditTriggerProfileInputData
-  class EditTriggerProfileOutputData
+  class EditTriggerProfileInputData {
+    - currentUsername: String
+    - newUsername: String
+    - newPassword: String
+    - selectedProfilePicturePath: String
+    - triggerProfile: TriggerProfile
+    + getCurrentUsername(): String
+    + getNewUsername(): String
+    + getNewPassword(): String
+    + getSelectedProfilePicturePath(): String
+    + getTriggerProfile(): TriggerProfile
+  }
+
+  class EditTriggerProfileOutputData {
+    - availableTriggers: List<TriggerCategory>
+    - triggerProfile: TriggerProfile
+    - username: String
+    + getAvailableTriggers(): List<TriggerCategory>
+    + getTriggerProfile(): TriggerProfile
+    + getUsername(): String
+  }
+
+  class TriggerProfileDataAccessException
 
   ' -------------------------------
   ' RELATED PASSWORD CHANGE
@@ -204,7 +438,7 @@ package "Application Business Rules\nuse_case.account" as Application #FFF0DA {
 
   interface ChangePasswordOutputBoundary {
     + prepareSuccessView(outputData: ChangePasswordOutputData): void
-    + prepareFailView(message: String): void
+    + prepareFailView(errorMessage: String): void
   }
 
   interface ChangePasswordUserDataAccessInterface {
@@ -217,8 +451,17 @@ package "Application Business Rules\nuse_case.account" as Application #FFF0DA {
     + execute(inputData: ChangePasswordInputData): void
   }
 
-  class ChangePasswordInputData
-  class ChangePasswordOutputData
+  class ChangePasswordInputData {
+    - password: String
+    - username: String
+    ~ getPassword(): String
+    ~ getUsername(): String
+  }
+
+  class ChangePasswordOutputData {
+    - username: String
+    + getUsername(): String
+  }
 }
 
 ' =====================================================
@@ -230,12 +473,12 @@ package "Interface Adapters\nPersistence - Supabase" as Persistence #E8F5E9 {
   class SupabaseSignupUserDataAccessObject {
     - authDataAccessObject: SupabaseAuthDataAccessObject
     - profileDataAccessObject: SupabaseProfileDataAccessObject
-    + signUp(username: String, password: String)
+    + signUp(username: String, password: String): void
   }
 
   class SupabaseLoginUserDataAccessObject {
     - authDataAccessObject: SupabaseAuthDataAccessObject
-    + authenticate(username: String, password: String)
+    + authenticate(username: String, password: String): void
   }
 
   class SupabaseAuthDataAccessObject {
@@ -247,20 +490,22 @@ package "Interface Adapters\nPersistence - Supabase" as Persistence #E8F5E9 {
     + getCurrentSession(): SupabaseSession
     + getCurrentUsername(): String
     + getCurrentUserId(): String
+    + updateCurrentUsername(newUsername: String): void
+    + isCurrentPassword(password: String): boolean
   }
 
   class SupabaseProfileDataAccessObject {
     - httpClient: SupabaseHttpClient
     - authDataAccessObject: SupabaseAuthDataAccessObject
     + usernameExists(username: String): boolean
-    + createProfile(session: SupabaseSession)
-    + updateUsername(session: SupabaseSession, newUsername: String)
+    + createProfile(session: SupabaseSession): void
+    + updateUsername(session: SupabaseSession, newUsername: String): void
   }
 
   class SupabaseChangePasswordUserDataAccessObject {
     - authDataAccessObject: SupabaseAuthDataAccessObject
     - httpClient: SupabaseHttpClient
-    + changePassword(newPassword: String)
+    + changePassword(newPassword: String): void
   }
 
   class SupabaseTriggerProfileDataAccessObject {
@@ -269,10 +514,10 @@ package "Interface Adapters\nPersistence - Supabase" as Persistence #E8F5E9 {
     - profileDataAccessObject: SupabaseProfileDataAccessObject
     - changePasswordDataAccessObject: SupabaseChangePasswordUserDataAccessObject
     + getCurrentUsername(): String
-    + getAvailableTriggerCategories()
+    + getAvailableTriggerCategories(): List<TriggerCategory>
     + getTriggerProfile(username: String): TriggerProfile
-    + saveTriggerProfile(username: String, triggerProfile: TriggerProfile)
-    + saveAccountSettings(...)
+    + saveTriggerProfile(username: String, triggerProfile: TriggerProfile): void
+    + saveAccountSettings(currentUsername: String, newUsername: String, newPassword: String, selectedProfilePicturePath: String, triggerProfile: TriggerProfile): void
   }
 }
 
@@ -281,10 +526,12 @@ package "Interface Adapters\nPersistence - Profile Picture" as Picture #E8F5E9 {
   class ProfilePictureSavingTriggerProfileDataAccessObject {
     - settings: TriggerProfileDataAccessInterface
     - pictures: LocalProfilePictureStore
-    - currentUserId: Supplier
+    - currentUserId: Supplier<String>
     + getCurrentUsername(): String
+    + getAvailableTriggerCategories(): List<TriggerCategory>
     + getTriggerProfile(username: String): TriggerProfile
-    + saveAccountSettings(...)
+    + saveTriggerProfile(username: String, triggerProfile: TriggerProfile): void
+    + saveAccountSettings(currentUsername: String, newUsername: String, newPassword: String, selectedProfilePicturePath: String, triggerProfile: TriggerProfile): void
   }
 
   class LocalProfilePictureStore {
@@ -304,6 +551,8 @@ package "Frameworks & Drivers\nHTTP" as Transport #E8F4FA {
     - httpClient: HttpClient
     - baseUrl: String
     - apiKey: String
+    - requestTimeout: Duration
+    + request(method: String, relativePath: String, accessToken: String, body: String, prefer: String): HttpResponse<String>
   }
 
   class SupabaseSession {
@@ -315,6 +564,9 @@ package "Frameworks & Drivers\nHTTP" as Transport #E8F4FA {
     + getUserId(): String
     + getUsername(): String
     + getAccessToken(): String
+    + getRefreshToken(): String
+    + getExpiresAt(): Instant
+    + withUsername(newUsername: String): SupabaseSession
   }
 }
 
@@ -335,10 +587,11 @@ package "Enterprise Business Rules\nentity" as Enterprise #FFF8D5 {
     + getPassword(): String
     + getProfilePicturePath(): String
     + getAccountInfo(): TriggerProfile
-    + setName(name: String)
-    + setPassword(password: String)
-    + setProfilePicturePath(path: String)
-    + setAccountInfo(accountInfo: TriggerProfile)
+    + setId(id: String): void
+    + setName(name: String): void
+    + setPassword(password: String): void
+    + setProfilePicturePath(path: String): void
+    + setAccountInfo(accountInfo: TriggerProfile): void
   }
 
   class UserFactory {
@@ -350,12 +603,18 @@ package "Enterprise Business Rules\nentity" as Enterprise #FFF8D5 {
     - accountCreated: LocalDateTime
     - numLikes: int
     - numMovieRatings: int
-    - preferences: Map
+    - preferences: Map<TriggerCategory, TriggerPreference>
+    + getAccountCreated(): LocalDateTime
+    + getNumLikes(): int
+    + getNumMovieRatings(): int
     + getPreference(category: TriggerCategory): TriggerPreference
-    + getPreferences(): Map
-    + addPreference(category, preference)
-    + removePreference(category)
-    + setPreferences(preferences)
+    + getPreferences(): Map<TriggerCategory, TriggerPreference>
+    + setPreferences(preferences: Map<TriggerCategory, TriggerPreference>): void
+    + removePreference(category: TriggerCategory): void
+    + addPreference(category: TriggerCategory, preference: TriggerPreference): void
+    + hasPreference(category: TriggerCategory): boolean
+    + increaseLikes(): void
+    + increaseMovieRatings(numMovieRatings: int): void
   }
 
   class TriggerPreference {
@@ -367,12 +626,31 @@ package "Enterprise Business Rules\nentity" as Enterprise #FFF8D5 {
     + getSeverityThreshold(): SeverityThreshold
     + getWarningResponse(): WarningResponse
     + isSelected(): boolean
-    + selected()
+    + selected(): void
   }
 
-  class TriggerCategory
-  enum SeverityThreshold
-  enum WarningResponse
+  class TriggerCategory {
+    - name: String
+    - displayName: String
+    - description: String
+    + community(name: String, description: String): TriggerCategory
+    + isCommunityCreated(): boolean
+    + getDescription(): String
+    + getName(): String
+    + getDisplayName(): String
+  }
+
+  enum SeverityThreshold {
+    LOW
+    MEDIUM
+    HIGH
+  }
+
+  enum WarningResponse {
+    SHOW_WARNING
+    SKIP_CONTENT
+    MUTE_CONTENT
+  }
 }
 
 ' =====================================================
@@ -407,21 +685,27 @@ ChangePasswordOutputBoundary <|.. ChangePasswordPresenter
 SignupUserDataAccessInterface <|.. SupabaseSignupUserDataAccessObject
 LoginAuthenticationDataAccessInterface <|.. SupabaseLoginUserDataAccessObject
 ChangePasswordUserDataAccessInterface <|.. SupabaseChangePasswordUserDataAccessObject
+
 TriggerProfileDataAccessInterface <|.. SupabaseTriggerProfileDataAccessObject
 TriggerProfileDataAccessInterface <|.. ProfilePictureSavingTriggerProfileDataAccessObject
 
+SignupViewModelListener <|.. SignupView
+LoginViewModelListener <|.. LoginView
+EditTriggerProfileViewModelListener <|.. EditTriggerProfileView
+
 ' =====================================================
 ' VIEW AND CONTROLLER REFERENCES
-' Solid arrows show stored references.
 ' =====================================================
 
 SignupView --> SignupController
+SignupView --> LoginController
 SignupView --> SignupViewModel
 
 LoginView --> LoginController
 LoginView --> LoginViewModel
 
 EditTriggerProfileView --> EditTriggerProfileController
+EditTriggerProfileView --> LoginController
 EditTriggerProfileView --> EditTriggerProfileViewModel
 
 ' =====================================================
@@ -454,13 +738,33 @@ ChangePasswordInteractor --> ChangePasswordOutputBoundary
 ' =====================================================
 
 SignupPresenter --> SignupViewModel
+SignupPresenter --> ViewManagerModel
+
 LoginPresenter --> LoginViewModel
+LoginPresenter --> LoggedInViewModel
+LoginPresenter --> ViewManagerModel
+
 EditTriggerProfilePresenter --> EditTriggerProfileViewModel
+EditTriggerProfilePresenter --> ViewSwitcher
+
 ChangePasswordPresenter --> LoggedInViewModel
 
 ' =====================================================
+' VIEW MODEL AND STATE REFERENCES
+' =====================================================
+
+SignupViewModel --> SignupState
+LoginViewModel --> LoginState
+EditTriggerProfileViewModel --> EditTriggerProfileState
+LoggedInViewModel --> LoggedInState
+
+SignupViewModel --> SignupViewModelListener
+LoginViewModel --> LoginViewModelListener
+EditTriggerProfileViewModel --> EditTriggerProfileViewModelListener
+LoggedInViewModel --> LoggedInViewModelListener
+
+' =====================================================
 ' DATA ACCESS DEPENDENCIES
-' These arrows show delegation or use.
 ' =====================================================
 
 SupabaseSignupUserDataAccessObject --> SupabaseAuthDataAccessObject : uses
@@ -520,15 +824,9 @@ ChangePasswordInteractor ..> ChangePasswordOutputData
 ' NOTES
 ' =====================================================
 
-note bottom of LocalProfilePictureStore
-  Profile pictures are saved locally
-  in the profile_pictures directory.
-  This is not a Supabase Storage upload.
-end note
-
 note bottom of LoginView
-  Represents the screen shown
-  when a user is not logged in.
+  Represents the login screen
+  shown when a user is not logged in.
 end note
 
 legend bottom
