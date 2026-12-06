@@ -39,22 +39,28 @@ class SupabaseSessionExpiryTest {
   /** Supplies only synthetic account/session responses through a local HTTP endpoint. */
   @BeforeEach
   void prepareLoopbackAuth() throws IOException {
-    reply = new JSONObject()
-        .put("user", new JSONObject().put("id", USER_ID))
-        .put("access_token", "fixture-access")
-        .put("refresh_token", "fixture-refresh");
+    reply =
+        new JSONObject()
+            .put("user", new JSONObject().put("id", USER_ID))
+            .put("access_token", "fixture-access")
+            .put("refresh_token", "fixture-refresh");
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-    server.createContext("/auth/v1/signup", exchange -> {
-      exchange.getRequestBody().readAllBytes();
-      final byte[] body = reply.toString().getBytes(StandardCharsets.UTF_8);
-      exchange.getResponseHeaders().set("Content-Type", "application/json");
-      exchange.sendResponseHeaders(200, body.length);
-      exchange.getResponseBody().write(body);
-      exchange.close();
-    });
+    server.createContext(
+        "/auth/v1/signup",
+        exchange -> {
+          exchange.getRequestBody().readAllBytes();
+          final byte[] body = reply.toString().getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().set("Content-Type", "application/json");
+          exchange.sendResponseHeaders(200, body.length);
+          exchange.getResponseBody().write(body);
+          exchange.close();
+        });
     server.start();
-    auth = new SupabaseAuthDataAccessObject(new SupabaseHttpClient(
-        "http://127.0.0.1:" + server.getAddress().getPort(), "sb_publishable_expiry-fixture"));
+    auth =
+        new SupabaseAuthDataAccessObject(
+            new SupabaseHttpClient(
+                "http://127.0.0.1:" + server.getAddress().getPort(),
+                "sb_publishable_expiry-fixture"));
   }
 
   /** Releases the loopback endpoint without creating or changing hosted accounts. */
@@ -92,8 +98,8 @@ class SupabaseSessionExpiryTest {
   @Test
   void usernameCopyPreservesTheCapturedCredentialLifetime() {
     final Instant expiry = Instant.parse("2030-01-01T12:00:00Z");
-    final SupabaseSession original = new SupabaseSession(
-        USER_ID, "Alice", "fixture-access", "fixture-refresh", expiry);
+    final SupabaseSession original =
+        new SupabaseSession(USER_ID, "Alice", "fixture-access", "fixture-refresh", expiry);
     final SupabaseSession renamed = original.withUsername("Renamed Alice");
     assertNotSame(original, renamed);
     assertEquals("Alice", original.getUsername());
@@ -181,17 +187,17 @@ class SupabaseSessionExpiryTest {
 
   private static Stream<Arguments> invalidExpirations() {
     return Stream.of(
-        new JSONObject(),
-        new JSONObject().put("expires_at", JSONObject.NULL),
-        new JSONObject().put("expires_in", JSONObject.NULL),
-        new JSONObject().put("expires_at", -1L),
-        new JSONObject().put("expires_in", 0L),
-        new JSONObject().put("expires_in", -60L),
-        new JSONObject().put("expires_in", "3600"),
-        new JSONObject().put("expires_in", true),
-        new JSONObject().put("expires_in", 1.5),
-        new JSONObject().put("expires_at", Long.MAX_VALUE),
-        new JSONObject().put("expires_in", Long.MAX_VALUE))
+            new JSONObject(),
+            new JSONObject().put("expires_at", JSONObject.NULL),
+            new JSONObject().put("expires_in", JSONObject.NULL),
+            new JSONObject().put("expires_at", -1L),
+            new JSONObject().put("expires_in", 0L),
+            new JSONObject().put("expires_in", -60L),
+            new JSONObject().put("expires_in", "3600"),
+            new JSONObject().put("expires_in", true),
+            new JSONObject().put("expires_in", 1.5),
+            new JSONObject().put("expires_at", Long.MAX_VALUE),
+            new JSONObject().put("expires_in", Long.MAX_VALUE))
         .map(Arguments::of);
   }
 }

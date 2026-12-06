@@ -1,56 +1,56 @@
 package data_access;
 
-import entity.CaptionSegment;
-import org.junit.jupiter.api.Test;
-
-import use_case.analyze.InvalidCaptionFileException;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import entity.CaptionSegment;
 import java.util.List;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-
+import org.junit.jupiter.api.Test;
+import use_case.analyze.InvalidCaptionFileException;
 
 class SrtCaptionSourceTest {
 
-    @Test
-    void parsesSingleCaption() {
-        List<String> lines = List.of("1", "00:00:01,000 --> 00:00:04,500", "Hello there");
+  @Test
+  void parsesSingleCaption() {
+    List<String> lines = List.of("1", "00:00:01,000 --> 00:00:04,500", "Hello there");
 
-        List<CaptionSegment> segments = new SrtCaptionSource().parse(lines);
+    List<CaptionSegment> segments = new SrtCaptionSource().parse(lines);
 
+    assertEquals(1, segments.size());
 
-        assertEquals(1, segments.size());
+    CaptionSegment segment = segments.get(0);
 
-        CaptionSegment segment = segments.get(0);
+    assertEquals(1000, segment.getStartMillis());
+    assertEquals(4500, segment.getEndMillis());
+    assertEquals("Hello there", segment.getText());
+  }
 
-        assertEquals(1000, segment.getStartMillis());
-        assertEquals(4500, segment.getEndMillis());
-        assertEquals("Hello there", segment.getText());
+  @Test
+  void parsesMultipleCaptionsAndJoinsLines() {
+    List<String> lines =
+        List.of(
+            "1",
+            "00:00:01,000 --> 00:00:02,000",
+            "First",
+            "",
+            "2",
+            "00:00:03,000 --> 00:00:05,000",
+            "I heard a gunshot",
+            "outside the house.");
 
-    }
+    List<CaptionSegment> segments = new SrtCaptionSource().parse(lines);
 
-    @Test
-    void parsesMultipleCaptionsAndJoinsLines() {
-        List<String> lines = List.of("1", "00:00:01,000 --> 00:00:02,000", "First",
-                "",
-                "2", "00:00:03,000 --> 00:00:05,000", "I heard a gunshot", "outside the house.");
+    assertEquals(2, segments.size());
 
-        List<CaptionSegment> segments = new SrtCaptionSource().parse(lines);
+    CaptionSegment segment = segments.get(1);
 
-        assertEquals(2, segments.size());
+    assertEquals("I heard a gunshot outside the house.", segment.getText());
+  }
 
-        CaptionSegment segment = segments.get(1);
+  @Test
+  void malformedTimestampThrowsInvalidCaptionFile() {
+    List<String> lines = List.of("1", "00:00:xx,000 --> 00:00:02,000", "Hello");
 
-        assertEquals("I heard a gunshot outside the house.", segment.getText());
-
-    }
-
-    @Test
-    void malformedTimestampThrowsInvalidCaptionFile() {
-        List<String> lines = List.of("1", "00:00:xx,000 --> 00:00:02,000", "Hello");
-
-        assertThrows(InvalidCaptionFileException.class,
-                () -> new SrtCaptionSource().parse(lines));
-    }
+    assertThrows(InvalidCaptionFileException.class, () -> new SrtCaptionSource().parse(lines));
+  }
 }
-

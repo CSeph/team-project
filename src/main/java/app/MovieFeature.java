@@ -1,4 +1,3 @@
-
 package app;
 
 import interface_adapter.movie_details.MovieMetadataController;
@@ -9,17 +8,13 @@ import interface_adapter.saved_movies.SavedMoviesController;
 import interface_adapter.saved_movies.SavedMoviesViewModel;
 import interface_adapter.search_movie.SearchMovieController;
 import interface_adapter.search_movie.SearchMovieViewModel;
-
 import java.util.Objects;
 import java.util.concurrent.ForkJoinPool;
 import java.util.function.Consumer;
-
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
-
 import use_case.saved_movies.SavedMoviesDataAccessInterface;
 import use_case.saved_movies.SavedMoviesInteractor;
-
 import view.MovieMetadataPanel;
 import view.ProfileOverviewView;
 import view.SearchMovieView;
@@ -28,13 +23,13 @@ import view.SearchMovieView;
  * Composes movie search and selected details independently of account/settings wiring.
  *
  * <ul>
- *   <li>Input: provider ports from MovieApiFactory and existing Swing views from AppBuilder.</li>
- *   <li>Action: connects the two movie input boundaries to their existing presentation models.</li>
- *   <li>Output: movie selections open the reusable details panel in the existing card container.</li>
+ *   <li>Input: provider ports from MovieApiFactory and existing Swing views from AppBuilder.
+ *   <li>Action: connects the two movie input boundaries to their existing presentation models.
+ *   <li>Output: movie selections open the reusable details panel in the existing card container.
  * </ul>
  *
- * <p>SOLID: SRP isolates movie composition from teammates' account composition.
- * Pattern: Facade provides one installation operation for the movie feature.</p>
+ * <p>SOLID: SRP isolates movie composition from teammates' account composition. Pattern: Facade
+ * provides one installation operation for the movie feature.
  */
 public final class MovieFeature {
 
@@ -59,11 +54,11 @@ public final class MovieFeature {
    * @param navigation existing navigation boundary
    */
   public void install(
-          JPanel cards,
-          SearchMovieView search,
-          SearchMovieViewModel searchModel,
-          ProfileOverviewView profile,
-          ViewSwitcher navigation) {
+      JPanel cards,
+      SearchMovieView search,
+      SearchMovieViewModel searchModel,
+      ProfileOverviewView profile,
+      ViewSwitcher navigation) {
 
     install(cards, search, searchModel, profile, navigation, null, null);
   }
@@ -81,23 +76,16 @@ public final class MovieFeature {
    * @return the installed movie details panel
    */
   public MovieMetadataPanel install(
-          JPanel cards,
-          SearchMovieView search,
-          SearchMovieViewModel searchModel,
-          ProfileOverviewView profile,
-          ViewSwitcher navigation,
-          SavedMoviesDataAccessInterface savedMovies,
-          ProfileOverviewViewModel profileModel) {
+      JPanel cards,
+      SearchMovieView search,
+      SearchMovieViewModel searchModel,
+      ProfileOverviewView profile,
+      ViewSwitcher navigation,
+      SavedMoviesDataAccessInterface savedMovies,
+      ProfileOverviewViewModel profileModel) {
 
     return install(
-            cards,
-            search,
-            searchModel,
-            profile,
-            navigation,
-            savedMovies,
-            profileModel,
-            null);
+        cards, search, searchModel, profile, navigation, savedMovies, profileModel, null);
   }
 
   /**
@@ -114,61 +102,50 @@ public final class MovieFeature {
    * @return the installed movie details panel
    */
   private MovieMetadataPanel install(
-          JPanel cards,
-          SearchMovieView search,
-          SearchMovieViewModel searchModel,
-          ProfileOverviewView profile,
-          ViewSwitcher navigation,
-          SavedMoviesDataAccessInterface savedMovies,
-          ProfileOverviewViewModel profileModel,
-          Consumer<String> unavailableAction) {
+      JPanel cards,
+      SearchMovieView search,
+      SearchMovieViewModel searchModel,
+      ProfileOverviewView profile,
+      ViewSwitcher navigation,
+      SavedMoviesDataAccessInterface savedMovies,
+      ProfileOverviewViewModel profileModel,
+      Consumer<String> unavailableAction) {
 
     final SearchMovieController searches =
-            new SearchMovieController(
-                    movies::search,
-                    searchModel,
-                    ForkJoinPool.commonPool(),
-                    SwingUtilities::invokeLater);
+        new SearchMovieController(
+            movies::search, searchModel, ForkJoinPool.commonPool(), SwingUtilities::invokeLater);
 
     search.setSearchMovieController(searches);
     search.setMovieRatingsAvailable(false);
 
-    final MovieMetadataViewModel metadataModel =
-            new MovieMetadataViewModel();
+    final MovieMetadataViewModel metadataModel = new MovieMetadataViewModel();
 
     final MovieMetadataController details =
-            new MovieMetadataController(
-                    movies::details,
-                    metadataModel,
-                    ForkJoinPool.commonPool(),
-                    SwingUtilities::invokeLater);
+        new MovieMetadataController(
+            movies::details, metadataModel, ForkJoinPool.commonPool(), SwingUtilities::invokeLater);
 
-    final MovieMetadataPanel panel =
-            new MovieMetadataPanel(metadataModel, details);
+    final MovieMetadataPanel panel = new MovieMetadataPanel(metadataModel, details);
 
     if (unavailableAction != null) {
 
-      panel.setSavingUnavailableAction(
-              () -> unavailableAction.accept("Saving movies"));
+      panel.setSavingUnavailableAction(() -> unavailableAction.accept("Saving movies"));
 
       if (profile != null) {
-        profile.setMovieRemovedAction(
-                id -> unavailableAction.accept("Removing saved movies"));
+        profile.setMovieRemovedAction(id -> unavailableAction.accept("Removing saved movies"));
       }
 
     } else if (savedMovies != null) {
 
-      final SavedMoviesViewModel savedModel =
-              new SavedMoviesViewModel();
+      final SavedMoviesViewModel savedModel = new SavedMoviesViewModel();
 
       final SavedMoviesController saved =
-              new SavedMoviesController(
-                      output -> new SavedMoviesInteractor(savedMovies, output),
-                      savedModel,
-                      profileModel,
-                      savedMovies::getCurrentUsername,
-                      ForkJoinPool.commonPool(),
-                      SwingUtilities::invokeLater);
+          new SavedMoviesController(
+              output -> new SavedMoviesInteractor(savedMovies, output),
+              savedModel,
+              profileModel,
+              savedMovies::getCurrentUsername,
+              ForkJoinPool.commonPool(),
+              SwingUtilities::invokeLater);
 
       panel.setSavedMoviesController(saved, savedModel);
 
@@ -177,16 +154,15 @@ public final class MovieFeature {
       }
     }
 
-    panel.setBackAction(
-            () -> navigation.switchTo(SearchMovieViewModel.VIEW_NAME));
+    panel.setBackAction(() -> navigation.switchTo(SearchMovieViewModel.VIEW_NAME));
 
     cards.add(panel, MovieMetadataViewModel.VIEW_NAME);
 
     final Consumer<String> select =
-            id -> {
-              navigation.switchTo(MovieMetadataViewModel.VIEW_NAME);
-              panel.showMovie(id);
-            };
+        id -> {
+          navigation.switchTo(MovieMetadataViewModel.VIEW_NAME);
+          panel.showMovie(id);
+        };
 
     search.setMovieSelectedAction(select);
 
@@ -210,21 +186,21 @@ public final class MovieFeature {
    * @param unavailableAction parent-owned informational dialog receiving the pending action name
    */
   public void installPendingSavedMovies(
-          JPanel cards,
-          SearchMovieView search,
-          SearchMovieViewModel searchModel,
-          ProfileOverviewView profile,
-          ViewSwitcher navigation,
-          Consumer<String> unavailableAction) {
+      JPanel cards,
+      SearchMovieView search,
+      SearchMovieViewModel searchModel,
+      ProfileOverviewView profile,
+      ViewSwitcher navigation,
+      Consumer<String> unavailableAction) {
 
     install(
-            cards,
-            search,
-            searchModel,
-            profile,
-            navigation,
-            null,
-            null,
-            Objects.requireNonNull(unavailableAction));
+        cards,
+        search,
+        searchModel,
+        profile,
+        navigation,
+        null,
+        null,
+        Objects.requireNonNull(unavailableAction));
   }
 }

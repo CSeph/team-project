@@ -13,9 +13,15 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 import use_case.mainpage_overview.MovieDataAccessException;
+import use_case.movie_details.MovieDetailsOutputData;
 import use_case.search_movie.MovieNotFoundException;
 import use_case.search_movie.SearchMovieDataAccessInterface;
 
@@ -91,6 +97,56 @@ class MovieJsonUnitTest {
     assertThrows(
         UnsupportedOperationException.class,
         () -> ((List<?>) movie.getApiData().get("genres")).clear());
+  }
+
+  /**
+   * Scenario: two consumers request different movie JSON objects through the same output interface.
+   *
+   * <ul>
+   *   <li>Input: overlapping requests whose details callbacks publish different movie identities.
+   *   <li>Action: pause the first request after publishing, then publish the second before the
+   *       first returns.
+   *   <li>Output: each caller receives its own identity and title without shared capture state.
+   * </ul>
+   */
+  @Test
+  void concurrentMetadataConsumersReceiveIndependentRequestResults() throws Exception {
+    final CountDownLatch firstPublished = new CountDownLatch(1);
+    final CountDownLatch secondPublished = new CountDownLatch(1);
+    final MovieJsonOutput json =
+        new MovieJsonService(
+            MovieApiFactory.sampleData()::search,
+            output ->
+                id -> {
+                  if (!"42".equals(id)) {
+                    awaitPublication(firstPublished);
+                  }
+                  output.prepareSuccessView(
+                      new MovieDetailsOutputData(
+                          new Movie(id, "Movie " + id, 2024, null, List.of(), Double.NaN, null)));
+                  if ("42".equals(id)) {
+                    firstPublished.countDown();
+                    awaitPublication(secondPublished);
+                  } else {
+                    secondPublished.countDown();
+                  }
+                });
+    final ExecutorService consumers = Executors.newFixedThreadPool(2);
+    try {
+      final Future<JSONObject> first = consumers.submit(() -> json.details("42"));
+      final Future<JSONObject> second = consumers.submit(() -> json.details("43"));
+      final JSONObject firstResult = first.get(10, TimeUnit.SECONDS);
+      final JSONObject secondResult = second.get(10, TimeUnit.SECONDS);
+
+      assertEquals("42", firstResult.getString("id"));
+      assertEquals("Movie 42", firstResult.getString("name"));
+      assertEquals("43", secondResult.getString("id"));
+      assertEquals("Movie 43", secondResult.getString("name"));
+      firstResult.put("name", "Changed by the first consumer");
+      assertEquals("Movie 43", secondResult.getString("name"));
+    } finally {
+      consumers.shutdownNow();
+    }
   }
 
   /**
@@ -188,6 +244,15 @@ class MovieJsonUnitTest {
   private static Movie movie(Map<String, Object> data) {
     return new Movie(
         "42", "A movie", 2020, null, List.of("drama"), Double.NaN, null, data, List.of(), null);
+  }
+
+  private static void awaitPublication(CountDownLatch signal) {
+    try {
+      assertTrue(signal.await(5, TimeUnit.SECONDS), "The other metadata request did not publish.");
+    } catch (InterruptedException exception) {
+      Thread.currentThread().interrupt();
+      throw new AssertionError("The metadata fixture was interrupted.", exception);
+    }
   }
 
   private static MovieApiFactory factory(Movie movie) {

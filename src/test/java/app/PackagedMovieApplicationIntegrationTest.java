@@ -55,6 +55,12 @@ class PackagedMovieApplicationIntegrationTest {
       assertNotNull(jar.getJarEntry("app/MovieApiFactory.class"));
       assertNotNull(jar.getJarEntry("org/json/JSONObject.class"));
       assertTrue(
+          jar.getJarEntry("users.csv") == null,
+          "Recipient artifacts must not package account CSV data.");
+      assertTrue(
+          jar.getJarEntry("saved_movies.csv") == null,
+          "Recipient artifacts must not package another user's saved-movie CSV data.");
+      assertTrue(
           jar.getJarEntry("app/PackagedMovieApplicationIntegrationTest.class") == null,
           "Application artifacts must not contain their integration-test classes.");
     }

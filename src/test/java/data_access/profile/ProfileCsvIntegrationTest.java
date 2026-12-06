@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Confirms preferences and the existing profile adapter share the team's active account store. */
+/** Checks optional legacy preference storage and the profile adapter's injected session ports. */
 @Tag("integration")
 class ProfileCsvIntegrationTest {
   @TempDir Path directory;
@@ -63,7 +63,7 @@ class ProfileCsvIntegrationTest {
   }
 
   /**
-   * Checks behavior with an account provider and a separate injected profile-content provider.
+   * Scenario: the profile adapter observes its supplied session and delegates profile contents.
    *
    * <ul>
    *   <li>Input: an account provider and a separate injected profile-content provider.
@@ -82,7 +82,8 @@ class ProfileCsvIntegrationTest {
         new InMemoryProfileDataAccessObject(
             "provider-user", List.of("Injected preference"), List.of("Existing review"), List.of());
     final LoggedInUserProfileDataAccessObject profile =
-        new LoggedInUserProfileDataAccessObject(accounts, provider);
+        new LoggedInUserProfileDataAccessObject(
+            accounts::getCurrentUsername, () -> "fixture-owner", null, provider, null);
     assertNull(profile.getCurrentUsername());
     accounts.setCurrentUsername("Toby");
     assertEquals("Toby", profile.getCurrentUsername());

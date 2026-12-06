@@ -2,109 +2,107 @@ package entity.account;
 
 import entity.TriggerProfile;
 
-/**
- * Represents a user of the Trigger Warning application.
- */
+/** Represents a user of the Trigger Warning application. */
 public class User {
-    /** The Supabase UUID of the user.*/
-    private String id;
+  /** The Supabase UUID of the user. */
+  private String id;
 
-    /** The User's username.*/
-    private String name;
+  /** The User's username. */
+  private String name;
 
-    /** The User's password.*/
-    private String password;
+  /** The User's password. */
+  private String password;
 
-    /** The file path to the User's profile picture.*/
-    private String profilePicturePath;
+  /** The file path to the User's profile picture. */
+  private String profilePicturePath;
 
-    /** The User's trigger profile account.*/
-    private TriggerProfile accountInfo;
+  /** The User's trigger profile account. */
+  private TriggerProfile accountInfo;
 
-    /** Creates a new user with the given non-empty name and non-empty password.
-     *
-     * @param name The user's username.
-     * @param password The user's password.
-     * */
-    public User(String name, String password) {
-        this(null, name, password);
+  /**
+   * Creates a new user with the given non-empty name and non-empty password.
+   *
+   * @param name The user's username.
+   * @param password The user's password.
+   */
+  public User(String name, String password) {
+    this(null, name, password);
+  }
+
+  /**
+   * Creates a new user with a given Supabase UUID.
+   *
+   * @param id This User's saved account id.
+   * @param name This User's username.
+   * @param password This Use's account password.
+   */
+  public User(String id, String name, String password) {
+    if (name == null || name.trim().isEmpty()) {
+      throw new IllegalArgumentException("Username is invalid. It cannot be empty.");
     }
 
-    /** Creates a new user with a given Supabase UUID.
-     *
-     * @param id This User's saved account id.
-     * @param name This User's username.
-     * @param password This Use's account password.
-     */
-    public User(String id, String name, String password) {
-        if (name == null || name.trim().isEmpty()) {
-            throw new IllegalArgumentException(
-                    "Username is invalid. It cannot be empty.");
-        }
-
-        if (password == null || password.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "Password is invalid. It cannot be empty.");
-        }
-
-        this.id = id;
-        this.name = name;
-        this.password = password;
-        this.profilePicturePath = null;
-        this.accountInfo = new TriggerProfile();
+    if (password == null || password.isEmpty()) {
+      throw new IllegalArgumentException("Password is invalid. It cannot be empty.");
     }
 
-    // Getters
-    public String getId() {
-        return id;
-    }
+    this.id = id;
+    this.name = name;
+    this.password = password;
+    this.profilePicturePath = null;
+    this.accountInfo = new TriggerProfile();
+  }
 
-    public String getName() {
-        return name;
-    }
+  // Getters
+  public String getId() {
+    return id;
+  }
 
-    public String getPassword() {
-        return password;
-    }
+  public String getName() {
+    return name;
+  }
 
-    public String getProfilePicturePath() {
-        return profilePicturePath;
-    }
+  public String getPassword() {
+    return password;
+  }
 
-    public TriggerProfile getAccountInfo() {
-        return accountInfo;
-    }
+  public String getProfilePicturePath() {
+    return profilePicturePath;
+  }
 
-    // Setters
-    public void setId(String id) {
-        this.id = id;
-    }
+  public TriggerProfile getAccountInfo() {
+    return accountInfo;
+  }
 
-    public void setName(String name) {
-        if (name == null || name.trim().isEmpty()) {
-            throw new IllegalArgumentException(
-                    "Username cannot be empty.");
-        }
-        this.name = name;
-    }
+  // Setters
+  public void setId(String id) {
+    this.id = id;
+  }
 
-    public void setPassword(String password) {
-        if (password == null || password.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "Password cannot be empty.");
-        }
-        this.password = password;
+  /** Updates the account entity's username after checking that it contains text. */
+  public void setName(String name) {
+    if (name == null || name.trim().isEmpty()) {
+      throw new IllegalArgumentException("Username cannot be empty.");
     }
+    this.name = name;
+  }
 
-    public void setProfilePicturePath(String profilePicturePath) {
-        this.profilePicturePath = profilePicturePath;
+  /** Updates the account entity's password after checking that it is nonempty. */
+  public void setPassword(String password) {
+    if (password == null || password.isEmpty()) {
+      throw new IllegalArgumentException("Password cannot be empty.");
     }
+    this.password = password;
+  }
 
-    public void setAccountInfo(TriggerProfile accountInfo) {
-        if (accountInfo == null) {
-            throw new IllegalArgumentException(
-                    "Trigger profile cannot be null.");
-        }
-        this.accountInfo = accountInfo;
+  public void setProfilePicturePath(String profilePicturePath) {
+    this.profilePicturePath = profilePicturePath;
+  }
+
+  /** Replaces the account entity's trigger profile with a nonnull settings result. */
+  public void setAccountInfo(TriggerProfile accountInfo) {
+    if (accountInfo == null) {
+      throw new IllegalArgumentException("Trigger profile cannot be null.");
     }
+    this.accountInfo = accountInfo;
+  }
 }

@@ -7,16 +7,16 @@ import interface_adapter.saved_movies.SavedMoviesController;
 import interface_adapter.saved_movies.SavedMoviesViewModel;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.awt.Font;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -350,14 +350,16 @@ public final class MovieMetadataPanel extends JPanel {
     for (var listener : analyzeSubtitlesButton.getActionListeners()) {
       analyzeSubtitlesButton.removeActionListener(listener);
     }
-    analyzeSubtitlesButton.addActionListener(event -> {
-      final Movie movie = viewModel.getMovie();
-      if (movie != null && !viewModel.isLoading()) {
-        analyze.accept(movie.getId(), movie.getTitle());
-      }
-    });
+    analyzeSubtitlesButton.addActionListener(
+        event -> {
+          final Movie movie = viewModel.getMovie();
+          if (movie != null && !viewModel.isLoading()) {
+            analyze.accept(movie.getId(), movie.getTitle());
+          }
+        });
     refresh();
   }
+
   /** Supplies a movie-scoped loader for signed-in Community warnings. */
   public void setCommunityTimelineLoader(Function<String, List<TriggerWarning>> loader) {
     communityWarnings = loader;
@@ -378,26 +380,27 @@ public final class MovieMetadataPanel extends JPanel {
       return;
     }
     timeline.setStatus("Loading community warnings…");
-    timelineLoad = new SwingWorker<>() {
-      @Override
-      protected List<TriggerWarning> doInBackground() {
-        return communityWarnings.apply(movie.getId());
-      }
+    timelineLoad =
+        new SwingWorker<>() {
+          @Override
+          protected List<TriggerWarning> doInBackground() {
+            return communityWarnings.apply(movie.getId());
+          }
 
-      @Override
-      protected void done() {
-        if (timelineLoad != this || isCancelled()) {
-          return;
-        }
-        try {
-          timeline.setWarnings(get(), runtimeSeconds(movie));
-        } catch (ExecutionException error) {
-          timeline.setStatus("Community warnings could not be loaded.");
-        } catch (InterruptedException error) {
-          Thread.currentThread().interrupt();
-        }
-      }
-    };
+          @Override
+          protected void done() {
+            if (timelineLoad != this || isCancelled()) {
+              return;
+            }
+            try {
+              timeline.setWarnings(get(), runtimeSeconds(movie));
+            } catch (ExecutionException error) {
+              timeline.setStatus("Community warnings could not be loaded.");
+            } catch (InterruptedException error) {
+              Thread.currentThread().interrupt();
+            }
+          }
+        };
     timelineLoad.execute();
   }
 
@@ -408,7 +411,8 @@ public final class MovieMetadataPanel extends JPanel {
     }
     Object minutes = movie.getApiData().get("runtimeMinutes");
     return minutes instanceof Number && ((Number) minutes).doubleValue() > 0
-        ? ((Number) minutes).doubleValue() * 60 : 0;
+        ? ((Number) minutes).doubleValue() * 60
+        : 0;
   }
 
   private void connectCommunityAction(JButton button, Consumer<String> action) {
@@ -416,12 +420,13 @@ public final class MovieMetadataPanel extends JPanel {
     for (var listener : button.getActionListeners()) {
       button.removeActionListener(listener);
     }
-    button.addActionListener(event -> {
-      final Movie movie = viewModel.getMovie();
-      if (movie != null && !viewModel.isLoading()) {
-        action.accept(movie.getId());
-      }
-    });
+    button.addActionListener(
+        event -> {
+          final Movie movie = viewModel.getMovie();
+          if (movie != null && !viewModel.isLoading()) {
+            action.accept(movie.getId());
+          }
+        });
   }
 
   /**

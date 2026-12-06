@@ -30,9 +30,10 @@ final class CommunityWarningTimeline extends JPanel {
     setName("communityWarningTimeline");
     setVisible(false);
     setBackground(CommunityFormStyle.SURFACE);
-    setBorder(BorderFactory.createCompoundBorder(
-        BorderFactory.createLineBorder(SwingTheme.EDGE, 1, true),
-        BorderFactory.createEmptyBorder(8, 12, 5, 12)));
+    setBorder(
+        BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(SwingTheme.EDGE, 1, true),
+            BorderFactory.createEmptyBorder(8, 12, 5, 12)));
     status.setForeground(SwingTheme.MUTED);
     add(status, BorderLayout.NORTH);
     add(track, BorderLayout.CENTER);
@@ -48,13 +49,22 @@ final class CommunityWarningTimeline extends JPanel {
    */
   void setWarnings(List<TriggerWarning> reports, double runtime) {
     warnings = reports == null ? List.of() : List.copyOf(reports);
-    int lastEnd = warnings.stream().map(TriggerWarning::getEndSeconds)
-        .filter(java.util.Objects::nonNull).mapToInt(Integer::intValue).max().orElse(0);
+    int lastEnd =
+        warnings.stream()
+            .map(TriggerWarning::getEndSeconds)
+            .filter(java.util.Objects::nonNull)
+            .mapToInt(Integer::intValue)
+            .max()
+            .orElse(0);
     duration = runtime > 0 ? runtime : Math.max(1, lastEnd);
-    String message = reports == null ? "Sign in to see community warnings."
-        : warnings.isEmpty() ? "No community warnings for this movie."
-        : warnings.size() + (warnings.size() == 1 ? " community warning" : " community warnings")
-            + (runtime <= 0 && lastEnd > 0 ? " · scale ends at last report" : "");
+    String message =
+        reports == null
+            ? "Sign in to see community warnings."
+            : warnings.isEmpty()
+                ? "No community warnings for this movie."
+                : warnings.size()
+                    + (warnings.size() == 1 ? " community warning" : " community warnings")
+                    + (runtime <= 0 && lastEnd > 0 ? " · scale ends at last report" : "");
     setStatus(message);
     track.setVisible(!warnings.isEmpty());
     track.repaint();
@@ -70,16 +80,23 @@ final class CommunityWarningTimeline extends JPanel {
   }
 
   private static String describe(TriggerWarning warning) {
-    String range = warning.getStartSeconds() == null ? "Entire movie"
-        : timestamp(warning.getStartSeconds()) + "–" + timestamp(warning.getEndSeconds());
-    String description = warning.containsSpoilers() ? "Spoiler hidden. Open Community details to reveal it."
-        : warning.getDescription();
-    return escape(warning.getCategory().getDisplayName() + " · " + warning.getSeverity() + " · " + range)
-        + "<br>" + escape(description);
+    String range =
+        warning.getStartSeconds() == null
+            ? "Entire movie"
+            : timestamp(warning.getStartSeconds()) + "–" + timestamp(warning.getEndSeconds());
+    String description =
+        warning.containsSpoilers()
+            ? "Spoiler hidden. Open Community details to reveal it."
+            : warning.getDescription();
+    return escape(
+            warning.getCategory().getDisplayName() + " · " + warning.getSeverity() + " · " + range)
+        + "<br>"
+        + escape(description);
   }
 
   private static String timestamp(int seconds) {
-    return String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+    return String.format(
+        Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
   }
 
   private static String escape(String text) {
@@ -91,7 +108,8 @@ final class CommunityWarningTimeline extends JPanel {
     protected void paintComponent(Graphics graphics) {
       super.paintComponent(graphics);
       graphics.setColor(SwingTheme.TINT);
-      graphics.fillRoundRect(INSET, TRACK_Y, Math.max(0, getWidth() - 2 * INSET), TRACK_HEIGHT, 6, 6);
+      graphics.fillRoundRect(
+          INSET, TRACK_Y, Math.max(0, getWidth() - 2 * INSET), TRACK_HEIGHT, 6, 6);
       graphics.setColor(MARKER);
       for (TriggerWarning warning : warnings) {
         int start = position(warning.getStartSeconds(), getWidth(), false);
@@ -106,11 +124,16 @@ final class CommunityWarningTimeline extends JPanel {
         return null;
       }
       int x = event.getX();
-      String text = warnings.stream().filter(warning -> {
-        int start = position(warning.getStartSeconds(), getWidth(), false);
-        int end = position(warning.getEndSeconds(), getWidth(), true);
-        return x >= start && x < Math.max(start + 4, end);
-      }).map(CommunityWarningTimeline::describe).collect(Collectors.joining("<br><br>"));
+      String text =
+          warnings.stream()
+              .filter(
+                  warning -> {
+                    int start = position(warning.getStartSeconds(), getWidth(), false);
+                    int end = position(warning.getEndSeconds(), getWidth(), true);
+                    return x >= start && x < Math.max(start + 4, end);
+                  })
+              .map(CommunityWarningTimeline::describe)
+              .collect(Collectors.joining("<br><br>"));
       return text.isEmpty() ? null : "<html>" + text + "</html>";
     }
   }

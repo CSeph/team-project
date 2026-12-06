@@ -39,7 +39,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Loopback integration and input-validation scenarios for future authenticated movie persistence.
+ * Loopback integration and input-validation scenarios for the connected cloud movie backend.
  *
  * <p>SOLID: DIP supplies account/session boundaries independently of the real HTTP transport.
  * Pattern role: integration fixture exercising the Adapter without creating real Supabase users.
@@ -80,7 +80,7 @@ class SupabaseSavedMoviesDataAccessObjectTest {
   }
 
   /**
-   * Checks that CSV login is only reported, never converted into backend authentication.
+   * Scenario: a reported username alone cannot authorize private cloud movie storage.
    *
    * <ul>
    *   <li>Input: the current local username and no Supabase authentication snapshot.
@@ -101,7 +101,7 @@ class SupabaseSavedMoviesDataAccessObjectTest {
    * Checks missing, expired, malformed, and mismatched authentication snapshots.
    *
    * <ul>
-   *   <li>Input: Alice's local account with one unusable future-login snapshot at a time.
+   *   <li>Input: Alice's account with one unusable authentication snapshot at a time.
    *   <li>Action: attempt load, save, and remove for Alice.
    *   <li>Output: every operation is rejected before HTTP, with no token in its error text.
    * </ul>
@@ -218,6 +218,31 @@ class SupabaseSavedMoviesDataAccessObjectTest {
     assertFalse(metadata.has("ratings"));
     assertFalse(metadata.has("topicItemStats"));
     assertFalse(body.has("saved_at"));
+  }
+
+  /**
+   * Scenario: missing optional metadata and valid rating boundaries must survive cloud persistence.
+   *
+   * <ul>
+   *   <li>Input: authenticated Alice saves an unknown-year movie with no image or genres.
+   *   <li>Action: upsert and reload unknown, zero, and maximum rating snapshots.
+   *   <li>Output: optional fields remain unavailable, unknown scores stay unknown, and boundaries
+   *       remain exact without fabricating a rating or release year.
+   * </ul>
+   */
+  @Test
+  void optionalMetadataAndBoundaryRatingsRoundTripWithoutInventedValues() {
+    for (double score : new double[] {Double.NaN, 0, 10}) {
+      store().saveMovie("Alice", new Movie("42", "Minimal movie", 0, null, null, score, null));
+      final Movie saved = store().getSavedMovies("Alice").get(0);
+
+      assertEquals(0, saved.getReleaseYear());
+      assertNull(saved.getPosterUrl());
+      assertNull(saved.getOverview());
+      assertTrue(saved.getGenres().isEmpty());
+      assertEquals(score, saved.getVoteAverage());
+      assertEquals(1, rows.get(ALICE).size());
+    }
   }
 
   /**
@@ -425,7 +450,7 @@ class SupabaseSavedMoviesDataAccessObjectTest {
    * @param status unsuccessful HTTP status supplied by the fixture
    */
   @ParameterizedTest
-  @ValueSource(ints = {401, 403, 404, 409, 429, 500, 503})
+  @ValueSource(ints = {302, 400, 401, 403, 404, 408, 409, 422, 429, 500, 502, 503, 504})
   void backendFailureStatusesDoNotLeakResponseBodies(int status) {
     forcedStatus.set(status);
     forcedBody.set("{\"message\":\"private-test-token and database detail\"}");

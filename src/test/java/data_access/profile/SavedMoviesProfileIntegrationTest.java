@@ -7,27 +7,23 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import data_access.account.FileSavedMoviesDataAccessObject;
-import data_access.account.FileUserDataAccessObject;
+import data_access.account.SupabaseSavedMoviesDataAccessObject;
 import data_access.movie.SampleMovies;
-import entity.TriggerProfile;
-import entity.account.UserFactory;
 import entity.movie.Movie;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import support.SavedMovieCloudFixture;
 import use_case.mainpage_overview.MovieDataAccessException;
 import use_case.mainpage_overview.OverviewDataAccessInterface;
 import use_case.mainpage_overview.OverviewInteractor;
@@ -40,28 +36,33 @@ import use_case.search_movie.MovieNotFoundException;
 /** Verifies the saved collection decorates the shared profile without replacing other fields. */
 @Tag("integration")
 class SavedMoviesProfileIntegrationTest {
-  @TempDir Path directory;
-  private FileUserDataAccessObject accounts;
-  private FileSavedMoviesDataAccessObject movies;
+  private SavedMovieCloudFixture cloud;
+  private SupabaseSavedMoviesDataAccessObject movies;
   private InMemoryProfileDataAccessObject sample;
   private OverviewDataAccessInterface original;
   private SavedMoviesProfileDataAccessObject profile;
 
+  /** Supplies real saved-movie HTTP storage and the current profile's existing session ports. */
   @BeforeEach
-  void prepareSharedProfile() {
-    final UserFactory users = new UserFactory();
-    accounts = new FileUserDataAccessObject(directory.resolve("users.csv").toString(), users);
-    accounts.save(users.create("Toby", "test-password"));
-    accounts.save(users.create("Sarina", "other-password"));
-    movies = new FileSavedMoviesDataAccessObject(directory.resolve("saved_movies.csv"), accounts);
+  void prepareSharedProfile() throws Exception {
+    cloud = new SavedMovieCloudFixture();
+    movies = cloud.store();
     sample =
         new InMemoryProfileDataAccessObject(
             "fixture-session",
             List.of("Existing preference summary"),
             List.of("Existing review"),
             SampleMovies.all());
-    original = new LoggedInUserProfileDataAccessObject(accounts, sample);
+    original =
+        new LoggedInUserProfileDataAccessObject(
+            cloud.auth()::getCurrentUsername, cloud.auth()::getCurrentUserId, null, sample, null);
     profile = new SavedMoviesProfileDataAccessObject(original, movies);
+  }
+
+  /** Stops the loopback backend; no real account records or files are read. */
+  @AfterEach
+  void closeProject() {
+    cloud.close();
   }
 
   /**
@@ -79,14 +80,14 @@ class SavedMoviesProfileIntegrationTest {
     final List<Movie> sampleMovies = original.getSavedMovies("Toby");
     assertFalse(sampleMovies.isEmpty());
     assertNull(profile.getCurrentUsername());
-    accounts.setCurrentUsername("Toby");
+    cloud.signIn(SavedMovieCloudFixture.ALICE, "Toby");
     assertEquals("Toby", profile.getCurrentUsername());
     assertEquals(
         original.getTriggerPreferenceSummaries("Toby"),
         profile.getTriggerPreferenceSummaries("Toby"));
     assertEquals(original.getReviews("Toby"), profile.getReviews("Toby"));
     assertTrue(profile.getSavedMovies("Toby").isEmpty());
-    assertFalse(Files.exists(directory.resolve("saved_movies.csv")));
+    assertTrue(cloud.savedIds(SavedMovieCloudFixture.BOB).isEmpty());
 
     movies.saveMovie("Toby", movie("13605", "Minions"));
     assertEquals("13605", profile.getSavedMovies("Toby").get(0).getId());
@@ -96,7 +97,7 @@ class SavedMoviesProfileIntegrationTest {
         List.of("Existing preference summary"), profile.getTriggerPreferenceSummaries("Toby"));
     assertEquals(List.of("Existing review"), profile.getReviews("Toby"));
 
-    accounts.setCurrentUsername(null);
+    cloud.signOut();
     assertNull(profile.getCurrentUsername());
     assertEquals("fixture-session", sample.getCurrentUsername());
   }
@@ -113,22 +114,22 @@ class SavedMoviesProfileIntegrationTest {
    */
   @Test
   void accountCollectionsRemainSeparateAfterReloadAndRemoval() {
+    cloud.signIn(SavedMovieCloudFixture.ALICE, "Toby");
     movies.saveMovie("Toby", movie("13605", "Minions"));
+    cloud.signIn(SavedMovieCloudFixture.BOB, "Sarina");
     movies.saveMovie("Sarina", movie("13606", "Another movie"));
-    final FileSavedMoviesDataAccessObject reopened =
-        new FileSavedMoviesDataAccessObject(directory.resolve("saved_movies.csv"), accounts);
+    final SupabaseSavedMoviesDataAccessObject reopened = cloud.store();
     final SavedMoviesProfileDataAccessObject persisted =
         new SavedMoviesProfileDataAccessObject(original, reopened);
 
-    assertEquals("13605", persisted.getSavedMovies("Toby").get(0).getId());
     assertEquals("13606", persisted.getSavedMovies("Sarina").get(0).getId());
+    cloud.signIn(SavedMovieCloudFixture.ALICE, "Toby");
+    assertEquals("13605", persisted.getSavedMovies("Toby").get(0).getId());
     reopened.removeMovie("Toby", "13605");
     assertTrue(persisted.getSavedMovies("Toby").isEmpty());
-    assertEquals("13606", persisted.getSavedMovies("Sarina").get(0).getId());
-    final FileSavedMoviesDataAccessObject finalReload =
-        new FileSavedMoviesDataAccessObject(directory.resolve("saved_movies.csv"), accounts);
-    assertTrue(finalReload.getSavedMovies("Toby").isEmpty());
-    assertEquals("13606", finalReload.getSavedMovies("Sarina").get(0).getId());
+    assertTrue(cloud.store().getSavedMovies("Toby").isEmpty());
+    cloud.signIn(SavedMovieCloudFixture.BOB, "Sarina");
+    assertEquals("13606", cloud.store().getSavedMovies("Sarina").get(0).getId());
     assertEquals(SampleMovies.all().size(), original.getSavedMovies("Toby").size());
   }
 
@@ -137,18 +138,18 @@ class SavedMoviesProfileIntegrationTest {
    *
    * <ul>
    *   <li>Input: a signed-in account with a saved movie and existing profile fields.
-   *   <li>Action: rename the account through the settings provider and reopen storage.
+   *   <li>Action: rename the account through the settings provider and recreate the cloud storage
+   *       adapter.
    *   <li>Output: saved ownership follows the new name while preferences and reviews still delegate
    *       unchanged.
    * </ul>
    */
   @Test
   void existingAccountRenameRetainsItsSavedCollectionAndOtherProfileFields() throws Exception {
-    accounts.setCurrentUsername("Toby");
+    cloud.signIn(SavedMovieCloudFixture.ALICE, "Toby");
     movies.saveMovie("Toby", movie("13605", "Minions"));
     final List<Movie> samplesBefore = original.getSavedMovies("Toby");
-    final TriggerProfile preferences = new TriggerProfile(accounts.getTriggerProfile("Toby"));
-    accounts.saveAccountSettings("Toby", "Renamed", null, null, preferences);
+    cloud.auth().updateCurrentUsername("Renamed");
 
     assertEquals("Renamed", profile.getCurrentUsername());
     assertEquals("13605", profile.getSavedMovies("Renamed").get(0).getId());
@@ -156,14 +157,8 @@ class SavedMoviesProfileIntegrationTest {
         List.of("Existing preference summary"), profile.getTriggerPreferenceSummaries("Renamed"));
     assertEquals(List.of("Existing review"), profile.getReviews("Renamed"));
     assertEquals(samplesBefore, original.getSavedMovies("Renamed"));
-
-    final FileUserDataAccessObject reopenedAccounts =
-        new FileUserDataAccessObject(directory.resolve("users.csv").toString(), new UserFactory());
-    final FileSavedMoviesDataAccessObject reopenedMovies =
-        new FileSavedMoviesDataAccessObject(
-            directory.resolve("saved_movies.csv"), reopenedAccounts);
-    assertEquals("13605", reopenedMovies.getSavedMovies("Renamed").get(0).getId());
-    assertNull(reopenedAccounts.get("Toby"));
+    assertEquals("13605", cloud.store().getSavedMovies("Renamed").get(0).getId());
+    assertThrows(ProfileDataAccessException.class, () -> profile.getSavedMovies("Toby"));
   }
 
   /**
@@ -171,13 +166,14 @@ class SavedMoviesProfileIntegrationTest {
    *
    * <ul>
    *   <li>Input: a valid profile session and null, blank, or absent account names.
-   *   <li>Action: request each invalid account's saved collection.
-   *   <li>Output: safe profile errors are returned without altering session, sample data, or files.
+   *   <li>Action: request each invalid or mismatched account's saved collection.
+   *   <li>Output: safe profile errors are returned without altering session, sample data, or
+   *       committed rows.
    * </ul>
    */
   @Test
   void missingAccountsBecomeProfileFailuresWithoutChangingTheOriginalProvider() {
-    accounts.setCurrentUsername("Toby");
+    cloud.signIn(SavedMovieCloudFixture.ALICE, "Toby");
     final List<Movie> samplesBefore = original.getSavedMovies("Toby");
     for (String missing : new String[] {null, "", "  ", "Missing"}) {
       final ProfileDataAccessException failure =
@@ -186,7 +182,7 @@ class SavedMoviesProfileIntegrationTest {
     }
     assertEquals("Toby", profile.getCurrentUsername());
     assertEquals(samplesBefore, original.getSavedMovies("Toby"));
-    assertFalse(Files.exists(directory.resolve("saved_movies.csv")));
+    assertTrue(cloud.savedIds(SavedMovieCloudFixture.BOB).isEmpty());
   }
 
   /**
@@ -205,7 +201,7 @@ class SavedMoviesProfileIntegrationTest {
   @MethodSource("storageFailures")
   void retrievalFailuresAreTranslatedWithoutAffectingSessionPreferencesOrReviews(
       RuntimeException cause) {
-    accounts.setCurrentUsername("Toby");
+    cloud.signIn(SavedMovieCloudFixture.ALICE, "Toby");
     final SavedMoviesDataAccessInterface broken =
         readOnlyMovies(
             () -> {
@@ -224,7 +220,7 @@ class SavedMoviesProfileIntegrationTest {
         failing.getTriggerPreferenceSummaries("Toby"));
     assertEquals(original.getReviews("Toby"), failing.getReviews("Toby"));
     assertEquals(SampleMovies.all().size(), original.getSavedMovies("Toby").size());
-    assertFalse(Files.exists(directory.resolve("saved_movies.csv")));
+    assertTrue(cloud.savedIds(SavedMovieCloudFixture.BOB).isEmpty());
   }
 
   /**
@@ -239,7 +235,7 @@ class SavedMoviesProfileIntegrationTest {
    */
   @Test
   void invalidCollectionSnapshotsPrepareTheExistingProfileFailureView() {
-    accounts.setCurrentUsername("Toby");
+    cloud.signIn(SavedMovieCloudFixture.ALICE, "Toby");
     for (List<Movie> collection : Arrays.<List<Movie>>asList(null, Arrays.asList((Movie) null))) {
       final SavedMoviesProfileDataAccessObject invalid =
           new SavedMoviesProfileDataAccessObject(original, readOnlyMovies(() -> collection));
@@ -247,7 +243,33 @@ class SavedMoviesProfileIntegrationTest {
       assertThrows(ProfileDataAccessException.class, () -> invalid.getSavedMovies("Toby"));
       assertOverviewFailureView(invalid);
     }
-    assertFalse(Files.exists(directory.resolve("saved_movies.csv")));
+    assertTrue(cloud.savedIds(SavedMovieCloudFixture.BOB).isEmpty());
+  }
+
+  /**
+   * Scenario: adding saved-movie storage must preserve a teammate's profile-picture lookup.
+   *
+   * <ul>
+   *   <li>Input: an existing overview provider with a nonempty picture path.
+   *   <li>Action: request that field through the saved-movie decorator.
+   *   <li>Output: the original path is forwarded without a cloud read or modification.
+   * </ul>
+   */
+  @Test
+  void profilePictureStillComesFromTheWrappedProviderWithoutReadingSavedMovies() {
+    final OverviewDataAccessInterface withPicture =
+        new InMemoryProfileDataAccessObject("Toby", List.of(), List.of(), List.of()) {
+          @Override
+          public String getProfilePicturePath(String username) {
+            return "/fixture/pictures/toby.png";
+          }
+        };
+    final SavedMoviesProfileDataAccessObject decorated =
+        new SavedMoviesProfileDataAccessObject(withPicture, movies);
+    final int before = cloud.storageRequests();
+
+    assertEquals("/fixture/pictures/toby.png", decorated.getProfilePicturePath("Toby"));
+    assertEquals(before, cloud.storageRequests());
   }
 
   private static Stream<RuntimeException> storageFailures() {
@@ -256,7 +278,8 @@ class SavedMoviesProfileIntegrationTest {
         new IllegalArgumentException("private account lookup details"),
         new MovieNotFoundException(),
         new MovieDataAccessException("private provider diagnostics"),
-        new IllegalStateException("private CSV path", new IOException("private disk failure")),
+        new IllegalStateException(
+            "private backend path", new IOException("private connection failure")),
         new UncheckedIOException(new IOException("private storage")));
   }
 

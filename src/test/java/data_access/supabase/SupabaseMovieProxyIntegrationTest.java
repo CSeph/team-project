@@ -120,7 +120,8 @@ class SupabaseMovieProxyIntegrationTest {
    * <ul>
    *   <li>Input: a padded title with Unicode and ampersands plus mixed media results.
    *   <li>Action: search through the default public Edge Function.
-   *   <li>Output: the query is encoded, only movies return, and no DTDD key or Bearer is needed.
+   *   <li>Output: the query is encoded, only movies return, and headers carry the public project
+   *       key rather than a DTDD credential or signed-in user's token.
    * </ul>
    */
   @Test
@@ -132,7 +133,7 @@ class SupabaseMovieProxyIntegrationTest {
     assertEquals("Café & 用户 ?", parameters.get().get("query"));
     assertEquals("/functions/v1/movie-api", requests.get(0).getPath());
     assertEquals("sb_publishable_test-only", key.get());
-    assertNull(bearer.get());
+    assertEquals("Bearer sb_publishable_test-only", bearer.get());
     assertFalse(requests.get(0).toString().contains("sb_publishable"));
     assertEquals(List.of("Mystery"), movies.getAvailableGenres());
   }
