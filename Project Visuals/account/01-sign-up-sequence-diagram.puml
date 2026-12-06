@@ -1,0 +1,55 @@
+
+@startuml
+skinparam dpi 100
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+hide footbox
+
+title Use Case 1 - Sign Up
+
+autonumber
+
+actor User
+participant "SignupView" as View
+participant "SignupController" as Controller
+participant "SignupInteractor" as Interactor
+participant "SupabaseSignupUserDataAccessObject" as SignupDAO
+participant "SupabaseAuthDataAccessObject" as AuthDAO
+participant "SupabaseProfileDataAccessObject" as ProfileDAO
+participant "SignupPresenter" as Presenter
+participant "SignupViewModel" as ViewModel
+
+== Submit registration details ==
+
+User -> View : Enter username and password
+User -> View : Click Sign Up
+View -> Controller : execute(username, password1, password2)
+Controller -> Interactor : execute(signupInputData)
+
+== Validate registration ==
+
+Interactor -> Interactor : Validate signup details
+
+alt Invalid details
+    Interactor -> Presenter : prepareFailView(message)
+    Presenter -> ViewModel : Display error
+    ViewModel --> View : Notify view
+    View --> User : Show validation error
+else Valid details
+    Interactor -> SignupDAO : signUp(username, password)
+    SignupDAO -> AuthDAO : signUp(username, password)
+    AuthDAO --> SignupDAO : Return SupabaseSession
+
+    SignupDAO -> ProfileDAO : createProfile(session)
+    ProfileDAO --> SignupDAO : Profile created
+
+    SignupDAO --> Interactor : Registration successful
+    Interactor -> Presenter : prepareSuccessView(outputData)
+    Presenter -> ViewModel : Display success
+    ViewModel --> View : Notify view
+    View --> User : Show successful registration
+end
+
+@enduml

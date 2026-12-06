@@ -1,0 +1,102 @@
+@startuml
+title Logout and Logged-Out State
+left to right direction
+
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide empty members
+
+package "View" {
+    class ProfileOverviewView
+    class LoginView
+}
+
+package "Controller" {
+    class LogoutController {
+        +execute()
+    }
+}
+
+package "Use Case" {
+    interface LogoutInputBoundary {
+        +execute()
+    }
+
+    interface LogoutOutputBoundary {
+        +prepareSuccessView()
+    }
+
+    interface LogoutUserDataAccessInterface {
+        +getCurrentUsername()
+        +logout()
+    }
+
+    class LogoutInteractor {
+        +execute()
+    }
+}
+
+package "Presenter" {
+    class LogoutPresenter {
+        +prepareSuccessView()
+    }
+
+    class ViewManagerModel {
+        +setState(state)
+        +notifyViewChanged()
+    }
+
+    class LoginViewModel {
+        +VIEW_NAME
+    }
+
+    class LoggedInViewModel
+    class ProfileOverviewViewModel
+}
+
+package "Data Access" {
+    class SupabaseAuthDataAccessObject {
+        +getCurrentUsername()
+        +logout()
+    }
+}
+
+' 1. User action: View calls Controller
+ProfileOverviewView --> LogoutController : calls execute()
+
+' 2. Controller sends request to Use Case
+LogoutController --> LogoutInputBoundary : calls execute()
+
+' 3. Interactor implements Input Boundary
+LogoutInteractor ..|> LogoutInputBoundary
+
+' 4. Interactor calls data access
+LogoutInteractor --> LogoutUserDataAccessInterface : gets username\nand requests logout
+
+' 5. Supabase DAO implements data access
+SupabaseAuthDataAccessObject ..|> LogoutUserDataAccessInterface
+
+' 6. Interactor reports success to Presenter
+LogoutInteractor --> LogoutOutputBoundary : sends logout result
+LogoutPresenter ..|> LogoutOutputBoundary
+
+' 7. Presenter updates application state
+LogoutPresenter --> ViewManagerModel : sets LoginView as active
+LogoutPresenter --> LoginViewModel : reads login view name
+LogoutPresenter --> LoggedInViewModel : clears logged-in state
+LogoutPresenter --> ProfileOverviewViewModel : resets profile state
+
+' 8. View manager selects LoginView
+ViewManagerModel --> LoginView : displays login screen
+
+note bottom of LoginView
+  This screen represents the logged-out state.
+  The user can sign in again.
+end note
+
+legend bottom
+  -->  Dependency / call direction
+  ..|> Implements an interface
+endlegend
+
+@enduml

@@ -1,0 +1,82 @@
+
+@startuml
+
+autonumber
+
+actor "User" as Actor
+participant "AnalyzeView" as View
+participant "AnalyzeController" as Controller
+participant "AnalyzeInteractor" as Interactor
+participant "SrtCaptionSource" as CaptionSource
+participant "CurrentUserSelectedTriggers\nDataAccessObject" as TriggerDAO
+participant "KeywordTriggerDetector" as Detector
+participant "HeuristicConfidenceScorer" as Scorer
+participant "InMemoryAnalysisResults\nDataAccessObject" as ResultsDAO
+participant "AnalyzePresenter" as Presenter
+participant "AnalyzeViewModel" as ViewModel
+
+== Analyze Uploaded Subtitles ==
+
+Actor -> View: Choose .srt file, click Analyze
+
+View -> Controller: execute(filePath, categories)
+
+Controller -> Interactor: execute(AnalyzeInputData)
+
+Interactor -> CaptionSource: load(filePath)
+
+alt File missing, malformed or empty
+
+    CaptionSource --> Interactor: IOException / InvalidCaptionFileException / no segments
+
+    Interactor -> Presenter: prepareFailView(message)
+
+    Presenter -> ViewModel: setState(error), notifyStateChanged()
+
+    ViewModel --> View: stateChanged()
+
+else File parsed
+
+    CaptionSource --> Interactor: List<CaptionSegment>
+
+    opt No categories passed in
+
+        Interactor -> TriggerDAO: getSelectedTriggers()
+
+        TriggerDAO --> Interactor: List<TriggerCategory>
+
+    end
+
+    Interactor -> Detector: detect(segments)
+
+    loop Each segment with keyword matches
+
+        Detector -> Scorer: score(matchedTerms, text)
+
+        Scorer --> Detector: confidence
+
+    end
+
+    Detector --> Interactor: List<TriggerDetection>
+
+    Interactor -> Interactor: Keep selected categories,\nsort by start time
+
+    Interactor -> ResultsDAO: saveLatest(detections)
+
+    Interactor -> TriggerDAO: getWarningResponses()
+
+    TriggerDAO --> Interactor: Map<TriggerCategory, WarningResponse>
+
+    Interactor -> Presenter: prepareSuccessView(AnalyzeOutputData)
+
+    Presenter -> Presenter: Build DetectionRows\nand PlaybackTimeline
+
+    Presenter -> ViewModel: setState(rows, timeline), notifyStateChanged()
+
+    ViewModel --> View: stateChanged()
+
+    View --> Actor: Results table + playback preview
+
+end
+
+@enduml
