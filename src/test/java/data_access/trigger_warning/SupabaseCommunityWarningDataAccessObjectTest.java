@@ -5,8 +5,11 @@ import com.sun.net.httpserver.HttpServer;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
 import entity.TriggerWarning;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -47,6 +50,7 @@ class SupabaseCommunityWarningDataAccessObjectTest {
                 String query = exchange.getRequestURI().getRawQuery();
                 filter.set(query);
                 JSONObject row = new JSONObject(stored.get().toString()).put("author_id", ALICE.toString())
+                        .put("community_author_name", "Alice")
                         .put("community_trigger_categories", new JSONObject().put("name", "violence")
                                 .put("display_name", "Violence"));
                 respond(exchange, 200, query.endsWith("offset=0") ? "[" + row + "]" : "[]");
@@ -71,10 +75,70 @@ class SupabaseCommunityWarningDataAccessObjectTest {
             assertFalse(stored.get().has("author_id"));
             assertEquals(warning.getId(), shared.getId());
             assertEquals(warning.getAuthorId(), shared.getAuthorId());
+            assertEquals("Alice", shared.getAuthorName());
             assertEquals(SeverityThreshold.HIGH, shared.getSeverity());
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void readsPastOneHundredReportsAndMasksUnexpectedAnonymousIdentity() throws IOException {
+        var requests = new java.util.concurrent.atomic.AtomicInteger();
+        HttpServer server = server();
+        server.createContext("/rest/v1/community_warning_display", exchange -> {
+            String query = exchange.getRequestURI().getRawQuery();
+            requests.incrementAndGet();
+            JSONArray page = new JSONArray();
+            if (query.endsWith("offset=0")) {
+                for (int index = 0; index < 100; index++) {
+                    page.put(displayRow(index));
+                }
+            } else if (query.endsWith("offset=100")) {
+                page.put(displayRow(100).put("is_anonymous", true));
+            }
+            respond(exchange, 200, page.toString());
+        });
+        server.start();
+        try {
+            var warnings = dao(server, BOB, "bob-token").findWarningsByMediaId("movie");
+            assertEquals(101, warnings.size());
+            assertEquals(2, requests.get());
+            assertEquals(101, warnings.stream().map(TriggerWarning::getId).distinct().count());
+            TriggerWarning anonymous = warnings.get(100);
+            assertEquals("Anonymous", anonymous.getAuthorName());
+            assertEquals("", anonymous.getAuthorId());
+            assertEquals(null, anonymous.getLikesReceived());
+            assertEquals(null, anonymous.getMoviesReviewed());
+            assertEquals(java.time.Instant.parse("2026-12-04T18:00:00Z"), anonymous.getCreatedAt());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void malformedDateIsReportedAsInvalidCommunityData() throws IOException {
+        HttpServer server = server();
+        server.createContext("/rest/v1/community_warning_display", exchange -> respond(exchange, 200,
+                new JSONArray().put(displayRow(1).put("created_at", "not-a-date")).toString()));
+        server.start();
+        try {
+            var adapter = dao(server, BOB, "bob-token");
+            assertEquals("Supabase returned invalid Community data.", assertThrows(IllegalStateException.class,
+                    () -> adapter.findWarningsByMediaId("movie")).getMessage());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private static JSONObject displayRow(int index) {
+        return new JSONObject().put("id", "report-" + index).put("media_id", "movie")
+                .put("author_id", ALICE.toString()).put("community_author_name", "Alice")
+                .put("movies_reviewed", 4).put("likes_received", 8)
+                .put("description", "Example").put("severity", "LOW")
+                .put("created_at", "2026-12-04T18:00:00+00:00")
+                .put("community_trigger_categories", new JSONObject().put("name", "violence")
+                        .put("display_name", "Violence"));
     }
 
     @Test
@@ -86,6 +150,48 @@ class SupabaseCommunityWarningDataAccessObjectTest {
         try {
             assertFalse(dao(server, ALICE, "alice-token")
                     .addCategoryIfAbsent(TriggerCategory.community("Flashes", "Flashing lights")));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void deleteRequestUsesActiveSessionAndTreatsRepeatedDeletionAsNoChange() throws IOException {
+        var stored = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var requestBody = new AtomicReference<JSONObject>();
+        HttpServer server = server();
+        server.createContext("/rest/v1/rpc/community_delete_own_warning", exchange -> {
+            requestBody.set(new JSONObject(new String(exchange.getRequestBody().readAllBytes(),
+                    StandardCharsets.UTF_8)));
+            boolean owner = "Bearer alice-token".equals(exchange.getRequestHeaders().getFirst("Authorization"));
+            respond(exchange, 200, Boolean.toString(owner && stored.compareAndSet(true, false)));
+        });
+        server.start();
+        try {
+            String warningId = "00000000-0000-0000-0000-000000000003";
+            var alice = dao(server, ALICE, "alice-token");
+            var bob = dao(server, BOB, "bob-token");
+            assertFalse(bob.deleteOwnWarning(warningId));
+            assertTrue(stored.get());
+            assertTrue(alice.deleteOwnWarning(warningId));
+            assertFalse(alice.deleteOwnWarning(warningId));
+            assertEquals(java.util.Set.of("report_id"), requestBody.get().keySet());
+            assertEquals(warningId, requestBody.get().getString("report_id"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "{}", "true false"})
+    void rejectsMalformedDeleteConfirmation(String response) throws IOException {
+        HttpServer server = server();
+        server.createContext("/rest/v1/rpc/community_delete_own_warning",
+                exchange -> respond(exchange, 200, response));
+        server.start();
+        try {
+            var store = dao(server, ALICE, "alice-token");
+            assertThrows(IllegalStateException.class, () -> store.deleteOwnWarning("report"));
         } finally {
             server.stop(0);
         }
