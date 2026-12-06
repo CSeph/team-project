@@ -606,15 +606,13 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
   }
 
   private static JPanel form(String title) {
-    JPanel form = new JPanel();
+    // A white rounded card, like the cards on the other screens.
+    JPanel form = new UiTheme.RoundedPanel(null, CommunityFormStyle.SURFACE, UiTheme.RADIUS, 0);
     form.setLayout(new BoxLayout(form, BoxLayout.PAGE_AXIS));
-    form.setBackground(CommunityFormStyle.SURFACE);
-    form.setBorder(
-        BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(SwingTheme.EDGE, 1, true),
-            BorderFactory.createEmptyBorder(18, 20, 18, 20)));
+    form.setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
     JLabel heading = new JLabel(title);
-    heading.setFont(heading.getFont().deriveFont(Font.BOLD, 22f));
+    heading.setFont(UiTheme.font(Font.BOLD, 22));
+    heading.setForeground(UiTheme.TEXT);
     heading.setAlignmentX(Component.LEFT_ALIGNMENT);
     form.add(heading);
     form.add(Box.createVerticalStrut(8));
@@ -639,7 +637,9 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
 
   private static void field(JPanel form, String name, JComponent input) {
     JLabel label = new JLabel(name);
-    label.setFont(label.getFont().deriveFont(Font.BOLD));
+    label.setFont(UiTheme.font(Font.BOLD, 13));
+    label.setForeground(UiTheme.TEXT);
+    label.setBorder(BorderFactory.createEmptyBorder(4, 0, 4, 0));
     if (input instanceof JScrollPane) {
       input.setBorder(BorderFactory.createLineBorder(SwingTheme.EDGE, 1, true));
     }
