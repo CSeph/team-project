@@ -14,6 +14,7 @@ import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableCellRenderer;
@@ -41,6 +42,7 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
     private static final String[] COLUMNS = {"Start", "End", "Category", "Caption", "Matched", "Confidence", "Your setting"};
 
     private final AnalyzeViewModel viewModel;
+    private final PlaybackPanel playbackPanel = new PlaybackPanel();
     private final JButton chooseButton = new JButton("Choose .srt file");
     private final JButton analyzeButton = new JButton("Analyze");
     private final JLabel fileLabel = UiTheme.label("No file chosen", Font.PLAIN, 13, UiTheme.MUTED);
@@ -159,10 +161,14 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
         scroll.setBorder(BorderFactory.createLineBorder(BORDER_COLOR));
         scroll.getViewport().setBackground(Color.WHITE);
 
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.setFont(UiTheme.font(Font.BOLD, 14));
+        tabs.addTab("Potential Triggers", scroll);
+        tabs.addTab("Playback Preview", playbackPanel);
+
         JPanel card = whiteCard();
-        card.setLayout(new BorderLayout(0, 12));
-        card.add(UiTheme.label("Potential Triggers", Font.BOLD, 18, NAVBAR), BorderLayout.NORTH);
-        card.add(scroll, BorderLayout.CENTER);
+        card.setLayout(new BorderLayout());
+        card.add(tabs, BorderLayout.CENTER);
         return card;
     }
 
@@ -227,6 +233,8 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
             tableModel.addRow(new Object[] {row.getStart(), row.getEnd(), row.getCategory(),
                     row.getCaptionText(), row.getMatchedTerm(), row.getConfidence(), row.getResponse()});
         }
+
+        playbackPanel.setTimeline(state.getTimeline());
 
         if (state.getError().isEmpty()) {
             messageLabel.setForeground(UiTheme.MUTED);

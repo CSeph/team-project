@@ -8,6 +8,7 @@ public class AnalyzeState {
     private List<DetectionRow> rows = new ArrayList<>();
     private String message = "Choose a subtitle (.srt) file to analyze.";
     private String error = "";
+    private PlaybackTimeline timeline = PlaybackTimeline.empty();
 
     public List<DetectionRow> getRows() {
         return rows;
@@ -31,5 +32,13 @@ public class AnalyzeState {
 
     public void setError(String error) {
         this.error = error;
+    }
+
+    public PlaybackTimeline getTimeline() {
+        return timeline;
+    }
+
+    public void setTimeline(PlaybackTimeline timeline) {
+        this.timeline = timeline;
     }
 }
