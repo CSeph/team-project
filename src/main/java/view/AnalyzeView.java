@@ -108,10 +108,11 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
   }
 
   private JPanel buildNavbar() {
-    // Shared navy top bar; Explore goes back to the search page, as on the login screen.
-    final JButton explore = UiTheme.flatButton(new JButton("← Back to search"), UiTheme.NAVY, Color.WHITE);
-    explore.addActionListener(event -> backAction.run());
-    return new TopBar("Trigger Warning", explore);
+    // Shared navy top bar; the button returns to search, styled like Back on My Profile.
+    final JButton back = new JButton("← Back to search");
+    UiTheme.flatButton(back, Color.WHITE, UiTheme.NAVY_LIGHT);
+    back.addActionListener(event -> backAction.run());
+    return new TopBar("Trigger Warning", back);
   }
 
   private JPanel buildUploadCard() {
