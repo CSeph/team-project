@@ -9,8 +9,6 @@ import interface_adapter.analyze.SaveDetectionsController;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Cursor;
-import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.io.File;
@@ -110,25 +108,10 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
   }
 
   private JPanel buildNavbar() {
-    JPanel navbar = new JPanel(new BorderLayout());
-    navbar.setBackground(NAVBAR);
-    navbar.setPreferredSize(new Dimension(400, 85));
-    navbar.setBorder(BorderFactory.createEmptyBorder(15, 30, 15, 30));
-
-    final JLabel logo = UiTheme.label("Trigger", Font.BOLD, 24, Color.WHITE);
-
-    JButton explore = new JButton("Explore");
-    explore.setForeground(Color.WHITE);
-    explore.setFont(UiTheme.font(Font.BOLD, 18));
-    explore.setFocusPainted(false);
-    explore.setBorderPainted(false);
-    explore.setContentAreaFilled(false);
-    explore.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    // Shared navy top bar; Explore goes back to the search page, as on the login screen.
+    final JButton explore = UiTheme.flatButton(new JButton("Explore"), UiTheme.NAVY, Color.WHITE);
     explore.addActionListener(event -> backAction.run());
-
-    navbar.add(logo, BorderLayout.WEST);
-    navbar.add(explore, BorderLayout.EAST);
-    return navbar;
+    return new TopBar("Trigger Warning", explore);
   }
 
   private JPanel buildUploadCard() {
