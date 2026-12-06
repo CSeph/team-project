@@ -1,5 +1,7 @@
 package data_access.trigger_warning;
 
+import data_access.profile.CommunityActivity;
+import data_access.profile.MyCommunityActivitySource;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
 import entity.TriggerWarning;
@@ -13,8 +15,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,7 +45,8 @@ import use_case.submit_warning.SubmitWarningDataAccessInterface;
  * <p>SOLID: DIP implements application-owned interfaces. Pattern: Repository Adapter.
  */
 public final class SupabaseCommunityWarningDataAccessObject
-    implements SubmitWarningDataAccessInterface,
+    implements MyCommunityActivitySource,
+        SubmitWarningDataAccessInterface,
         CreateCategoryDataAccessInterface,
         CommentOnWarningDataAccessInterface,
         CommunityWarningQueries {
@@ -242,6 +248,102 @@ public final class SupabaseCommunityWarningDataAccessObject
             : java.time.OffsetDateTime.parse(row.getString("created_at")).toInstant(),
         seconds(row, "movies_reviewed"),
         seconds(row, "likes_received"));
+  }
+
+  /**
+   * Loads the warnings the signed-in account added under its name, newest first.
+   *
+   * <p>Anonymous warnings are left out: the display view hides their author on purpose.
+   *
+   * @return one activity per named warning
+   */
+  @Override
+  public List<CommunityActivity> findMyWarnings() {
+    return read(
+        "community_warning_display",
+        "select=*&order=created_at.desc,id&author_id=" + equalTo(userId),
+        row -> warningActivity(decodeWarning(row)));
+  }
+
+  /**
+   * Loads the accuracy reviews the signed-in account gave, newest first.
+   *
+   * <p>The review table only allows inserts, so this calls the {@code community_my_warning_reviews}
+   * function, which returns the caller's own reviews and nobody else's.
+   *
+   * @return one activity per review
+   */
+  @Override
+  public List<CommunityActivity> findMyReviews() {
+    return read(
+        "rpc/community_my_warning_reviews",
+        "order=reviewed_at.desc,warning_id",
+        SupabaseCommunityWarningDataAccessObject::reviewActivity);
+  }
+
+  private static CommunityActivity warningActivity(TriggerWarning warning) {
+    final String note =
+        "Added a "
+            + warning.getCategory().getDisplayName()
+            + " warning"
+            + timeRange(warning.getStartSeconds(), warning.getEndSeconds());
+    return new CommunityActivity(warning.getCreatedAt(), warning.getMediaId(), note);
+  }
+
+  private static CommunityActivity reviewActivity(JSONObject row) {
+    final List<String> answers = new ArrayList<>();
+    addAnswer(answers, "start time", row.optString("start_review", ""));
+    addAnswer(answers, "end time", row.optString("end_review", ""));
+    addAnswer(answers, "description", row.optString("description_review", ""));
+    addAnswer(answers, "severity", row.optString("severity_review", ""));
+    final String category = row.optString("category_display_name", "");
+    final String warning =
+        category.isBlank()
+            ? "a warning"
+            : "a " + category + " warning" + timeRange(seconds(row, "start_seconds"), null);
+    final Instant when =
+        row.isNull("reviewed_at")
+            ? null
+            : OffsetDateTime.parse(row.getString("reviewed_at")).toInstant();
+    return new CommunityActivity(
+        when, row.getString("media_id"), "Reviewed " + warning + ": " + String.join(", ", answers));
+  }
+
+  /** Turns a stored answer such as TOO_EARLY into words such as "start time too early". */
+  private static void addAnswer(List<String> answers, String label, String code) {
+    if (code.isBlank()) {
+      return;
+    }
+    final String words;
+    switch (code) {
+      case "GOOD":
+      case "ACCURATE":
+        words = "accurate";
+        break;
+      case "INACCURATE":
+        words = "inaccurate";
+        break;
+      default:
+        words = code.toLowerCase(Locale.ROOT).replace('_', ' ');
+    }
+    answers.add(label + " " + words);
+  }
+
+  /** Formats " at 0:52-1:10", " at 0:52", or nothing when the start time is unknown. */
+  private static String timeRange(Integer start, Integer end) {
+    if (start == null) {
+      return "";
+    }
+    return " at " + clock(start) + (end == null ? "" : "-" + clock(end));
+  }
+
+  private static String clock(int totalSeconds) {
+    final int hours = totalSeconds / 3600;
+    final int minutes = totalSeconds % 3600 / 60;
+    final int seconds = totalSeconds % 60;
+    return hours > 0
+        ? String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
+        : String.format(Locale.ROOT, "%d:%02d", minutes, seconds);
   }
 
   /** Checks ownership without exposing the account behind an anonymous warning. */

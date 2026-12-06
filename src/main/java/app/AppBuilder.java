@@ -3,6 +3,7 @@ package app;
 import data_access.InMemoryAnalysisResultsDataAccessObject;
 import data_access.SrtCaptionSource;
 import data_access.account.SupabaseSavedMoviesDataAccessObject;
+import data_access.profile.CommunityActivitySummaries;
 import data_access.profile.CurrentUserSelectedTriggersDataAccessObject;
 import data_access.profile.InMemoryProfileDataAccessObject;
 import data_access.profile.LocalProfilePictureStore;
@@ -57,6 +58,7 @@ import java.awt.FlowLayout;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -522,12 +524,22 @@ public class AppBuilder {
             supabaseAuthDataAccessObject,
             supabaseChangePasswordDataAccessObject());
 
+    // "My warnings & reviews": the warnings this account added and the reviews it gave.
+    final CommunityActivitySummaries communityActivity =
+        new CommunityActivitySummaries(
+            () -> {
+              final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
+              return session == null ? null : communityWarningStore(session);
+            },
+            username -> savedMovies().getSavedMovies(username));
+
     final LoggedInUserProfileDataAccessObject profileData =
         new LoggedInUserProfileDataAccessObject(
             supabaseAuthDataAccessObject,
             triggerProfileDataAccess,
-            InMemoryProfileDataAccessObject.withSampleUser(),
-            profilePictures);
+            new InMemoryProfileDataAccessObject(null, List.of(), List.of(), List.of()),
+            profilePictures,
+            communityActivity::forUser);
 
     final OverviewInteractor interactor =
         new OverviewInteractor(

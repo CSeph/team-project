@@ -33,6 +33,21 @@ class LoggedInUserProfileDataAccessObjectTest {
           null);
 
   @Test
+  void reviewsComeFromTheCommunityActivityOfTheSignedInUserOnly() {
+    final LoggedInUserProfileDataAccessObject withActivity =
+        new LoggedInUserProfileDataAccessObject(
+            () -> "seph",
+            () -> "user-1",
+            new FakeTriggerProfiles(),
+            InMemoryProfileDataAccessObject.withSampleUser(),
+            null,
+            username -> List.of("Arrival (2016): Added a Blood warning"));
+
+    assertEquals(List.of("Arrival (2016): Added a Blood warning"), withActivity.getReviews("seph"));
+    assertTrue(withActivity.getReviews("someone-else").isEmpty());
+  }
+
+  @Test
   void usernameComesFromTheSession() {
     assertEquals("seph", dao.getCurrentUsername());
   }
