@@ -91,7 +91,7 @@ public class LoginView extends JPanel implements LoginViewModelListener {
         // Log In button
         logIn = new JButton("Log In");
         logIn.setBackground(BLUE);
-        logIn.setForeground(BLUE);
+        logIn.setForeground(Color.WHITE);
         logIn.setFont(new Font("Arial", Font.BOLD, 15));
         logIn.setFocusPainted(false);
         logIn.setAlignmentX(Component.CENTER_ALIGNMENT);
