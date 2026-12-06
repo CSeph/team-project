@@ -13,6 +13,14 @@ import org.json.JSONObject;
 /** Handles signup, login, and logout through Supabase Auth. */
 public final class SupabaseAuthDataAccessObject {
 
+  /**
+   * Shown for an unknown username and for a wrong password alike, so the login screen does not
+   * reveal which usernames exist.
+   */
+  public static final String INCORRECT_CREDENTIALS = "Incorrect username or password.";
+
+  private static final int HTTP_BAD_REQUEST = 400;
+
   private final SupabaseHttpClient httpClient;
   private volatile SupabaseSession currentSession;
 
@@ -77,6 +85,11 @@ public final class SupabaseAuthDataAccessObject {
         httpClient.request(
             "POST", "auth/v1/token?grant_type=password", null, body.toString(), null);
 
+    // Supabase answers a wrong password with HTTP 400 and its own wording
+    // ("Invalid login credentials"); show the app's message instead.
+    if (response.statusCode() == HTTP_BAD_REQUEST) {
+      throw new IllegalStateException(INCORRECT_CREDENTIALS);
+    }
     checkResponse(response);
 
     final SupabaseSession session = createSession(response.body(), username);
@@ -274,7 +287,7 @@ public final class SupabaseAuthDataAccessObject {
       final Object result = new org.json.JSONTokener(response.body()).nextValue();
 
       if (!(result instanceof String) || ((String) result).trim().isEmpty()) {
-        throw new IllegalStateException("Invalid username or password.");
+        throw new IllegalStateException(INCORRECT_CREDENTIALS);
       }
 
       return (String) result;
