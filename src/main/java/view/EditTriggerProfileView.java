@@ -89,25 +89,28 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
         appLogo.setForeground(Color.WHITE);
         appLogo.setFont(new Font("Arial", Font.BOLD, 24));
 
-        JButton navbarTabs = new JButton("Explore");
-        navbarTabs.setForeground(Color.WHITE);
-        navbarTabs.setFont(new Font("Arial", Font.BOLD, 18));
-        navbarTabs.setFocusPainted(false);
-        navbarTabs.setBorderPainted(false);
-        navbarTabs.setContentAreaFilled(false);
-        navbarTabs.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        // Navbar remains fixed.
+        navbar.add(appLogo, BorderLayout.WEST);
+        add(navbar, BorderLayout.NORTH);
 
-        navbarTabs.addActionListener(event -> {
-            if (loginController != null) {
-                loginController.switchToSearchMovieView();
+        // Back button below the navigation bar
+        JButton backButton = new JButton("← Back");
+        backButton.setForeground(NAVY);
+        backButton.setFont(new Font("Arial", Font.BOLD, 16));
+        backButton.setFocusPainted(false);
+        backButton.setBorderPainted(false);
+        backButton.setContentAreaFilled(false);
+        backButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+        backButton.addActionListener(event -> {
+            if (cancelAction != null) {
+                cancelAction.run();
             }
         });
 
-        navbar.add(appLogo, BorderLayout.WEST);
-        navbar.add(navbarTabs, BorderLayout.EAST);
-
-        // Navbar remains fixed.
-        add(navbar, BorderLayout.NORTH);
+        JPanel backPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 30, 10));
+        backPanel.setBackground(BACKGROUND);
+        backPanel.add(backButton);
 
         // Main page content
         JPanel contentPanel = new JPanel();
@@ -195,7 +198,12 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
         pageScrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
         pageScrollPane.getVerticalScrollBar().setUnitIncrement(18);
         pageScrollPane.getViewport().setBackground(BACKGROUND);
-        add(pageScrollPane, BorderLayout.CENTER);
+        JPanel centerPanel = new JPanel(new BorderLayout());
+        centerPanel.setBackground(BACKGROUND);
+        centerPanel.add(backPanel, BorderLayout.NORTH);
+        centerPanel.add(pageScrollPane, BorderLayout.CENTER);
+
+        add(centerPanel, BorderLayout.CENTER);
 
         // Search listener
         searchField.getDocument().addDocumentListener(
