@@ -514,7 +514,6 @@ with their categories, timestamps, confidence score, and the ability to accept o
 | Emirhan | Analyze Uploaded Subtitles |
 | Wenxiao | Submit Trigger Warning |
 | Wenxiao | Review an Individual User Report |
-| Wenxiao | Comment on a Trigger Warning (comment interface pending) |
 ---
 ## Entities
 ### Account
@@ -525,7 +524,7 @@ with their categories, timestamps, confidence score, and the ability to accept o
 - **`Media`**: Interface representing a piece of media (such as a movie or book) with an ID, title, description, and genres.
 - **`Movie`**: Implements `Media`, storing movie metadata (title, release year, genres, rating, overview, poster) and associated warnings.
 - **`MovieWarning`**: Represents a trigger warning report returned from DoesTheDogDie, including category, description, optional timestamps, and severity.
-- **`TriggerLocation`**: Interface representing where a trigger occurs in a piece of media, with implementations for timed intervals (`TimeSpanLocation`), book pages (`PageSpanLocation`), or untimed/whole-media warnings (`UnspecifiedLocation`).
+- **`TriggerLocation`**: Interface representing where a trigger occurs in a piece of media, with implementations for timed intervals (`TimeSpanLocation`), or untimed/whole-media warnings (`UnspecifiedLocation`).
 - **`TriggerWarning`**: Interface representing a trigger warning with a category, severity, `TriggerLocation`, and description.
 - **`TriggerWarningEntry`**: Implements `TriggerWarning` for an individual user- or API-submitted report, along with its author, source, and attached `WarningReview` feedback.
 - **`WarningReview`**: Stores user feedback on a `TriggerWarningEntry` (start/end timing feedback and description/severity accuracy).
@@ -543,7 +542,12 @@ with their categories, timestamps, confidence score, and the ability to accept o
 
 ---
 ## Architecture
-This project follows Clean Architecture with an MVP/ViewModel-driven Swing UI. See [ARCHITECTURE.md](ARCHITECTURE.md) for an overview of the layer boundaries, package layout, composition root, and how to trace a feature end-to-end.
+This project follows Clean Architecture. See [ARCHITECTURE.md](ARCHITECTURE.md) for an overview of the layer boundaries, package layout, composition root, and how to trace a feature end-to-end.
+
+---
+
+## Graphics
+All graphics including Design Diagrams, UML Class Diagrams and Sequence Diagrams are in the folder 'Project Visuals.'
 
 ---
 ## Movie API and Supabase
@@ -586,8 +590,6 @@ and reviews; it is not a probability supplied by Does the Dog Die.
 See the run configuration above for how to launch the Supabase-backed app.
 
 ---
-## All graphics including Design Diagrams, UML Class Diagrams and Sequence Diagrams are in the folder 'Project Visuals'
----
 ## How to Run
 
 Open `pom.xml` as a Maven project in IntelliJ and select a Java SDK version 11 or newer.
@@ -606,13 +608,11 @@ Existing CSV/TSV files remain untouched and are not automatically imported. Warn
 comment submission and accuracy-review integration remain unchanged.
 
 ---
-## Notes
-Link to Slides: https://docs.google.com/presentation/d/17c_46VmWSpbKd_MX34flg0v0Y5wzYPyVLOiRjhtNk8g/edit?usp=sharing
-
-Link to Figma: https://www.figma.com/design/lfOflhqLBI4IXYdahOSp75/CSC207?node-id=0-1&t=gU9uKzAxIxzfKBMN-1
 
 ## Additional Project Information
 
+- **Link to Slides:** https://docs.google.com/presentation/d/17c_46VmWSpbKd_MX34flg0v0Y5wzYPyVLOiRjhtNk8g/edit?usp=sharing
+- **Link to Figma:** https://www.figma.com/design/lfOflhqLBI4IXYdahOSp75/CSC207?node-id=0-1&t=gU9uKzAxIxzfKBMN-1  
 - **Integration outputs:** [MovieJsonOutput](src/main/java/interface_adapter/movie_api/MovieJsonOutput.java)
   provides movie search and details as JSON using API field names.
   [MovieMetadataPanel](src/main/java/view/MovieMetadataPanel.java) is a reusable Swing details panel.
