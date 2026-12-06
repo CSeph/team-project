@@ -1,100 +1,76 @@
-# Movie use-case diagrams
+# Movie use-case diagrams — CSC207 notation
 
-Each use case has a **class diagram** and a separate **sequence diagram**. All six
-files are editable PlantUML (`.puml`) sources for the PlantUML Integration plugin
-installed in IntelliJ. The previous native XML `.uml` files have been replaced.
+These sources use the PlantUML structures demonstrated in the CSC207 course-notes
+project's `plantuml` folder, including its exercises. Project class names, types,
+method calls and color values are supplied by this application.
 
-| Use case | Class diagram: boxes, members and relationships | Sequence diagram: ordered runtime calls |
+| Use case | Class diagram | Numbered Clean Architecture flow |
 | --- | --- | --- |
-| 6. View Movie Details | [06-view-movie-details-class.puml](06-view-movie-details-class.puml) | [06-view-movie-details-sequence.puml](06-view-movie-details-sequence.puml) |
-| 7. Add Movie to Saved Movies | [07-add-saved-movie-class.puml](07-add-saved-movie-class.puml) | [07-add-saved-movie-sequence.puml](07-add-saved-movie-sequence.puml) |
-| 8. Remove Saved Movie from Profile | [08-remove-saved-movie-class.puml](08-remove-saved-movie-class.puml) | [08-remove-saved-movie-sequence.puml](08-remove-saved-movie-sequence.puml) |
+| 6. View Movie Details | [06-view-movie-details-class.puml](06-view-movie-details-class.puml) | [06-view-movie-details-flow.puml](06-view-movie-details-flow.puml) |
+| 7. Add Movie to Saved Movies | [07-add-saved-movie-class.puml](07-add-saved-movie-class.puml) | [07-add-saved-movie-flow.puml](07-add-saved-movie-flow.puml) |
+| 8. Remove Saved Movie from Profile | [08-remove-saved-movie-class.puml](08-remove-saved-movie-class.puml) | [08-remove-saved-movie-flow.puml](08-remove-saved-movie-flow.puml) |
 
-## Open in IntelliJ IDEA
+The course folder contains class diagrams and numbered scenario diagrams such as
+`ca-flow.puml`. It does not demonstrate lifeline/sequence syntax. The former
+sequence files are therefore replaced with explicitly named **flow** diagrams.
+The numbered arrows describe the main call order; attached method notes explain
+failures, account guards and readback verification.
 
-Open a **`-class.puml`** file and display the PlantUML preview to see the class
-boxes, attributes and operations. Open its **`-sequence.puml`** companion to see
-lifelines and messages. PlantUML supports both diagram types; their declarations
-determine what is drawn.
+## Course examples used
 
-The class sources specify `!pragma layout smetana`, PlantUML's Java layout engine.
-They render locally without installing Graphviz or registering XML schemas. This
-matters on this laptop because the standalone default renderer reports that the
-`dot` executable is missing. These files use the PlantUML plugin rather than
-IntelliJ's native Java diagram XML viewer.
+Paths below are relative to the course-notes project's `plantuml` folder.
 
-## Reading the class diagrams
-
-Classes and interfaces contain the fields and operations relevant to that use
-case, with names, parameter/return types and declared visibility checked against
-the Java source. Unrelated Swing layout helpers and other features are omitted
-to keep the diagrams readable. No protected members are invented where the Java
-classes declare none.
-
-| Notation | Meaning |
+| Structure | Example |
 | --- | --- |
-| `+` | Public; interface operations are public implicitly in Java |
-| `-` | Private |
-| `#` | Protected |
-| `~` | Package visibility |
-| `Child --\|> Parent` | Extends: solid line, hollow triangle |
-| `Implementation ..\|> Interface` | Implements: dashed line, hollow triangle |
-| `Owner --> Dependency` | Association through a stored reference |
-| `Caller ..> Dependency` | Uses/calls/creates: dashed dependency arrow |
+| Class/interface boxes, attributes, methods, constructors, visibility and return types | `uml-vehicles.puml:6–25`, `uml-accounts.puml:6–25` |
+| Static members | `builder.puml:21`, `observer.puml:19` |
+| Inheritance and interface implementation arrows | `uml-vehicles.puml:28–30`, `dip.puml:20` |
+| Solid uses/delegation arrows and captions | `abstract-factory.puml:20–21`, `adapter-delegation.puml:16` |
+| Colored architecture packages and style blocks | `ca.puml:13–28`, `ca.puml:30–69` |
+| Package aliases, together-groups, hidden/directional layout links | `ca.puml:30–45`, `ca.puml:87–117` |
+| Numbered scenario arrows | `ca-flow.puml:105–144` |
+| Notes attached to a method | `builder.puml:28–34`, `facade.puml:24–30` |
+| Text visibility symbols | `exercises/vehicles-uml-starter.puml:13–19` |
 
-Class headers use simple names to keep the boxes compact. Classes are grouped by
-role within their architecture layer, with the same color repeated across that
-layer's groups. Folder tabs and reserved heading space keep layer labels away
-from incoming arrows.
+The diagrams use `+` for public, `-` for private and `#` where a member is
+protected. No protected members are invented. Static operations follow the
+course's member-marker order. Parent/interface triangles and solid uses arrows
+follow the examples above.
 
-All previously shown class/interface members, visibility markers, inheritance,
-interface implementations and stored-reference associations are retained.
-Detailed method calls and payload descriptions are in the bottom guide and the
-companion sequence diagram, rather than on crossing arrows. Reverse observer
-notifications and parameter-only dependencies already expressed by signatures
-are omitted as duplicate routes. The profile card's indirect `Consumer<String>`
-callback is documented in the guide instead of being drawn as a direct
-dependency on the controller.
+## Architecture and outputs
 
-The displayed names map to these Java packages:
+The class diagrams retain their selected members and visibility. Unrelated UI
+layout helpers and other features remain omitted. Package prefixes appear in
+source comments or the package mapping below, keeping class headers short.
 
-| Diagram role | Source packages |
-| --- | --- |
-| Swing panels/cards | `view` (`JPanel` is `javax.swing.JPanel`) |
-| Metadata request/presentation | `interface_adapter.movie_details` |
-| Saved-movie request/presentation | `interface_adapter.saved_movies`, `interface_adapter.profile_overview` |
-| JSON facade/session interface | `interface_adapter.movie_api` |
-| Movie retrieval/mapping | `data_access.movie` |
-| Saved-movie persistence | `data_access.account` |
-| HTTP transport | `data_access.supabase` |
-| Input/output/data ports, interactors and response DTOs | `use_case.movie_details`, `use_case.saved_movies` |
-| Profile card data | `use_case.search_movie.MovieResult` |
-| Movie/report entities | `entity.movie` |
+| Layer | Color | Relevant Java packages |
+| --- | --- | --- |
+| Frameworks & Drivers | Blue `#E8F4FA` | `view`, `data_access.supabase` HTTP transport |
+| Interface Adapters | Green `#E8F5E9` | `interface_adapter.movie_details`, `interface_adapter.saved_movies`, `interface_adapter.profile_overview`, `interface_adapter.movie_api`, movie/account data adapters |
+| Application Business Rules | Orange `#FFF0DA` | `use_case.movie_details`, `use_case.saved_movies`, `use_case.search_movie.MovieResult` |
+| Enterprise Business Rules | Yellow `#FFF8D5` | `entity.movie` |
 
-Both diagram types identify the Clean Architecture layers with these colors:
+UC6 has two reusable outputs: `MovieJsonOutput.details(String)` returns a fresh
+native-field `JSONObject`, and `MovieMetadataPanel` is an embeddable Swing
+`JPanel`. The JSON facade uses the same application ports as the panel. HTTP JSON
+is handled outside the business-rule layer; the Edge function keeps the DTDD key
+server-side.
 
-| Layer | Background |
-| --- | --- |
-| Frameworks & Drivers | Blue `#E8F4FA` |
-| Interface Adapters | Green `#E8F5E9` |
-| Application Business Rules | Orange `#FFF0DA` |
-| Enterprise Business Rules | Yellow `#FFF8D5` |
+UC7 and UC8 pass `Movie`, `List<Movie>` and response DTOs through application
+interfaces. The Supabase adapter converts persistence requests/responses to JSON.
+Save uses the already-loaded metadata. Mutation and verification are separate
+requests: a failed verification reports failure without claiming a rollback.
 
-UC6 labels the two reusable outputs: `MovieJsonOutput.details(String)` returns a
-fresh native-field `JSONObject`, and `MovieMetadataPanel` is the embeddable Swing
-`JPanel`. The JSON facade invokes the same details use case as an alternative
-consumer. The Supabase Edge function uses the DTDD secret server-side and returns
-movie data.
+## Preview and verification
 
-UC7 and UC8 use the shared saved-movie input, output and persistence interfaces.
-The sequences show captured account/session guards, save POST or removal DELETE,
-verification GET, confirmed UI updates and failures. Mutation and verification
-are separate requests; a failed readback does not roll back a successful write.
+Open a `.puml` file with IntelliJ's PlantUML Integration preview. The course notes
+explain that class diagrams use Graphviz (`03-relationships-between-classes.md`,
+lines 1006–1012). Graphviz is installed locally; its executable is
+`/opt/homebrew/bin/dot`. If IntelliJ cannot locate it automatically, select that
+path in the plugin's Graphviz executable setting.
 
-## Verification
-
-All six PlantUML sources are syntax-checked and locally rendered with the
-installed PlantUML engine. Class-diagram renders are visually reviewed, with
-member/relationship preservation checks and layer-heading/arrow overlap checks.
-Temporary rendered previews are kept outside the repository; this folder stores
-source files only. Diagram layout edits do not change application behavior.
+All six files are checked and rendered with the default local PlantUML/Graphviz
+renderer, without non-course renderer directives in the UML sources. Source-scope checks
+compare the constructs with the course examples, and member-preservation checks
+compare the class diagrams with their previous versions. Preview images remain
+outside this repository. These documentation changes do not alter Java behavior.
