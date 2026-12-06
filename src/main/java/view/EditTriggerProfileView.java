@@ -23,6 +23,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -83,6 +84,11 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
 
   // Trigger preferences
   private final JPanel triggerPanel = new JPanel();
+  // Paging: show a few categories at a time so 129 of them stay easy to browse.
+  private static final int TRIGGERS_PER_PAGE = 6;
+  private final JPanel pagerPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 0));
+  private int currentPage;
+  private String lastQuery = "";
   private final JTextField searchField = new PlaceholderTextField(20, "Search for a Trigger");
   private final JLabel errorLabel = new JLabel();
   private final Map<TriggerCategory, TriggerEditor> editors = new HashMap<>();
@@ -191,6 +197,12 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     triggerPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
     contentPanel.add(triggerPanel);
+    contentPanel.add(Box.createVerticalStrut(10));
+
+    pagerPanel.setBackground(background);
+    pagerPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+    pagerPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+    contentPanel.add(pagerPanel);
     contentPanel.add(Box.createVerticalStrut(20));
 
     // Error message
@@ -470,6 +482,7 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
   // Initialize trigger editors
   private void initializeEditors(EditTriggerProfileState state) {
     editors.clear();
+    currentPage = 0;
     TriggerProfile profile = state.getTriggerProfile();
     for (TriggerCategory category : state.getAvailableCategories()) {
       TriggerPreference preference = profile.getPreference(category);
@@ -507,20 +520,98 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     similarMatches.sort(
         (first, second) -> first.getDisplayName().compareToIgnoreCase(second.getDisplayName()));
 
+    // A new search starts again from the first page.
+    if (!query.equals(lastQuery)) {
+      lastQuery = query;
+      currentPage = 0;
+    }
+
+    final List<TriggerCategory> shown;
     if (!exactMatches.isEmpty()) {
-      for (TriggerCategory category : exactMatches) {
-        triggerPanel.add(editors.get(category));
-      }
+      shown = exactMatches;
     } else if (!similarMatches.isEmpty()) {
       triggerPanel.add(new JLabel("No exact matches. Did you mean:"));
-      for (TriggerCategory category : similarMatches) {
-        triggerPanel.add(editors.get(category));
-      }
+      shown = similarMatches;
     } else {
       triggerPanel.add(new JLabel("No triggers found."));
+      shown = List.of();
     }
+
+    final int pageCount = Math.max(1, (shown.size() + TRIGGERS_PER_PAGE - 1) / TRIGGERS_PER_PAGE);
+    currentPage = Math.min(currentPage, pageCount - 1);
+    final int from = currentPage * TRIGGERS_PER_PAGE;
+    final int to = Math.min(from + TRIGGERS_PER_PAGE, shown.size());
+    for (TriggerCategory category : shown.subList(from, to)) {
+      triggerPanel.add(editors.get(category));
+    }
+    renderPager(pageCount);
+
     triggerPanel.revalidate();
     triggerPanel.repaint();
+  }
+
+  /** Draws Previous, the page numbers (with "..." for long runs) and Next under the list. */
+  private void renderPager(int pageCount) {
+    pagerPanel.removeAll();
+    if (pageCount > 1) {
+      pagerPanel.add(pageButton("Previous", currentPage - 1, currentPage > 0, false));
+      for (int page : visiblePages(currentPage, pageCount)) {
+        if (page < 0) {
+          pagerPanel.add(new JLabel("..."));
+        } else {
+          pagerPanel.add(
+              pageButton(String.valueOf(page + 1), page, page != currentPage, page == currentPage));
+        }
+      }
+      pagerPanel.add(pageButton("Next", currentPage + 1, currentPage < pageCount - 1, false));
+    }
+    pagerPanel.revalidate();
+    pagerPanel.repaint();
+  }
+
+  private JButton pageButton(String text, int targetPage, boolean enabled, boolean current) {
+    final JButton button =
+        current
+            ? UiTheme.flatButton(new JButton(text), Color.WHITE, UiTheme.BLUE)
+            : UiTheme.flatButton(new JButton(text), navy, Color.WHITE);
+    button.setEnabled(enabled || current);
+    if (enabled) {
+      button.addActionListener(
+          event -> {
+            currentPage = targetPage;
+            renderTriggers();
+            SwingUtilities.invokeLater(
+                () -> triggerPanel.scrollRectToVisible(new Rectangle(0, 0, 1, 1)));
+          });
+    }
+    return button;
+  }
+
+  /**
+   * Chooses which page numbers to show: always the first and last page, plus the pages next to the
+   * current one; -1 marks a gap shown as "...".
+   *
+   * @param current the current page, counted from 0
+   * @param pageCount how many pages there are
+   * @return page indexes in order, with -1 for each gap
+   */
+  static List<Integer> visiblePages(int current, int pageCount) {
+    final List<Integer> pages = new ArrayList<>();
+    for (int page = 0; page < pageCount; page++) {
+      final boolean edge = page == 0 || page == pageCount - 1;
+      final boolean near = Math.abs(page - current) <= 1;
+      if (edge || near) {
+        final int gap = pages.isEmpty() ? 0 : page - pages.get(pages.size() - 1) - 1;
+        if (gap == 1) {
+          // Showing the one missing page is clearer than "..." standing for it.
+          pages.add(page - 1);
+        } else if (gap > 1) {
+          pages.add(-1);
+        }
+        pages.add(page);
+      }
+    }
+    return pages;
   }
 
   // Search similarity
