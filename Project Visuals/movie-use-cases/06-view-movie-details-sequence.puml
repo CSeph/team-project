@@ -1,0 +1,143 @@
+@startuml
+title Use Case 6 - View Movie Details
+hide footbox
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 72
+skinparam ParticipantPadding 15
+skinparam BoxPadding 10
+skinparam NoteBackgroundColor #FFF8D5
+
+' Editable sequence source for the installed PlantUML IntelliJ plugin.
+' This file is not IntelliJ's native .uml class-diagram serialization.
+' Calls follow MovieFeature, MovieMetadataPanel/Controller/Presenter/ViewModel,
+' MovieDetailsInteractor, SupabaseMovieDataAccessObject, and movie-api/handler.ts.
+
+actor User
+box "Frameworks & Drivers - Swing" #E8F4FA
+  participant "SearchMovieView / ProfileOverviewView\nselection callback" as Selected
+  participant "MovieMetadataPanel\nOUTPUT 2: embeddable JPanel" as Panel
+end box
+box "Interface Adapters - presentation" #E8F5E9
+  participant "MovieMetadataController\nimplements MovieDetailsInputBoundary" as Controller
+  participant "request-specific output\nimplements MovieDetailsOutputBoundary" as Output
+  participant "MovieMetadataPresenter\nimplements MovieDetailsOutputBoundary" as Presenter
+  participant "MovieMetadataViewModel" as Model
+end box
+box "Application Business Rules" #FFF0DA
+  participant "MovieDetailsInteractor\nimplements MovieDetailsInputBoundary" as Details
+end box
+box "Interface Adapters - data access" #E8F5E9
+  participant "SupabaseMovieDataAccessObject\nimplements MovieDetailsDataAccessInterface" as Movies
+end box
+box "Frameworks & Drivers - hosted services" #E8F4FA
+  participant "Supabase Edge Function\nmovie-api" as Edge
+  participant "Does the Dog Die?\nAPI v3" as Dtdd
+end box
+
+note over Selected, Panel
+  MovieFeature installs the same Consumer<String> selection callback
+  for search results and saved-profile movie cards.
+end note
+User -> Selected : Click View Details
+Selected -> Selected : navigation.switchTo("movie metadata")
+Selected -> Panel : showMovie(String id)
+note right of Panel
+  If saved movies are connected, showMovie also starts
+  savedMoviesController.load(id) to read membership.
+  This independent lookup does not save a movie.
+end note
+Panel -> Controller : MovieDetailsInputBoundary.execute(id)
+Controller -> Controller : request = revision.incrementAndGet()
+Controller ->> Model : publish(request, beginLoading)\nvia UI executor + revision guard
+Model -> Panel : registered Runnable -> refresh()
+Panel -> User : Loading movie information; clear previous fields
+note over Controller, Details
+  MovieApiFactory.details(output) creates a fresh interactor.
+  Controller's worker executor runs execute(id) off Swing's EDT.
+end note
+Controller ->> Details : MovieDetailsInputBoundary.execute(id)\nworker executor
+
+alt id is null or blank
+  Details -> Output : prepareFailure("invalidid", message)
+else nonblank id
+  Details -> Movies : MovieDetailsDataAccessInterface.getMovie(id.trim())
+  alt malformed numeric provider identity
+    Movies --> Details : throw MovieServiceException\n(subtype of MovieDataAccessException)
+    Details -> Output : prepareFailure("serviceunavailable", message)
+  else syntactically valid provider identity
+    Movies -> Edge : SupabaseHttpClient.request("GET",\n"functions/v1/movie-api?action=details&id=...", null, null, null)\nHTTP with public project configuration
+    Edge -> Edge : Validate action; read server-only secret dtdd;\ncheck proxy quota
+    opt proxy validation and quota permit an upstream request
+      Edge -> Dtdd : GET /api/v3/items/{id}\nX-API-KEY: server secret
+      Dtdd --> Edge : HTTP status + native JSON
+    end
+    Edge --> Movies : bounded HTTP JSON via SupabaseHttpClient\n(secret is never returned)
+    alt provider 404 / not_found
+      Movies --> Details : throw MovieNotFoundException
+      Details -> Output : prepareFailure("movienotfound", "movienotfound")
+    else proxy / provider / network / invalid-response failure
+      note over Movies, Edge
+        Quota, authorization, timeout, IOException and malformed JSON
+        become safe MovieDataAccessException failures. The proxy
+        can reject a request before any upstream DTDD call.
+      end note
+      Movies --> Details : throw MovieDataAccessException
+      Details -> Output : prepareFailure("serviceunavailable", message)
+    else valid movie metadata with matching identity
+      Movies -> Edge : SupabaseHttpClient.request("GET",\n"functions/v1/movie-api?action=ratings&id=...", null, null, null)
+      Edge -> Edge : Validate action; read dtdd; check quota
+      opt proxy validation and quota permit an upstream request
+        Edge -> Dtdd : GET /api/v3/items/{id}/ratings\nX-API-KEY: server secret
+        Dtdd --> Edge : HTTP status + native ratings JSON
+      end
+      Edge --> Movies : bounded HTTP JSON via SupabaseHttpClient
+      alt ratings valid
+        Movies -> Movies : ratings = JSONArray(response)
+      else ratings unavailable or invalid
+        Movies -> Movies : Keep metadata; record warning failure\nDo not imply that the movie has no triggers
+      end
+      Movies -> Movies : MovieJsonMapper.fromApi(\nJSONObject item, JSONArray ratings, String warningFailure)
+      note over Details, Movies #FFF8D5
+        Enterprise Business Rules payload: immutable entity.movie.Movie
+        with metadata, MovieWarning values and report availability.
+        Unknown report times remain unknown; no timestamps are invented.
+      end note
+      Movies --> Details : Movie
+      Details -> Output : prepareSuccessView(new MovieDetailsOutputData(movie))
+    end
+  end
+end
+
+note over Details, Output
+  Defensive port checks also reject null movies (movienotfound)
+  and a returned different identity (invalidresponse).
+  The output boundary's default prepareFailure(code, message)
+  delegates to prepareFailView(message) for the Swing output.
+end note
+Output -> Controller : publish(request, presenter callback)
+Controller ->> Controller : UI executor checks revision.get() == request
+alt result belongs to the latest selection
+  alt successful MovieDetailsOutputData
+    Controller -> Presenter : prepareSuccessView(MovieDetailsOutputData)
+    Presenter -> Model : showMovie(output.getMovie())
+    Model -> Panel : registered Runnable -> refresh()
+    Panel -> User : Name, image when available, description, Details,\nCommunity Trigger Reports or report-unavailable status
+  else failure message
+    Controller -> Presenter : prepareFailView(String message)
+    Presenter -> Model : showError(message)
+    Model -> Panel : registered Runnable -> refresh()
+    Panel -> User : Failure status; stale metadata and reports cleared
+  end
+else a newer selection superseded this request
+  Controller -> Controller : Discard callback; leave newer selection unchanged
+end
+
+note over Details, Movies
+  OUTPUT 1 (alternative consumer, not a Swing dependency):
+  MovieApiFactory.jsonOutput() returns MovieJsonOutput.
+  MovieJsonService.details(id) invokes the same details input/output ports
+  with its own Capture and returns a fresh JSONObject of native provider fields.
+end note
+@enduml
