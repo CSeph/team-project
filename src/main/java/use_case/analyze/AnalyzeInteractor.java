@@ -35,13 +35,28 @@ public class AnalyzeInteractor implements AnalyzeInputBoundary {
                              SelectedTriggersDataAccessInterface selectedTriggers) {
         this(captionSource, detector, presenter, selectedTriggers, new AnalysisResultsDataAccessInterface() {
             @Override
-            public void saveLatest(List<TriggerDetection> detections) {
+            public void saveLatest(String mediaId, List<TriggerDetection> detections) {
                 // results are not kept
             }
 
             @Override
             public List<TriggerDetection> getLatest() {
                 return List.of();
+            }
+
+            @Override
+            public String getLatestMediaId() {
+                return null;
+            }
+
+            @Override
+            public void markSaved(int index) {
+                // results are not kept
+            }
+
+            @Override
+            public boolean isSaved(int index) {
+                return false;
             }
         });
     }
@@ -83,9 +98,9 @@ public class AnalyzeInteractor implements AnalyzeInputBoundary {
         }
         detections.sort(Comparator.comparingLong(d -> d.getSegment().getStartMillis()));
 
-results.saveLatest(detections);
-                presenter.prepareSuccessView(
-                new AnalyzeOutputData(detections, selectedTriggers.getWarningResponses(), segments));
+        results.saveLatest(inputData.getMediaId(), detections);
+        presenter.prepareSuccessView(new AnalyzeOutputData(
+                detections, selectedTriggers.getWarningResponses(), segments, inputData.getMediaId()));
     }
 
 }

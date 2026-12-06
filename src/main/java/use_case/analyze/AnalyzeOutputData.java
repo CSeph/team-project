@@ -13,13 +13,22 @@ public final class AnalyzeOutputData {
     private final List<TriggerDetection> detections;
     private final Map<TriggerCategory, WarningResponse> warningResponses;
     private final List<CaptionSegment> segments;
+    private final String mediaId;
+
+    public AnalyzeOutputData(List<TriggerDetection> detections,
+                             Map<TriggerCategory, WarningResponse> warningResponses,
+                             List<CaptionSegment> segments,
+                             String mediaId) {
+        this.detections = List.copyOf(detections);
+        this.warningResponses = Map.copyOf(warningResponses);
+        this.segments = List.copyOf(segments);
+        this.mediaId = mediaId;
+    }
 
     public AnalyzeOutputData(List<TriggerDetection> detections,
                              Map<TriggerCategory, WarningResponse> warningResponses,
                              List<CaptionSegment> segments) {
-        this.detections = List.copyOf(detections);
-        this.warningResponses = Map.copyOf(warningResponses);
-        this.segments = List.copyOf(segments);
+        this(detections, warningResponses, segments, null);
     }
 
     public AnalyzeOutputData(List<TriggerDetection> detections,
@@ -44,5 +53,12 @@ public final class AnalyzeOutputData {
      */
     public List<CaptionSegment> getSegments() {
         return segments;
+    }
+
+    /**
+     * @return the movie these results belong to, or null if none was selected
+     */
+    public String getMediaId() {
+        return mediaId;
     }
 }

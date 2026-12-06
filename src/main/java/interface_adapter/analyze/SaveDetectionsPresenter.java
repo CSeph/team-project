@@ -13,7 +13,12 @@ public class SaveDetectionsPresenter implements SaveDetectionsOutputBoundary {
     @Override
     public void prepareSuccessView(int savedCount) {
         AnalyzeState state = viewModel.getState();
-        state.setSaveMessage("Saved " + savedCount + " warning(s). They now appear in the movie's community reports.");
+        if (savedCount == 0) {
+            state.setSaveMessage("These warnings are already saved.");
+        } else {
+            state.setSaveMessage("Saved " + savedCount
+                    + " warning(s). They now appear in the movie's community reports.");
+        }
         state.setSaveError(false);
         viewModel.notifyStateChanged();
     }

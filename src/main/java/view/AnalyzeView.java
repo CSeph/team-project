@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
+import java.util.Objects;
 
 
 public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
@@ -92,6 +93,9 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
         add(content, BorderLayout.CENTER);
 
         analyzeButton.setEnabled(false);
+        analyzeButton.setName("analyzeButton");
+        saveButton.setName("saveDetectionsButton");
+        saveButton.setEnabled(false);
         chooseButton.addActionListener(event -> chooseFile());
         analyzeButton.addActionListener(event -> analyze());
 
@@ -273,12 +277,29 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
      * @param title the movie's title, shown to the user
      */
     public void setMovie(String id, String title) {
+        if (!Objects.equals(id, movieId)) {
+            // Results from another movie must never be saved under this one.
+            chosenFile = null;
+            fileLabel.setText("No file chosen");
+            analyzeButton.setEnabled(false);
+            viewModel.setState(new AnalyzeState());
+            viewModel.notifyStateChanged();
+        }
         movieId = id;
         if (id == null) {
             movieLabel.setText("No movie selected. To save warnings, open a movie and choose \"Analyze subtitles\".");
         } else {
             movieLabel.setText("Movie: " + title);
         }
+        updateSaveButton();
+    }
+
+    /** Saving is only possible once the current movie's subtitles have been analyzed. */
+    private void updateSaveButton() {
+        AnalyzeState state = viewModel.getState();
+        saveButton.setEnabled(movieId != null
+                && movieId.equals(state.getAnalyzedMediaId())
+                && !state.getRows().isEmpty());
     }
 
     private void setAllKept(boolean keep) {
@@ -315,15 +336,19 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
         JFileChooser chooser = new JFileChooser();
         chooser.setFileFilter(new FileNameExtensionFilter("Subtitle files (*.srt)", "srt"));
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-            chosenFile = chooser.getSelectedFile();
-            fileLabel.setText(chosenFile.getName());
-            analyzeButton.setEnabled(true);
+            selectFile(chooser.getSelectedFile());
         }
+    }
+
+    void selectFile(File file) {
+        chosenFile = file;
+        fileLabel.setText(file.getName());
+        analyzeButton.setEnabled(true);
     }
 
     private void analyze() {
         if (controller != null && chosenFile != null) {
-            controller.execute(chosenFile.getAbsolutePath(), List.of());
+            controller.execute(chosenFile.getAbsolutePath(), List.of(), movieId);
         }
     }
 
@@ -342,6 +367,7 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
             playbackPanel.setTimeline(state.getTimeline());
         }
 
+        updateSaveButton();
         saveLabel.setForeground(state.isSaveError() ? UiTheme.ERROR : UiTheme.MUTED);
         saveLabel.setText(state.getSaveMessage().isEmpty() ? " " : state.getSaveMessage());
 

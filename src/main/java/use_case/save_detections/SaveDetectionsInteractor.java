@@ -44,25 +44,37 @@ public class SaveDetectionsInteractor implements SaveDetectionsInputBoundary {
             return;
         }
 
+        if (!inputData.getMediaId().equals(results.getLatestMediaId())) {
+            presenter.prepareFailView("Analyze subtitles for this movie before saving.");
+            return;
+        }
+
         List<TriggerDetection> latest = results.getLatest();
-        List<TriggerWarning> toSave = new ArrayList<>();
+        List<Integer> pending = new ArrayList<>();
         for (int index : inputData.getAcceptedIndexes()) {
             if (index < 0 || index >= latest.size()) {
                 presenter.prepareFailView("The results changed. Please analyze again.");
                 return;
             }
-            toSave.add(toWarning(latest.get(index), inputData.getMediaId(), userId));
+            // Skip ones stored by an earlier attempt, so retrying never saves a warning twice.
+            if (!results.isSaved(index) && !pending.contains(index)) {
+                pending.add(index);
+            }
         }
 
-        try {
-            for (TriggerWarning warning : toSave) {
-                warnings.saveWarning(warning);
+        int savedNow = 0;
+        for (int index : pending) {
+            try {
+                warnings.saveWarning(toWarning(latest.get(index), inputData.getMediaId(), userId));
+            } catch (RuntimeException e) {
+                presenter.prepareFailView("Could not save " + (pending.size() - savedNow)
+                        + " warning(s). Press Save again to retry; saved ones won't be duplicated.");
+                return;
             }
-        } catch (RuntimeException e) {
-            presenter.prepareFailView("Could not save the warnings. Please try again.");
-            return;
+            results.markSaved(index);
+            savedNow++;
         }
-        presenter.prepareSuccessView(toSave.size());
+        presenter.prepareSuccessView(savedNow);
     }
 
     private TriggerWarning toWarning(TriggerDetection detection, String mediaId, String userId) {

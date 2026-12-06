@@ -10,10 +10,29 @@ import java.util.List;
  */
 public interface AnalysisResultsDataAccessInterface {
 
-    void saveLatest(List<TriggerDetection> detections);
+    /**
+     * Replaces the latest analysis. Nothing from the previous analysis counts as saved anymore.
+     *
+     * @param mediaId    the movie the subtitles belong to, or null if none was selected
+     * @param detections the detections, in the order they are shown
+     */
+    void saveLatest(String mediaId, List<TriggerDetection> detections);
 
     /**
      * @return the detections of the latest analysis, in the order they were shown; empty if none
      */
     List<TriggerDetection> getLatest();
+
+    /**
+     * @return the movie the latest analysis was done for, or null if none
+     */
+    String getLatestMediaId();
+
+    /** Records that the detection at this index was stored as a warning. */
+    void markSaved(int index);
+
+    /**
+     * @return whether the detection at this index was already stored as a warning
+     */
+    boolean isSaved(int index);
 }

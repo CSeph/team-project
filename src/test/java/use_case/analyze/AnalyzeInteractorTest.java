@@ -1,5 +1,6 @@
 package use_case.analyze;
 
+import data_access.InMemoryAnalysisResultsDataAccessObject;
 import entity.CaptionSegment;
 import entity.TriggerCategory;
 import entity.TriggerDetection;
@@ -186,23 +187,14 @@ class AnalyzeInteractorTest {
     @Test
     void remembersTheLatestDetectionsForAcceptAndReject() {
         RecordingPresenter presenter = new RecordingPresenter();
-        List<List<TriggerDetection>> remembered = new ArrayList<>();
-        AnalysisResultsDataAccessInterface results = new AnalysisResultsDataAccessInterface() {
-            @Override
-            public void saveLatest(List<TriggerDetection> detections) {
-                remembered.add(detections);
-            }
-
-            @Override
-            public List<TriggerDetection> getLatest() {
-                return remembered.get(0);
-            }
-        };
+        AnalysisResultsDataAccessInterface results = new InMemoryAnalysisResultsDataAccessObject();
         AnalyzeInteractor interactor = new AnalyzeInteractor(
                 sourceReturning(List.of(early, late)), detectorReturning(), presenter, List::of, results);
 
-        interactor.execute(new AnalyzeInputData("movie.srt", List.of()));
+        interactor.execute(new AnalyzeInputData("movie.srt", List.of(), "movie-a"));
 
         assertEquals(presenter.success.getDetections(), results.getLatest());
+        assertEquals("movie-a", results.getLatestMediaId());
+        assertEquals("movie-a", presenter.success.getMediaId());
     }
 }

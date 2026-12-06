@@ -4,6 +4,7 @@ import entity.CaptionSegment;
 import entity.TriggerCategory;
 import entity.TriggerDetection;
 import entity.TriggerWarning;
+import data_access.InMemoryAnalysisResultsDataAccessObject;
 import org.junit.jupiter.api.Test;
 import use_case.analyze.AnalysisResultsDataAccessInterface;
 
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SaveDetectionsInteractorTest {
@@ -25,6 +27,8 @@ class SaveDetectionsInteractorTest {
     private static class FakeWarnings implements SaveDetectionsDataAccessInterface {
         String userId = "user-1";
         boolean fail;
+        int failOnWrite = -1;
+        int writes;
         final List<TriggerWarning> saved = new ArrayList<>();
 
         @Override
@@ -34,7 +38,8 @@ class SaveDetectionsInteractorTest {
 
         @Override
         public void saveWarning(TriggerWarning warning) {
-            if (fail) {
+            writes++;
+            if (fail || writes == failOnWrite) {
                 throw new IllegalStateException("network down");
             }
             saved.add(warning);
@@ -57,17 +62,11 @@ class SaveDetectionsInteractorTest {
         }
     }
 
+    /** Results of analyzing movie-42's subtitles. */
     private AnalysisResultsDataAccessInterface results() {
-        return new AnalysisResultsDataAccessInterface() {
-            @Override
-            public void saveLatest(List<TriggerDetection> detections) {
-            }
-
-            @Override
-            public List<TriggerDetection> getLatest() {
-                return latest;
-            }
-        };
+        AnalysisResultsDataAccessInterface results = new InMemoryAnalysisResultsDataAccessObject();
+        results.saveLatest("movie-42", latest);
+        return results;
     }
 
     @Test
@@ -122,5 +121,74 @@ class SaveDetectionsInteractorTest {
         new SaveDetectionsInteractor(results(), warnings, presenter)
                 .execute(new SaveDetectionsInputData("movie-42", List.of(0, 1)));
         assertTrue(presenter.error.contains("Could not save"));
+    }
+
+    @Test
+    void neverSavesAnotherMoviesResultsUnderThisMovie() {
+        AnalysisResultsDataAccessInterface results = new InMemoryAnalysisResultsDataAccessObject();
+        results.saveLatest("movie-a", latest);
+        FakeWarnings warnings = new FakeWarnings();
+        RecordingPresenter presenter = new RecordingPresenter();
+
+        new SaveDetectionsInteractor(results, warnings, presenter)
+                .execute(new SaveDetectionsInputData("movie-b", List.of(0, 1)));
+
+        assertNull(presenter.savedCount);
+        assertEquals("Analyze subtitles for this movie before saving.", presenter.error);
+        assertTrue(warnings.saved.isEmpty());
+    }
+
+    @Test
+    void retryAfterAPartialFailureSavesEachWarningExactlyOnce() {
+        AnalysisResultsDataAccessInterface results = results();
+        FakeWarnings warnings = new FakeWarnings();
+        warnings.failOnWrite = 2;
+
+        RecordingPresenter firstAttempt = new RecordingPresenter();
+        new SaveDetectionsInteractor(results, warnings, firstAttempt)
+                .execute(new SaveDetectionsInputData("movie-42", List.of(0, 1)));
+        assertTrue(firstAttempt.error.contains("Could not save 1 warning(s)"));
+        assertEquals(1, warnings.saved.size());
+
+        RecordingPresenter retry = new RecordingPresenter();
+        new SaveDetectionsInteractor(results, warnings, retry)
+                .execute(new SaveDetectionsInputData("movie-42", List.of(0, 1)));
+
+        assertNull(retry.error);
+        assertEquals(1, retry.savedCount.intValue());
+        assertEquals(2, warnings.saved.size());
+        assertEquals(blood, warnings.saved.get(0).getCategory());
+        assertEquals(spiders, warnings.saved.get(1).getCategory());
+        assertEquals("movie-42", warnings.saved.get(1).getMediaId());
+    }
+
+    @Test
+    void savingTwiceDoesNotDuplicateWarnings() {
+        AnalysisResultsDataAccessInterface results = results();
+        FakeWarnings warnings = new FakeWarnings();
+        RecordingPresenter second = new RecordingPresenter();
+
+        new SaveDetectionsInteractor(results, warnings, new RecordingPresenter())
+                .execute(new SaveDetectionsInputData("movie-42", List.of(0, 1)));
+        new SaveDetectionsInteractor(results, warnings, second)
+                .execute(new SaveDetectionsInputData("movie-42", List.of(0, 1)));
+
+        assertEquals(0, second.savedCount.intValue());
+        assertEquals(2, warnings.saved.size());
+    }
+
+    @Test
+    void aNewAnalysisCanBeSavedAgain() {
+        AnalysisResultsDataAccessInterface results = results();
+        FakeWarnings warnings = new FakeWarnings();
+        new SaveDetectionsInteractor(results, warnings, new RecordingPresenter())
+                .execute(new SaveDetectionsInputData("movie-42", List.of(0)));
+
+        results.saveLatest("movie-42", latest);
+        RecordingPresenter presenter = new RecordingPresenter();
+        new SaveDetectionsInteractor(results, warnings, presenter)
+                .execute(new SaveDetectionsInputData("movie-42", List.of(0)));
+
+        assertEquals(1, presenter.savedCount.intValue());
     }
 }

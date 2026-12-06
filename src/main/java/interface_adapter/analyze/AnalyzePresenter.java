@@ -34,6 +34,7 @@ public class AnalyzePresenter implements AnalyzeOutputBoundary {
 
         AnalyzeState state = viewModel.getState();
         state.setRows(rows);
+        state.setAnalyzedMediaId(outputData.getMediaId());
         state.setTimeline(buildTimeline(outputData));
         state.setSaveMessage("");
         state.setError("");
@@ -49,6 +50,7 @@ public class AnalyzePresenter implements AnalyzeOutputBoundary {
     public void prepareFailView(String errorMessage) {
         AnalyzeState state = viewModel.getState();
         state.setRows(new ArrayList<>());
+        state.setAnalyzedMediaId(null);
         state.setTimeline(PlaybackTimeline.empty());
         state.setSaveMessage("");
         state.setMessage("");
