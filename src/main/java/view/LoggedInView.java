@@ -17,14 +17,12 @@ import java.awt.event.ActionListener;
  * The View for when the user is logged into the program.
  */
 public class LoggedInView extends JPanel implements ActionListener, LoggedInViewModelListener {
-
     private final LoggedInViewModel loggedInViewModel;
     private final JLabel passwordErrorField = new JLabel();
     private ChangePasswordController changePasswordController = null;
     private LogoutController logoutController;
 
     private final JLabel username;
-
     private final JButton logOut;
 
     private final JTextField passwordInputField = new JTextField(15);
@@ -106,7 +104,6 @@ public class LoggedInView extends JPanel implements ActionListener, LoggedInView
      * @param evt the ActionEvent to react to
      */
     public void actionPerformed(ActionEvent evt) {
-        // TODO: execute the logout use case through the Controller
         System.out.println("Click " + evt.getActionCommand());
     }
 
@@ -115,7 +112,7 @@ public class LoggedInView extends JPanel implements ActionListener, LoggedInView
     }
 
     public void setLogoutController(LogoutController logoutController) {
-        // TODO: save the logout controller in the instance variable.
+        this.logoutController = logoutController;
     }
 
     /**

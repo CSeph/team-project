@@ -3,12 +3,15 @@ package app;
 import javax.swing.*;
 
 public class Main {
+    /**
+     * Entry point — builds the application.
+     *
+     * @param args command-line arguments.
+     */
     public static void main(String[] args) {
-
         AppBuilder appBuilder = new AppBuilder();
 
         JFrame application = appBuilder
-
                 // 1. Create all views
                 .addLoginView()
                 .addSignupView()

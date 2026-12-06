@@ -7,10 +7,22 @@ import entity.TriggerPreference;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * The Edit Trigger Profile Interactor.
+ */
 public class EditTriggerProfileInteractor implements EditTriggerProfileInputBoundary {
+    /** Gives access to operating user edits to trigger profile. */
     private final TriggerProfileDataAccessInterface dataAccess;
+
+    /** Handles the success and failure result of editing trigger profile. */
     private final EditTriggerProfileOutputBoundary presenter;
 
+    /**
+     * Creates a new edit trigger profile interactor with the required data access and presentation dependencies.
+     *
+     * @param dataAccess The interface for user editing trigger profile.
+     * @param presenter The interface for presenting editing trigger profile results.
+     */
     public EditTriggerProfileInteractor(TriggerProfileDataAccessInterface dataAccess, EditTriggerProfileOutputBoundary presenter) {
         this.dataAccess = dataAccess;
         this.presenter = presenter;
@@ -28,7 +40,8 @@ public class EditTriggerProfileInteractor implements EditTriggerProfileInputBoun
         List<TriggerCategory> availableTriggers = dataAccess.getAvailableTriggerCategories();
         TriggerProfile triggerProfile = new TriggerProfile(dataAccess.getTriggerProfile(username));
 
-        EditTriggerProfileOutputData outputData = new EditTriggerProfileOutputData(availableTriggers, triggerProfile, username);
+        EditTriggerProfileOutputData outputData =
+                new EditTriggerProfileOutputData(availableTriggers, triggerProfile, username);
         presenter.prepareSuccessView(outputData);
     }
 
@@ -45,7 +58,8 @@ public class EditTriggerProfileInteractor implements EditTriggerProfileInputBoun
             return;
         }
 
-        if (inputData.getCurrentUsername() == null || !currentUsername.equals(inputData.getCurrentUsername())) {
+        if (inputData.getCurrentUsername() == null
+                || !currentUsername.equals(inputData.getCurrentUsername())) {
             presenter.prepareFailView("Your account session is invalid. Please try again.");
             return;
         }
@@ -81,7 +95,8 @@ public class EditTriggerProfileInteractor implements EditTriggerProfileInputBoun
         }
 
         try {
-            dataAccess.saveAccountSettings(currentUsername, newUsername.trim(), newPassword, inputData.getSelectedProfilePicturePath(), triggerProfile);
+            dataAccess.saveAccountSettings(currentUsername, newUsername.trim(),
+                    newPassword, inputData.getSelectedProfilePicturePath(), triggerProfile);
             presenter.prepareSaveSuccessView();
         }
         catch (TriggerProfileDataAccessException exception) {

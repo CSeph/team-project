@@ -6,6 +6,9 @@ import entity.TriggerProfile;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * The state for the EditTriggerProfile View Model.
+ */
 public class EditTriggerProfileState {
     private List<TriggerCategory> availableCategories = new ArrayList<>();
     private TriggerProfile triggerProfile;
@@ -18,36 +21,38 @@ public class EditTriggerProfileState {
         return new ArrayList<>(availableCategories);
     }
 
-    public void setAvailableCategories(List<TriggerCategory> availableCategories) {
-        this.availableCategories = new ArrayList<>(availableCategories);
-    }
-
+    // Getters
     public TriggerProfile getTriggerProfile() {
         return triggerProfile;
-    }
-
-    public void setTriggerProfile(TriggerProfile triggerProfile) {
-        this.triggerProfile = triggerProfile;
     }
 
     public String getUsername() {
         return username;
     }
 
-    public void setUsername(String username) {
-        this.username = username;
-    }
-
     public String getProfilePicturePath() {
         return profilePicturePath;
     }
 
-    public void setProfilePicturePath(String profilePicturePath) {
-        this.profilePicturePath = profilePicturePath;
-    }
-
     public String getErrorMessage() {
         return errorMessage;
+    }
+
+    // Setters
+    public void setAvailableCategories(List<TriggerCategory> availableCategories) {
+        this.availableCategories = new ArrayList<>(availableCategories);
+    }
+
+    public void setTriggerProfile(TriggerProfile triggerProfile) {
+        this.triggerProfile = triggerProfile;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
+    }
+
+    public void setProfilePicturePath(String profilePicturePath) {
+        this.profilePicturePath = profilePicturePath;
     }
 
     public void setErrorMessage(String errorMessage) {
