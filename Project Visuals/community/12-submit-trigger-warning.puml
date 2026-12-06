@@ -1,0 +1,45 @@
+@startuml
+title Submit a Community Trigger Warning
+
+autonumber
+
+actor "Signed-in user" as User
+participant "CommunityWarningsView" as View
+participant "SubmitWarningInteractor" as UseCase
+participant "SupabaseCommunityWarning\nDataAccessObject" as DAO
+database Supabase as DB
+
+== Submit a Warning ==
+
+User -> View : Fill out form and click Submit
+View -> UseCase : execute(inputData)
+UseCase -> UseCase : Validate input fields and time range
+alt Invalid input
+    UseCase --> View : prepareFailView(message)
+    View --> User : Show validation error
+else Valid input
+    UseCase -> DAO : findCategoryByName(categoryName)
+    DAO -> DB : Look up category
+    DB --> DAO : Category lookup result
+    DAO --> UseCase : Category lookup result
+    alt Category missing
+        UseCase --> View : prepareFailView(message)
+        View --> User : Show category error
+    else Category found
+        UseCase -> DAO : saveWarning(warning)
+        DAO -> DB : Insert Community warning
+        alt Storage fails
+            DB --> DAO : Write fails
+            DAO --> UseCase : Storage error
+            UseCase --> View : prepareFailView(message)
+            View --> User : Show submission error
+        else Warning stored
+            DB --> DAO : Insert succeeds
+            DAO --> UseCase : Save completes
+            UseCase --> View : prepareSuccessView(result)
+            View -> View : Refresh Community list
+            View --> User : Confirm submission
+        end
+    end
+end
+@enduml

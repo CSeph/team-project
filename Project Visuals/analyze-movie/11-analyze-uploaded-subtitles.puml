@@ -19,7 +19,7 @@ participant "AnalyzeViewModel" as ViewModel
 
 Actor -> View: Choose .srt file, click Analyze
 
-View -> Controller: execute(filePath, categories)
+View -> Controller: execute(filePath, categories, mediaId)
 
 Controller -> Interactor: execute(AnalyzeInputData)
 
@@ -61,7 +61,7 @@ else File parsed
 
     Interactor -> Interactor: Keep selected categories,\nsort by start time
 
-    Interactor -> ResultsDAO: saveLatest(detections)
+    Interactor -> ResultsDAO: saveLatest(mediaId, detections)
 
     Interactor -> TriggerDAO: getWarningResponses()
 

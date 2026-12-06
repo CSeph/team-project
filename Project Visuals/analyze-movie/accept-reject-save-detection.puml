@@ -50,7 +50,14 @@ else Valid input
 
         WarningDAO --> Interactor: userId
 
-        Interactor -> ResultsDAO: getLast(10)
+        Interactor -> ResultsDAO: getLatestMediaId()
+        ResultsDAO --> Interactor: analyzed media ID
+
+        break Analysis belongs to a different movie
+            Interactor -> Presenter: prepareFailView("Analyze subtitles for this movie before saving.")
+        end
+
+        Interactor -> ResultsDAO: getLatest()
 
         ResultsDAO --> Interactor: List<TriggerDetection>
 
