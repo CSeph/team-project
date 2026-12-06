@@ -5,7 +5,7 @@ Run Maven from the project root. Use JDK 11 for the pinned Google Java Format ve
 | Component | Purpose |
 | --- | --- |
 | `google_checks.xml` | Checkstyle rules for source conventions and documentation. |
-| `checkstyle-suppressions.xml` | Narrow exception for summary sentences in movie-details/saved-movie Javadocs. Other checks still apply. |
+| `checkstyle-suppressions.xml` | Empty project suppression list; movie use cases follow the same summary rules. |
 | Root `pom.xml` | Pins tool versions, checks production/test sources, and runs Checkstyle during `validate`. |
 | `.idea/checkstyle-idea.xml` | Shares the same rules and Checkstyle 10.26.1 with IntelliJ's CheckStyle-IDEA plugin. |
 | `.github/workflows/java-quality.yml` | Runs the complete quality command on pushes/PRs and saves reports. |
@@ -28,6 +28,7 @@ with these reports. Report skipped tests separately from passed tests.
 Live movie API checks require `DDD_LIVE_TEST=true`; normal builds skip them. Local service
 fixtures test cloud adapters without proving the hosted deployment works.
 
-The rules allow existing package underscores and some Javadoc exceptions. Missing
-`@param`/`@return` tags are allowed; `MagicNumber` and `ConstantName` are not enabled.
+The rules allow existing package underscores and the configured Javadoc scope exemptions.
+There are no movie-use-case summary exceptions. Missing `@param`/`@return` tags are allowed;
+`MagicNumber` and `ConstantName` are not enabled.
 Checkstyle checks conventions, Spotless checks formatting, and JUnit checks asserted behavior.
