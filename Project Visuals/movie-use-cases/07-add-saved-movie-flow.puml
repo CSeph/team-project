@@ -1,0 +1,142 @@
+@startuml
+skinparam dpi 100
+skinparam nodesep 40
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam package {
+  BackgroundColor #ADD8E6
+  FontColor black
+  BorderColor white
+  TitleAlignment right
+}
+skinparam class {
+  BackgroundColor white
+  FontColor black
+  BorderColor black
+}
+hide empty members
+
+' Caption spacing follows the padded Enterprise package label in ca.puml:62.
+
+title Use Case 7 - Add Movie to Saved Movies\nNumbered Clean Architecture Scenario Flow
+
+' Course structures: ca-flow.puml / ca.puml; method notes: builder.puml.
+' This is a numbered class/scenario flow, not a lifeline sequence diagram.
+
+package "Frameworks & Drivers - Swing        " as UI #E8F4FA {
+  class MovieMetadataPanel {
+    - changeSavedMovie(): void
+    - refreshSavedMovie(): void
+  }
+  class ProfileOverviewView {
+    + stateChanged(): void
+  }
+}
+package "Interface Adapters - request" as Request #E8F5E9 {
+  class SavedMoviesController {
+    + save(movie: Movie): void
+    + save(username: String, movie: Movie): void
+  }
+}
+package "Application Business Rules" as Application #FFF0DA {
+  interface SavedMoviesInputBoundary {
+    + save(username: String, movie: Movie): void
+  }
+  class SavedMoviesInteractor {
+    + save(username: String, movie: Movie): void
+  }
+  interface SavedMoviesDataAccessInterface {
+    + getCurrentUsername(): String
+    + saveMovie(username: String, movie: Movie): void
+    + getSavedMovies(username: String): List<Movie>
+  }
+  interface SavedMoviesOutputBoundary {
+    + prepareSuccessView(outputData: SavedMoviesOutputData): void
+    + prepareFailView(errorMessage: String): void
+  }
+  class SavedMoviesOutputData {
+    - saved: boolean
+    - savedMovies: List<Movie>
+    + isSaved(): boolean
+    + getSavedMovies(): List<Movie>
+  }
+}
+package "Interface Adapters - saved-movie data                                                                " as Data #E8F5E9 {
+  class SupabaseSavedMoviesDataAccessObject {
+    + saveMovie(username: String, movie: Movie): void
+    + getSavedMovies(username: String): List<Movie>
+  }
+}
+package "Frameworks & Drivers - HTTP                                                                " as HTTP #E8F4FA {
+  class SupabaseHttpClient {
+    + request(method: String, relativePath: String, accessToken: String, body: String, prefer: String): HttpResponse<String>
+  }
+}
+package "Enterprise Business Rules                                                                " as Enterprise #FFF8D5 {
+  class Movie {
+    + getId(): String
+    + getApiData(): Map<String, Object>
+  }
+}
+package "Interface Adapters - presentation" as Presentation #E8F5E9 {
+  class SavedMoviesPresenter {
+    + prepareSuccessView(data: SavedMoviesOutputData): void
+    + prepareFailView(errorMessage: String): void
+  }
+  class SavedMoviesViewModel {
+    + showSavedMovie(data: SavedMoviesOutputData): void
+    + showError(message: String): void
+  }
+  class ProfileOverviewViewModel {
+    + getState(): ProfileOverviewState
+    + notifyStateChanged(): void
+  }
+}
+
+SavedMoviesInputBoundary <|.. SavedMoviesController
+SavedMoviesInputBoundary <|.. SavedMoviesInteractor
+SavedMoviesDataAccessInterface <|.. SupabaseSavedMoviesDataAccessObject
+SavedMoviesOutputBoundary <|.. SavedMoviesPresenter
+
+MovieMetadataPanel --> SavedMoviesController : STEP 1
+SavedMoviesController --> SavedMoviesInputBoundary : STEP 2
+SavedMoviesInteractor --> SavedMoviesDataAccessInterface : STEP 3
+SupabaseSavedMoviesDataAccessObject --> SupabaseHttpClient : STEP 4
+SavedMoviesInteractor --> SavedMoviesOutputData : STEP 5
+SavedMoviesInteractor --> SavedMoviesOutputBoundary : STEP 6
+SavedMoviesPresenter --> SavedMoviesViewModel : STEP 7
+SavedMoviesPresenter --> ProfileOverviewViewModel : STEP 7
+SavedMoviesOutputData --> Movie
+SavedMoviesViewModel --> MovieMetadataPanel : registered observer callback
+ProfileOverviewViewModel --> ProfileOverviewView : registered observer callback
+
+SavedMoviesController -[hidden]down-> SavedMoviesPresenter
+SavedMoviesPresenter -[hidden]down-> SavedMoviesViewModel
+SavedMoviesInputBoundary -[hidden]down-> SavedMoviesOutputBoundary
+
+note left of SavedMoviesInteractor::save
+The captured account is validated before saveMovie(username, movie).
+getSavedMovies(username) confirms membership before success is reported.
+POST writes JSON; GET returns owner-filtered rows mapped to List<Movie>.
+Both requests use public.movie_saved_items.
+Writes and readback are separate requests; readback failure is not rollback.
+Guarded output updates only the current account and matching profile.
+A validation/storage failure retains the last confirmed saved collection.
+end note
+
+' STEP 1 uses the already-loaded Movie selected on the details page.
+' STEP 2 captures the active username before queued worker work.
+' A request-specific output callback guards account identity and revision again on the UI executor.
+' Saving does not refetch DTDD metadata.
+' STEP 3 validates the captured account and calls the persistence interface.
+' The mutation is followed by getSavedMovies(username) readback.
+' STEP 5 creates a DTO only after selected membership is present.
+' STEP 6 prepares success output or a safe validation/storage failure.
+' STEP 7 updates the selected state and matching profile, mapping List<Movie> to List<MovieResult>.
+' Observers refresh the existing views; failures retain the last confirmed collection.
+' STEP 4 validates an authenticated UUID/token/expiry snapshot for every operation.
+' POST upserts user_id, movie_id, metadata and vote_average as JSON.
+' GET retrieves the owner-filtered remaining rows as a JSON array, mapped to List<Movie>.
+' Metadata stores id, name, releaseYear, posterImage, genres and overview.
+' Mutation and readback are separate requests; a failed GET does not roll back an earlier write.
+@enduml

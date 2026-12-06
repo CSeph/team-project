@@ -1,0 +1,241 @@
+@startuml
+title Use Case 8 - Remove Saved Movie from Profile - Class Diagram
+skinparam classAttributeIconSize 0
+skinparam dpi 100
+skinparam linetype ortho
+skinparam package {
+  BackgroundColor #ADD8E6
+  FontColor black
+  BorderColor white
+  TitleAlignment right
+}
+skinparam class {
+  BackgroundColor white
+  FontColor black
+  BorderColor black
+}
+skinparam nodesep 45
+skinparam packageStyle rectangle
+hide empty members
+
+' Caption spacing follows the padded Enterprise package label in ca.puml:62.
+
+' Source identities (display headers omit package prefixes):
+' JPanel: javax.swing.JPanel
+' ProfileOverviewView: view.ProfileOverviewView
+' MovieCardPanel: view.MovieCardPanel
+' MovieMetadataPanel: view.MovieMetadataPanel
+' SupabaseHttpClient: data_access.supabase.SupabaseHttpClient
+' SavedMoviesController: interface_adapter.saved_movies.SavedMoviesController
+' SavedMoviesPresenter: interface_adapter.saved_movies.SavedMoviesPresenter
+' SavedMoviesViewModel: interface_adapter.saved_movies.SavedMoviesViewModel
+' ProfileOverviewViewModel: interface_adapter.profile_overview.ProfileOverviewViewModel
+' SupabaseSavedMoviesDataAccessObject: data_access.account.SupabaseSavedMoviesDataAccessObject
+' MovieSessionSource: interface_adapter.movie_api.MovieSessionSource
+' SavedMoviesInputBoundary: use_case.saved_movies.SavedMoviesInputBoundary
+' SavedMoviesOutputBoundary: use_case.saved_movies.SavedMoviesOutputBoundary
+' SavedMoviesDataAccessInterface: use_case.saved_movies.SavedMoviesDataAccessInterface
+' SavedMoviesInteractor: use_case.saved_movies.SavedMoviesInteractor
+' SavedMoviesOutputData: use_case.saved_movies.SavedMoviesOutputData
+' MovieResult: use_case.search_movie.MovieResult
+' Movie: entity.movie.Movie
+
+package "Frameworks & Drivers\nSwing" #E8F4FA {
+  class "JPanel"
+  class "MovieMetadataPanel" {
+    - saveMovieButton: JButton
+    - savedMoviesController: SavedMoviesController
+    - savedMoviesViewModel: SavedMoviesViewModel
+    + setSavedMoviesController(controller: SavedMoviesController, model: SavedMoviesViewModel): void
+    - changeSavedMovie(): void
+    - refreshSavedMovie(): void
+  }
+  class "ProfileOverviewView" {
+    - viewModel: ProfileOverviewViewModel
+    - movieRemovedAction: Consumer<String>
+    - savedMoviesRow: JPanel
+    + setMovieRemovedAction(action: Consumer<String>): void
+    + stateChanged(): void
+  }
+  class "MovieCardPanel" {
+    + MovieCardPanel(movie: MovieResult, onSelect: Consumer<String>, onRemove: Consumer<String>)
+  }
+}
+
+package "Interface Adapters\nrequest" #E8F5E9 {
+  class "SavedMoviesController" {
+    - useCases: Function<SavedMoviesOutputBoundary, SavedMoviesInputBoundary>
+    - viewModel: SavedMoviesViewModel
+    - profileViewModel: ProfileOverviewViewModel
+    - currentUsername: Supplier<String>
+    - worker: Executor
+    - ui: Executor
+    - revision: AtomicLong
+    - pending: CompletableFuture<Void>
+    + remove(movieId: String): void
+    + remove(username: String, movieId: String): void
+    - submit(username: String, movieId: String, lookup: boolean, action: Consumer<SavedMoviesInputBoundary>): void
+    - publish(request: long, username: String, update: Runnable): void
+    - publishSessionFailure(request: long): void
+  }
+}
+
+package "Application Business Rules" #FFF0DA {
+  interface "SavedMoviesInputBoundary" {
+    + load(username: String, movieId: String): void
+    + save(username: String, movie: Movie): void
+    + remove(username: String, movieId: String): void
+  }
+  class "SavedMoviesInteractor" {
+    - savedMoviesDataAccess: SavedMoviesDataAccessInterface
+    - presenter: SavedMoviesOutputBoundary
+    + remove(username: String, movieId: String): void
+    - execute(username: String, movieId: String, expectedMembership: Boolean, mutation: Runnable): void
+    - collectionSnapshot(username: String): List<Movie>
+  }
+  interface "SavedMoviesOutputBoundary" {
+    + prepareSuccessView(outputData: SavedMoviesOutputData): void
+    + prepareFailView(errorMessage: String): void
+  }
+  interface "SavedMoviesDataAccessInterface" {
+    + getCurrentUsername(): String
+    + getSavedMovies(username: String): List<Movie>
+    + saveMovie(username: String, movie: Movie): void
+    + removeMovie(username: String, movieId: String): void
+  }
+  class "SavedMoviesOutputData" {
+    - username: String
+    - movieId: String
+    - saved: boolean
+    - savedMovies: List<Movie>
+    + getUsername(): String
+    + getMovieId(): String
+    + isSaved(): boolean
+    + getSavedMovies(): List<Movie>
+  }
+  class "MovieResult" {
+    - id: String
+    - title: String
+    - releaseYear: int
+    - posterUrl: String
+    - voteAverage: double
+    - apiData: Map<String, Object>
+    + MovieResult(movie: Movie)
+    + getId(): String
+  }
+}
+
+package "Interface Adapters\npresentation" #E8F5E9 {
+  class "SavedMoviesPresenter" {
+    - viewModel: SavedMoviesViewModel
+    - profileViewModel: ProfileOverviewViewModel
+    - username: String
+    + prepareSuccessView(data: SavedMoviesOutputData): void
+    + prepareFailView(errorMessage: String): void
+    - hasMatchingProfile(account: String): boolean
+  }
+  class "SavedMoviesViewModel" {
+    - listeners: List<Runnable>
+    - movieId: String
+    - saved: boolean
+    - busy: boolean
+    - loaded: boolean
+    - errorMessage: String
+    + addListener(listener: Runnable): void
+    + beginLoading(id: String): void
+    + beginUpdate(id: String): void
+    + showSavedMovie(data: SavedMoviesOutputData): void
+    + showError(message: String): void
+    + isSaved(): boolean
+    - notifyListeners(): void
+  }
+  class "ProfileOverviewViewModel" {
+    - state: ProfileOverviewState
+    - listeners: List<ProfileOverviewViewModelListener>
+    + getState(): ProfileOverviewState
+    + addListener(listener: ProfileOverviewViewModelListener): void
+    + notifyStateChanged(): void
+  }
+}
+
+package "Interface Adapters\npersistence" #E8F5E9 {
+  class "SupabaseSavedMoviesDataAccessObject" {
+    - http: SupabaseHttpClient
+    - currentUsername: Supplier<String>
+    - sessions: MovieSessionSource
+    - clock: Clock
+    + getCurrentUsername(): String
+    + getSavedMovies(username: String): List<Movie>
+    + saveMovie(username: String, movie: Movie): void
+    + removeMovie(username: String, movieId: String): void
+    - requireSession(username: String): Session
+    - request(method: String, path: String, session: Session, body: String, prefer: String): HttpResponse<String>
+  }
+  interface "MovieSessionSource" {
+    + currentSession(): Session
+  }
+}
+
+package "Frameworks & Drivers\nHTTP" #E8F4FA {
+  class "SupabaseHttpClient" {
+    - httpClient: HttpClient
+    - baseUrl: String
+    - apiKey: String
+    - requestTimeout: Duration
+    + request(method: String, relativePath: String, accessToken: String, body: String, prefer: String): HttpResponse<String>
+  }
+}
+
+package "                Enterprise Business Rules" #FFF8D5 {
+  class "Movie" {
+    - id: String
+    - title: String
+    - releaseYear: int
+    - posterUrl: String
+    - genres: List<String>
+    - voteAverage: double
+    - overview: String
+    - apiData: Map<String, Object>
+    + getId(): String
+    + getApiData(): Map<String, Object>
+  }
+}
+
+JPanel <|-- ProfileOverviewView
+JPanel <|-- MovieCardPanel
+JPanel <|-- MovieMetadataPanel
+SavedMoviesInputBoundary <|.. SavedMoviesController
+SavedMoviesInputBoundary <|.. SavedMoviesInteractor
+SavedMoviesOutputBoundary <|.. SavedMoviesPresenter
+SavedMoviesDataAccessInterface <|.. SupabaseSavedMoviesDataAccessObject
+ProfileOverviewView --> ProfileOverviewViewModel
+ProfileOverviewView --> MovieCardPanel
+MovieCardPanel --> MovieResult
+MovieMetadataPanel --> SavedMoviesController
+MovieMetadataPanel --> SavedMoviesViewModel
+SavedMoviesController --> SavedMoviesViewModel
+SavedMoviesController --> ProfileOverviewViewModel
+SavedMoviesController --> SavedMoviesPresenter
+SavedMoviesInteractor --> SavedMoviesDataAccessInterface
+SavedMoviesInteractor --> SavedMoviesOutputBoundary
+SavedMoviesInteractor --> SavedMoviesOutputData
+SavedMoviesOutputData --> "0..*" Movie
+SavedMoviesPresenter --> SavedMoviesViewModel
+SavedMoviesPresenter --> ProfileOverviewViewModel
+SavedMoviesPresenter --> MovieResult
+SupabaseSavedMoviesDataAccessObject --> MovieSessionSource
+SupabaseSavedMoviesDataAccessObject --> SupabaseHttpClient
+
+' // MovieFeature binds this Consumer<String> to controller.remove(id).
+'   // Profile passes that callback into each MovieCardPanel constructor.
+'   // The profile has no SavedMoviesController field.
+
+' // Capture username before queued work; publish only current account/revision.
+'   // A request-specific anonymous output boundary guards presenter delivery.
+
+' // DELETE filters by user_id UUID and movie_id; no request JSON body.
+'   // GET returns remaining rows as a JSON array, mapped to List<Movie>.
+'   // Success requires selected ID absent; already-absent removal succeeds.
+'   // Failure output preserves confirmed cards; no DTDD request or CSV store.
+
+@enduml

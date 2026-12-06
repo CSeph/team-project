@@ -524,19 +524,16 @@ The shared Supabase database has tables for categories, warnings, and comments. 
 **Documentation:** [Link]
 **How it is used in the program:**
 ---
-## Design Diagrams
-### UML Class Diagram
-### Sequence Diagrams
+## All graphics including Design Diagrams, UML Class Diagrams and Sequence Diagrams are in the folder 'Project Visuals'
 ---
 ## How to Run
 
 Open `pom.xml` as a Maven project in IntelliJ and select a Java SDK version 11 or newer.
-Select **Main (Supabase)** from the run configuration dropdown and click Run. The shared
-configuration is `.run/Main_Supabase.run.xml`; it uses the bundled public project settings.
+Open `src/main/java/app/Main.java` and click the Run arrow beside `main` to start the application.
 
-Running `app.Main` directly also works without manually entering environment variables:
-`SupabaseConfig` loads the existing `movie-supabase.properties` resource. Deployment overrides
-remain available through `SUPABASE_URL` and `SUPABASE_KEY` (or `SUPABASE_PUBLISHABLE_KEY`).
+`SupabaseConfig` loads the existing `movie-supabase.properties` resource without manually entering
+environment variables. Deployment overrides remain available through `SUPABASE_URL` and
+`SUPABASE_KEY` (or `SUPABASE_PUBLISHABLE_KEY`).
 Users need an account in this application for private account features; they do not need a
 Supabase dashboard account, an IntelliJ database connection, or the provider's private API key.
 
@@ -552,167 +549,12 @@ Link to Slides: https://docs.google.com/presentation/d/17c_46VmWSpbKd_MX34flg0v0
 
 Link to Figma: https://www.figma.com/design/lfOflhqLBI4IXYdahOSp75/CSC207?node-id=0-1&t=gU9uKzAxIxzfKBMN-1
 
-[Any additional project information.]
+## Additional Project Information
 
-
-## Movie API integration on twang
-
-Run `app.Main` for the existing login, signup, guest Explore, profile, logout, and settings
-flows together with live movie search and selected details. `AppBuilder.addSearchMovieUseCase()`
-installs the movie feature through its separate composition facade. Teammates can use
-`MovieJsonOutput` for native-field JSON or embed `MovieMetadataPanel` for Swing details.
-
-Application users need no API key file, IntelliJ settings, or dependency downloads. The maintainer
-builds once with `mvn clean verify`, then distributes `target/TeamProject-1.0-SNAPSHOT.jar`.
-Recipients with Java 11 or newer run `java -jar TeamProject-1.0-SNAPSHOT.jar`. This opens the
-existing Swing application; internet access is required for live movie searches.
-
-Source checkouts and packaged applications use the Supabase movie proxy configured in
-`src/main/resources/movie-supabase.properties`. That file contains public connection settings;
-the provider key stays in the server's Edge secret. Recipients receive one application file
-and do not create or download configuration files.
-
-The legacy direct development path is available only without Supabase settings. Its optional
-maintainer overrides are `DDD_API_KEY` in the environment, the JVM property
-`ddd.api.key`, `src/main/resources/movie-api.properties` under the working directory, then
-`~/.trigger-warning/api.properties`. When none provides a key, the bundled resource is used.
-Blank file keys fall through. Direct builds may bundle a provider key, which recipients could
-extract; the configured Supabase build excludes that resource. No webpage is implemented here.
-
-`PackagedMovieApplicationIntegrationTest` checks the distribution after packaging. Set `DDD_LIVE_TEST=true`
-when running `mvn verify` to include live API checks from an isolated recipient environment.
-
-Run `mvn clean verify spotless:check` for
-project-wide Checkstyle, the tests, and scoped movie formatting. Protected main code
-retains its existing formatting through an explicit Checkstyle legacy baseline.
-
-## Supabase movie backend
-
-The default application connects movie search/details, Saved Movies, and community warning
-submissions to the existing Supabase project. Account/password/preference implementations and
-teammates' Swing layouts are retained. Save/Remove uses the existing cloud saved-movie adapter;
-community warning forms use the existing cloud community adapter. Rejected writes use existing
-failure views. A confirmed warning whose list refresh fails reports that it was submitted and
-asks the user to reopen the page rather than suggesting that the write failed.
-
-New records appear in `movie_saved_items` and `community_trigger_warnings`. Local `saved_movies.csv`
-and `~/.trigger-warnings/community.tsv` files are preserved without automatic upload. Warning
-JSON drafts remain under `~/.trigger-warnings/drafts/`. Comment submission is outside this change.
-
-The deployment sources are `supabase/functions/movie-api/` and
-`supabase/migrations/20261203011900_movie_backend.sql`. The migration creates only
-`movie_saved_items`, owner policies, and a private movie-proxy quota counter. The migration and
-`movie-api` function are deployed to `grjgaxbhxhbtgburzosu`, which this checkout now targets.
-The former project `hzkgqsgrrcqqrbwzbuil` retains its separate deployment and migration history.
-The function reads the lowercase Edge secret `dtdd`, accepts the project's default publishable
-key, and allowlists search, details, and ratings. The secret name and function name are separate.
-It never accepts an arbitrary upstream URL or returns the provider key. Guest movie searching
-remains available; private saved rows require an authenticated user token and owner RLS.
-
-The proxy reserves a project-wide request budget transactionally before calling the provider.
-Defaults are 30 upstream requests per minute and 5,000 per month; the maintainer can set
-`MOVIE_PROXY_MINUTE_LIMIT` and `MOVIE_PROXY_MONTH_LIMIT` in Edge secrets for the subscribed tier.
-Quota-service failure stops the upstream request. Provider failures use sanitized error codes and
-numeric Retry-After; failed community reports remain explicitly unavailable in the Java output.
-
-The committed `src/main/resources/movie-supabase.properties` selects the deployed project
-automatically. `movie-supabase.properties.example` provides its public-settings template. When
-changing projects, replace the URL and matching default publishable key together after deployment.
-A public key alone cannot install database objects or deploy a function. Never place `dtdd`,
-a Supabase secret key, or a service-role key in that file. Runtime overrides are `SUPABASE_URL`,
-`SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_MOVIE_FUNCTION`; JVM equivalents are
-`movie.supabase.url`, `movie.supabase.key`, and `movie.supabase.function`.
-
-`MovieApiFactory.fromConfiguration()` selects the proxy whenever those public settings are
-configured. A proxy failure does not fall back to direct DTDD requests. Without Supabase settings,
-the existing direct development setup above remains available. Supplying the actual public settings
-file automatically activates the Maven `supabase` profile, which excludes `movie-api.properties`
-from the distributable JAR, including stale compiler output. `mvn -Psupabase clean verify` also
-selects that packaging profile explicitly; provide the public settings before distributing it.
-
-`AppBuilder` adapts the existing Supabase login session to `MovieSessionSource` and shares the
-cloud saved-movie port with movie details and the profile decorator. The snapshot contains the
-username, Auth UUID, bearer token, and actual expiration from `expires_at` or `expires_in`.
-Missing, expired, or mismatched sessions fail before saved-movie HTTP requests. No token lifetime
-is invented for older sessions; users with expired credentials must sign in again.
-
-Each community screen captures the signed-in Auth UUID as its author. Its token callback rejects
-sign-out, account changes, and expiry, so an old screen cannot submit using another account's
-token. Existing category and warning lists come from Supabase. Logout clears the cloud session
-as well as the existing local session, even if remote session revocation is unavailable.
-
-Saved rows reference `auth.users.id` with `ON DELETE CASCADE`, and owner policies compare that
-UUID with `auth.uid()`. Deleting an Auth user removes its saved movies; a replacement account
-cannot inherit them by reusing a username. Editing a local CSV does not delete a hosted account.
-
-`AppBuilder.withSavedMovies(store)` remains available for an alternate persistence port supplied
-before installing movie/profile use cases. The default already selects Supabase. Native metadata
-JSON remains available through `MovieJsonOutput`, and `MovieMetadataPanel` remains embeddable.
-
-In connected mode, a provider's missing-movie exception prepares the saved-movie failure view;
-storage, wrapped I/O, and invalid-response failures prepare the safe storage failure view. A
-save/remove result must confirm the requested membership before success is shown. The profile
-decorator translates collection failures into the existing overview failure view. An unsaved movie
-is a normal membership result, and removing an already-absent saved entry remains idempotent.
-
-Java tests under `src/test/java/data_access/supabase/`,
-`src/test/java/data_access/account/SupabaseSavedMoviesDataAccessObjectTest.java`,
-`src/test/java/interface_adapter/movie_api/MovieSessionSourceTest.java`, and
-`src/test/java/app/MovieSupabaseBackendTest.java` exercise transport, proxy, session, and saved-row
-contracts using local HTTP fixtures. No project account files or real credentials are used.
-
-Feature regression tests include `SupabaseSavedMovieHttpIntegrationTest`,
-`SupabaseSessionExpiryTest`, `SupabaseCommunityPersistenceIntegrationTest`,
-`CommunityCloudFailureViewTest`, and `SupabaseStorageApplicationIntegrationTest`. The last fixture
-uses the actual Swing controls and isolated child applications against a loopback Supabase contract,
-covering cloud save/read/remove, cross-account isolation, restart, warning submission, and rejected
-writes. It does not create hosted test accounts or modify real account files.
-
-Run the focused storage regression suite with:
-
-```sh
-mvn -Pcloud-storage-tests -Dcheckstyle.skip test
-```
-
-The explicit profile limits test compilation/execution to these feature checks and their existing
-regressions. Default builds retain the full test suite and Checkstyle enforcement. The starting
-branch already has legacy account/CSV test constructor/interface mismatches and project-wide
-Checkstyle failures; this change preserves teammates' formatting rather than rewriting their files.
-
-
-Backend tests use Node 24+, a development-only PostgreSQL/WASM engine, and the pinned Edge SDK:
-
-```sh
-npm --prefix supabase/tests ci --ignore-scripts
-npm --prefix supabase/tests test
-```
-
-They execute the migration and owner policies in PostgreSQL, validate quota permissions and
-constraints, and test Edge Function HTTP behavior and the actual SDK wrapper with synthetic
-credentials. Hosted smoke checks also verify live search, details, reports, and anonymous denial
-of saved-movie access. Owner CRUD is verified against local HTTP and PostgreSQL fixtures until
-the account team supplies a real Supabase session; no hosted test accounts are created.
-These tests do not prove hosted multi-instance concurrency.
-
-For future deployment or maintenance by an authorized teammate:
-
-1. The migration `supabase/migrations/20261203011900_movie_backend.sql` is already applied to the
-   configured project. For a new project, review and apply it once using your migration workflow.
-   Check for existing movie objects first; do not reapply an already-applied migration or overwrite
-   a teammate's table/function with the same name. No Auth settings need changing.
-2. In that project's Edge Function Secrets, confirm the provider key is stored as `dtdd` (case
-   sensitive). Keep it there; never send it through chat or commit it.
-3. From this project directory, deploy only this function:
-
-   ```sh
-   supabase functions deploy movie-api --project-ref grjgaxbhxhbtgburzosu --no-verify-jwt
-   ```
-
-   The function itself validates the public publishable key. The gateway JWT check is disabled
-   because a modern publishable key is not a JWT; the owner-only saved table still uses Auth/RLS.
-4. Use the target project's **default public publishable key** (`sb_publishable_...`) in the public
-   application settings. Never use an admin key, a service-role key, a database password, or any
-   Supabase dashboard login credentials there.
-5. After a project change, replace the public URL and matching key together, then
-   run `DDD_LIVE_TEST=true mvn clean verify spotless:check` to verify the configured API, panel,
-   temporary local persistence, and credential-free packaged application against that deployment.
+- **Integration outputs:** [MovieJsonOutput](src/main/java/interface_adapter/movie_api/MovieJsonOutput.java)
+  provides movie search and details as JSON using API field names.
+  [MovieMetadataPanel](src/main/java/view/MovieMetadataPanel.java) is a reusable Swing details panel.
+- **API credential:** The DTDD key is stored in the Supabase `movie-api` Edge Function secret named
+  `dtdd`. The application contains public connection settings.
+- **Profile pictures:** Pictures are stored locally in `profile_pictures/` and do not synchronize
+  across devices.

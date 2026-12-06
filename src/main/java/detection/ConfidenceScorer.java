@@ -8,10 +8,12 @@ import java.util.List;
  */
 public interface ConfidenceScorer {
 
-    /**
-     * @param matchedTerms the lexicon terms found in the caption, in lexicon order (at least one)
-     * @param captionText  the caption, lowercased
-     * @return a confidence between 0 and 1
-     */
-    double score(List<String> matchedTerms, String captionText);
+  /**
+   * Estimates trigger confidence from matched lexicon terms and caption context.
+   *
+   * @param matchedTerms the lexicon terms found in the caption, in lexicon order (at least one)
+   * @param captionText the caption, lowercased
+   * @return a confidence between 0 and 1
+   */
+  double score(List<String> matchedTerms, String captionText);
 }

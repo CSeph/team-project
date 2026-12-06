@@ -98,6 +98,34 @@ class MovieMetadataControllerTest {
   }
 
   /**
+   * Scenario: a successful old selection waits in the UI queue when the newest movie is missing.
+   *
+   * <ul>
+   *   <li>Input: an earlier successful details callback and a newer not-found selection.
+   *   <li>Action: finish both worker requests before presenting their queued outcomes.
+   *   <li>Output: the newest not-found failure remains visible and no older movie is restored.
+   * </ul>
+   */
+  @Test
+  void queuedEarlierSuccessCannotHideLatestMovieNotFound() {
+    final Queue worker = new Queue();
+    final Queue ui = new Queue();
+    final MovieMetadataViewModel model = new MovieMetadataViewModel();
+    final MovieMetadataController controller =
+        new MovieMetadataController(MovieApiFactory.sampleData()::details, model, worker, ui);
+
+    controller.execute("tt-6");
+    worker.drain();
+    controller.execute("missing");
+    worker.drain();
+    ui.drain();
+
+    assertNull(model.getMovie());
+    assertEquals("movienotfound", model.getErrorMessage());
+    assertFalse(model.isLoading());
+  }
+
+  /**
    * Checks behavior with a previously loaded movie followed by null or unknown IDs.
    *
    * <ul>
