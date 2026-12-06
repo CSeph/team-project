@@ -11,13 +11,13 @@ import java.util.Map;
 import use_case.account.edit_trigger_profile.TriggerProfileDataAccessInterface;
 import use_case.analyze.SelectedTriggersDataAccessInterface;
 
-/** Adapts the active account's trigger preferences into Analyze selections and responses. */
+/** Adapts the active account preference port into selected Analyze categories and responses. */
 public class CurrentUserSelectedTriggersDataAccessObject
     implements SelectedTriggersDataAccessInterface {
 
   private final TriggerProfileDataAccessInterface profiles;
 
-  /** Selects the profile port supplying the active account's Analyze preferences. */
+  /** Selects the profile port supplying the active account preferences. */
   public CurrentUserSelectedTriggersDataAccessObject(TriggerProfileDataAccessInterface profiles) {
     this.profiles = profiles;
   }
@@ -50,7 +50,9 @@ public class CurrentUserSelectedTriggersDataAccessObject
     }
     try {
       return profiles.getTriggerProfile(username);
-    } catch (IllegalArgumentException e) {
+    } catch (RuntimeException e) {
+      // Unknown user, expired session or a storage/network failure:
+      // analyze without the user's preferences instead of failing.
       return null;
     }
   }

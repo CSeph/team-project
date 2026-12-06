@@ -116,26 +116,29 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     appLogo.setForeground(Color.WHITE);
     appLogo.setFont(new Font("Arial", Font.BOLD, 24));
 
-    JButton navbarTabs = new JButton("Explore");
-    navbarTabs.setForeground(Color.WHITE);
-    navbarTabs.setFont(new Font("Arial", Font.BOLD, 18));
-    navbarTabs.setFocusPainted(false);
-    navbarTabs.setBorderPainted(false);
-    navbarTabs.setContentAreaFilled(false);
-    navbarTabs.setCursor(new Cursor(Cursor.HAND_CURSOR));
+    // Navbar remains fixed.
+    navbar.add(appLogo, BorderLayout.WEST);
+    add(navbar, BorderLayout.NORTH);
 
-    navbarTabs.addActionListener(
+    // Back button below the navigation bar
+    JButton backButton = new JButton("← Back");
+    backButton.setForeground(navy);
+    backButton.setFont(new Font("Arial", Font.BOLD, 16));
+    backButton.setFocusPainted(false);
+    backButton.setBorderPainted(false);
+    backButton.setContentAreaFilled(false);
+    backButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+    backButton.addActionListener(
         event -> {
-          if (loginController != null) {
-            loginController.switchToSearchMovieView();
+          if (cancelAction != null) {
+            cancelAction.run();
           }
         });
 
-    navbar.add(appLogo, BorderLayout.WEST);
-    navbar.add(navbarTabs, BorderLayout.EAST);
-
-    // Navbar remains fixed.
-    add(navbar, BorderLayout.NORTH);
+    JPanel backPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 30, 10));
+    backPanel.setBackground(background);
+    backPanel.add(backButton);
 
     // Main page content
     JPanel contentPanel = new JPanel();
@@ -226,7 +229,12 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     pageScrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
     pageScrollPane.getVerticalScrollBar().setUnitIncrement(18);
     pageScrollPane.getViewport().setBackground(background);
-    add(pageScrollPane, BorderLayout.CENTER);
+    JPanel centerPanel = new JPanel(new BorderLayout());
+    centerPanel.setBackground(background);
+    centerPanel.add(backPanel, BorderLayout.NORTH);
+    centerPanel.add(pageScrollPane, BorderLayout.CENTER);
+
+    add(centerPanel, BorderLayout.CENTER);
 
     // Search listener
     searchField
@@ -725,7 +733,6 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     private final TriggerCategory category;
     private final JCheckBox selectedCheckBox;
     private final JSlider severitySlider;
-    private boolean severityChosen;
 
     private final JRadioButton showWarningButton = new JRadioButton("Show warning");
     private final JRadioButton skipContentButton = new JRadioButton("Skip content");
@@ -774,7 +781,7 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
       severityHeading.add(severityLabel);
       severityHeading.add(helpLabel);
 
-      severitySlider = new JSlider(0, 2, 1);
+      severitySlider = new JSlider(0, 2, 0);
       severitySlider.setMajorTickSpacing(1);
       severitySlider.setPaintTicks(true);
       severitySlider.setPaintLabels(true);
@@ -787,8 +794,6 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
       labels.put(2, new JLabel("High"));
 
       severitySlider.setLabelTable(labels);
-
-      severitySlider.addChangeListener(event -> severityChosen = true);
 
       severityPanel.add(severityHeading, BorderLayout.NORTH);
 
@@ -851,13 +856,9 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
       } else if (severity == SeverityThreshold.HIGH) {
         severitySlider.setValue(2);
       }
-      severityChosen = true;
     }
 
     private SeverityThreshold getSeverity() {
-      if (!severityChosen) {
-        return null;
-      }
       if (severitySlider.getValue() == 0) {
         return SeverityThreshold.LOW;
       } else if (severitySlider.getValue() == 1) {

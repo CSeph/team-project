@@ -23,6 +23,7 @@ import java.util.OptionalInt;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -34,8 +35,10 @@ import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import use_case.community.CommunityWarningQueries;
 import use_case.submit_warning.SubmitWarningInteractor;
 
+/** Exercises the Community forms on the Swing event-dispatch thread. */
 class CommunityWarningsViewTest {
   private final InMemoryWarningDataAccessObject store =
       new InMemoryWarningDataAccessObject(List.of(TriggerCategory.OTHER));
@@ -95,7 +98,9 @@ class CommunityWarningsViewTest {
           spinner(author, "End time seconds").setValue(10);
           button(author, "Submit warning").doClick(0);
           author.openSubmitForm();
-          assertFalse(button(author, "Undo").isEnabled());
+          assertFalse(
+              undoShortcut(text(author, "Warning description"), InputEvent.CTRL_DOWN_MASK)
+                  .isEnabled());
 
           CommunityWarningsView reviewer = open("film-a", "Bob");
           TriggerWarning saved = (TriggerWarning) warnings(reviewer).getSelectedValue();
@@ -121,6 +126,160 @@ class CommunityWarningsViewTest {
   }
 
   @Test
+  void anonymousWarningDisplaysAnonymousInDetails() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          CommunityWarningsView view = open("film-a", "Alice");
+          view.openSubmitForm();
+          combo(view, "Category").setSelectedItem(TriggerCategory.OTHER);
+          combo(view, "Severity").setSelectedItem(SeverityThreshold.LOW);
+          text(view, "Warning description").setText("Anonymous example");
+          spinner(view, "End time seconds").setValue(10);
+          find(view, JCheckBox.class, item -> "Post anonymously".equals(item.getText())).doClick(0);
+          button(view, "Submit warning").doClick(0);
+          TriggerWarning saved = store.findWarningsByMediaId("film-a").get(0);
+          assertEquals("Alice", saved.getAuthorId());
+          assertEquals("Anonymous", saved.getAuthorName());
+          button(view, "View warning details").doClick(0);
+          find(view, JLabel.class, label -> label.getText().contains("Reported by Anonymous"));
+        });
+  }
+
+  @Test
+  void onlyOwnerCanConfirmDeletionOfAnAnonymousWarning() throws Exception {
+    var deleted = new java.util.concurrent.atomic.AtomicBoolean();
+    store.saveWarning(
+        new TriggerWarning(
+            "own-report",
+            "film-a",
+            "Alice",
+            TriggerCategory.OTHER,
+            0,
+            10,
+            "Example",
+            SeverityThreshold.LOW,
+            false,
+            "Alice",
+            true,
+            null,
+            null,
+            null));
+    CommunityWarningQueries queries =
+        new CommunityWarningQueries() {
+          public List<TriggerCategory> listCategories() {
+            return store.listCategories();
+          }
+
+          public List<TriggerWarning> findWarningsByMediaId(String movieId) {
+            return deleted.get() ? List.of() : store.findWarningsByMediaId(movieId);
+          }
+
+          public List<WarningComment> findCommentsByWarningId(String warningId) {
+            return List.of();
+          }
+        };
+    SwingUtilities.invokeAndWait(
+        () -> {
+          var reader = new CommunityWarningsView("film-a", "Bob", queries);
+          reader.setDeleteActions(
+              id -> false,
+              id -> {
+                throw new AssertionError("Non-owner attempted delete");
+              });
+          reader.openReviewForm("own-report");
+          assertFalse(
+              visible(reader)
+                  .filter(JButton.class::isInstance)
+                  .map(JButton.class::cast)
+                  .anyMatch(button -> "Delete warning".equals(button.getText())));
+
+          var owner = new CommunityWarningsView("film-a", "Alice", queries);
+          owner.setDeleteActions("own-report"::equals, id -> deleted.compareAndSet(false, true));
+          owner.openReviewForm("own-report");
+          var details = find(owner, WarningDetailsView.class, component -> true);
+          details.confirmDelete(() -> false);
+          assertFalse(deleted.get());
+          details.confirmDelete(() -> true);
+          assertTrue(deleted.get());
+          assertEquals(0, warnings(owner).getModel().getSize());
+          find(owner, JLabel.class, label -> "Warning deleted.".equals(label.getText()));
+        });
+  }
+
+  @Test
+  void failedDeletionLeavesWarningVisibleAndAllowsRetry() throws Exception {
+    store.saveWarning(
+        new TriggerWarning(
+            "own-report",
+            "film-a",
+            "Alice",
+            TriggerCategory.OTHER,
+            0,
+            10,
+            "Keep this until confirmed by storage",
+            SeverityThreshold.LOW));
+    SwingUtilities.invokeAndWait(
+        () -> {
+          var attempts = new java.util.concurrent.atomic.AtomicInteger();
+          var view = new CommunityWarningsView("film-a", "Alice", store);
+          view.setDeleteActions(
+              id -> true,
+              id -> {
+                if (attempts.getAndIncrement() == 0) {
+                  throw new IllegalStateException("Temporary failure");
+                }
+                return false;
+              });
+          view.openReviewForm("own-report");
+          var details = find(view, WarningDetailsView.class, component -> true);
+          details.confirmDelete(() -> true);
+          find(view, JLabel.class, label -> label.getText().contains("Could not delete"));
+          assertTrue(button(view, "Delete warning").isEnabled());
+          assertEquals(
+              "Keep this until confirmed by storage",
+              find(view, JTextArea.class, area -> !area.isEditable()).getText());
+
+          details.confirmDelete(() -> true);
+          find(
+              view,
+              JLabel.class,
+              label -> label.getText().contains("no longer available to delete"));
+          assertEquals(2, attempts.get());
+          assertEquals(1, store.findWarningsByMediaId("film-a").size());
+        });
+  }
+
+  @Test
+  void corruptDraftCanBeReplacedAndRestored(@TempDir Path folder) throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          var drafts = new CommunityWarningsView.Drafts(folder);
+          var original = new CommunityWarningsView("film-a", "Alice", store, drafts);
+          original.openSubmitForm();
+          text(original, "Warning description").setText("Initial draft");
+          assertTrue(original.confirmLeaving(() -> 1));
+          try (var files = Files.list(folder)) {
+            Files.writeString(files.findFirst().orElseThrow(), "{ invalid draft");
+          } catch (java.io.IOException error) {
+            throw new AssertionError(error);
+          }
+
+          var replacement = new CommunityWarningsView("film-a", "Alice", store, drafts);
+          replacement.openSubmitForm(
+              () -> {
+                throw new AssertionError("Invalid draft offered");
+              });
+          find(replacement, JLabel.class, label -> label.getText().contains("Could not read"));
+          text(replacement, "Warning description").setText("Replacement draft");
+          assertTrue(replacement.confirmLeaving(() -> 1));
+
+          var reopened = new CommunityWarningsView("film-a", "Alice", store, drafts);
+          reopened.openSubmitForm(() -> 0);
+          assertEquals("Replacement draft", text(reopened, "Warning description").getText());
+        });
+  }
+
+  @Test
   void cancellingDiscardsTheWarningDraft() throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
@@ -132,7 +291,9 @@ class CommunityWarningsViewTest {
 
           button(view, "Add warning").doClick(0);
           assertEquals("", text(view, "Warning description").getText());
-          assertFalse(button(view, "Undo").isEnabled());
+          assertFalse(
+              undoShortcut(text(view, "Warning description"), InputEvent.CTRL_DOWN_MASK)
+                  .isEnabled());
         });
   }
 
@@ -166,14 +327,22 @@ class CommunityWarningsViewTest {
   }
 
   @Test
-  void restoresDescriptionEditsThroughButtonAndShortcut() throws Exception {
+  void restoresDescriptionEditsThroughKeyboardShortcuts() throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
           CommunityWarningsView view = open("film-a", "Alice");
           view.openSubmitForm();
           JTextComponent description = text(view, "Warning description");
-          JButton undo = button(view, "Undo");
-          assertFalse(undo.isEnabled());
+          assertFalse(
+              visible(view)
+                  .filter(JButton.class::isInstance)
+                  .map(JButton.class::cast)
+                  .anyMatch(button -> "Undo".equals(button.getText())));
+          var ctrlUndo = undoShortcut(description, InputEvent.CTRL_DOWN_MASK);
+          final var commandUndo = undoShortcut(description, InputEvent.META_DOWN_MASK);
+          assertFalse(ctrlUndo.isEnabled());
+          final ActionEvent undo =
+              new ActionEvent(description, ActionEvent.ACTION_PERFORMED, "undo");
 
           combo(view, "Severity").setSelectedItem(SeverityThreshold.HIGH);
           description.setText("Flashing lights");
@@ -182,23 +351,16 @@ class CommunityWarningsViewTest {
           description.selectAll();
           description.replaceSelection("A dark room");
 
-          undo.doClick(0);
+          ctrlUndo.actionPerformed(undo);
           assertEquals("Flashing lights in the hallway", description.getText());
 
-          KeyStroke ctrlZ = KeyStroke.getKeyStroke(KeyEvent.VK_Z, InputEvent.CTRL_DOWN_MASK);
-          KeyStroke commandZ = KeyStroke.getKeyStroke(KeyEvent.VK_Z, InputEvent.META_DOWN_MASK);
-          Object binding = description.getInputMap().get(ctrlZ);
-          assertEquals(binding, description.getInputMap().get(commandZ));
-          description
-              .getActionMap()
-              .get(binding)
-              .actionPerformed(new ActionEvent(description, ActionEvent.ACTION_PERFORMED, "undo"));
+          commandUndo.actionPerformed(undo);
           assertEquals("Flashing lights", description.getText());
           assertEquals(SeverityThreshold.HIGH, combo(view, "Severity").getSelectedItem());
 
-          undo.doClick(0);
+          ctrlUndo.actionPerformed(undo);
           assertEquals("", description.getText());
-          assertFalse(undo.isEnabled());
+          assertFalse(ctrlUndo.isEnabled());
         });
   }
 
@@ -217,7 +379,8 @@ class CommunityWarningsViewTest {
           button(view, "Submit warning").doClick(0);
           assertTrue(store.findWarningsByMediaId("film-a").isEmpty());
           assertEquals("Edited text", description.getText());
-          button(view, "Undo").doClick(0);
+          undoShortcut(description, InputEvent.CTRL_DOWN_MASK)
+              .actionPerformed(new ActionEvent(description, ActionEvent.ACTION_PERFORMED, "undo"));
           assertEquals("Original text", description.getText());
 
           spinner(view, "End time seconds").setValue(1);
@@ -306,6 +469,195 @@ class CommunityWarningsViewTest {
   }
 
   @Test
+  void discardingUnsavedChangesKeepsPreviousDraftAndSpoilerFlag() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          CommunityWarningsView.Drafts drafts = new CommunityWarningsView.Drafts();
+          CommunityWarningsView view = new CommunityWarningsView("film-a", "Alice", store, drafts);
+          view.openSubmitForm();
+          text(view, "Warning description").setText("Saved ending");
+          find(
+                  view,
+                  javax.swing.JCheckBox.class,
+                  checkbox -> checkbox.getText().equals("Contains spoilers"))
+              .setSelected(true);
+          assertTrue(view.confirmLeaving(() -> 1));
+
+          text(view, "Warning description").setText("Unsaved edit");
+          assertTrue(view.confirmLeaving(() -> 2));
+
+          CommunityWarningsView reopened =
+              new CommunityWarningsView("film-a", "Alice", store, drafts);
+          reopened.openSubmitForm(() -> 0);
+          assertEquals("Saved ending", text(reopened, "Warning description").getText());
+          assertTrue(
+              find(
+                      reopened,
+                      javax.swing.JCheckBox.class,
+                      checkbox -> checkbox.getText().equals("Contains spoilers"))
+                  .isSelected());
+        });
+  }
+
+  @Test
+  void savedWarningStillShowsSuccessIfRefreshingListFails() throws Exception {
+    CommunityWarningQueries queries =
+        new CommunityWarningQueries() {
+          @Override
+          public List<TriggerCategory> listCategories() {
+            return store.listCategories();
+          }
+
+          @Override
+          public List<TriggerWarning> findWarningsByMediaId(String movieId) {
+            if (!store.findWarningsByMediaId(movieId).isEmpty()) {
+              throw new IllegalStateException("Storage read unavailable");
+            }
+            return List.of();
+          }
+
+          @Override
+          public List<WarningComment> findCommentsByWarningId(String warningId) {
+            return store.findCommentsByWarningId(warningId);
+          }
+        };
+    SwingUtilities.invokeAndWait(
+        () -> {
+          CommunityWarningsView view = new CommunityWarningsView("film-a", "Alice", queries);
+          view.setSubmitWarning(new SubmitWarningInteractor(store, view));
+          view.openSubmitForm();
+          combo(view, "Category").setSelectedItem(TriggerCategory.OTHER);
+          combo(view, "Severity").setSelectedItem(SeverityThreshold.HIGH);
+          text(view, "Warning description").setText("Saved warning");
+          spinner(view, "End time seconds").setValue(1);
+
+          button(view, "Submit warning").doClick(0);
+
+          assertEquals(1, store.findWarningsByMediaId("film-a").size());
+          find(
+              view,
+              JLabel.class,
+              label ->
+                  label
+                      .getText()
+                      .contains("Warning submitted, but the list could not be refreshed."));
+          assertTrue(
+              visible(view)
+                  .filter(JButton.class::isInstance)
+                  .map(JButton.class::cast)
+                  .noneMatch(button -> button.getText().equals("Submit warning")));
+        });
+  }
+
+  @Test
+  void restoredDraftKeepsAnonymityWhenOriginalCategoryIsMissing(@TempDir Path folder)
+      throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          var removed = TriggerCategory.community("Removed", "Temporary category");
+          var previous = new InMemoryWarningDataAccessObject(List.of(removed));
+          var original =
+              new CommunityWarningsView(
+                  "film-a", "Alice", previous, new CommunityWarningsView.Drafts(folder));
+          original.openSubmitForm();
+          combo(original, "Category").setSelectedItem(removed);
+          text(original, "Warning description").setText("Draft stays here");
+          find(original, JCheckBox.class, item -> "Post anonymously".equals(item.getText()))
+              .setSelected(true);
+          assertTrue(original.confirmLeaving(() -> 1));
+
+          var reopened =
+              new CommunityWarningsView(
+                  "film-a", "Alice", store, new CommunityWarningsView.Drafts(folder));
+          reopened.openSubmitForm(() -> 0);
+          assertEquals("Draft stays here", text(reopened, "Warning description").getText());
+          assertEquals(null, combo(reopened, "Category").getSelectedItem());
+          assertTrue(
+              find(reopened, JCheckBox.class, item -> "Post anonymously".equals(item.getText()))
+                  .isSelected());
+          find(
+              reopened,
+              JLabel.class,
+              label -> label.getText().contains("original category is unavailable"));
+        });
+  }
+
+  @Test
+  void successfulWriteWithDelayedReadDoesNotInviteDuplicateSubmission() throws Exception {
+    var queries = new InMemoryWarningDataAccessObject(List.of(TriggerCategory.OTHER));
+    SwingUtilities.invokeAndWait(
+        () -> {
+          var view = new CommunityWarningsView("film-a", "Alice", queries);
+          view.setSubmitWarning(new SubmitWarningInteractor(store, view));
+          view.openSubmitForm();
+          combo(view, "Category").setSelectedItem(TriggerCategory.OTHER);
+          combo(view, "Severity").setSelectedItem(SeverityThreshold.HIGH);
+          text(view, "Warning description").setText("Saved even while the read is stale");
+          spinner(view, "End time seconds").setValue(1);
+          button(view, "Submit warning").doClick(0);
+          assertEquals(1, store.findWarningsByMediaId("film-a").size());
+          find(view, JLabel.class, label -> label.getText().contains("Warning submitted, but"));
+          assertFalse(
+              visible(view)
+                  .filter(JButton.class::isInstance)
+                  .map(JButton.class::cast)
+                  .anyMatch(button -> "Submit warning".equals(button.getText())));
+        });
+  }
+
+  @Test
+  void failedReviewAndLikeCanBeRetriedWithoutLosingSelection() throws Exception {
+    store.saveWarning(
+        new TriggerWarning(
+            "first",
+            "film-a",
+            "Alice",
+            TriggerCategory.OTHER,
+            0,
+            10,
+            "Saved warning",
+            SeverityThreshold.LOW));
+    SwingUtilities.invokeAndWait(
+        () -> {
+          var reviewAttempts = new java.util.concurrent.atomic.AtomicInteger();
+          var likeAttempts = new java.util.concurrent.atomic.AtomicInteger();
+          var view =
+              new CommunityWarningsView(
+                  "film-a",
+                  "Bob",
+                  store,
+                  null,
+                  (id, start, end, description, severity) -> {
+                    assertEquals(CommunityWarningsView.AccuracyReview.INACCURATE, severity);
+                    if (reviewAttempts.getAndIncrement() == 0) {
+                      throw new IllegalStateException("Temporary failure");
+                    }
+                  });
+          view.setLikeAction(
+              id -> {
+                if (likeAttempts.getAndIncrement() == 0) {
+                  throw new IllegalStateException("Temporary failure");
+                }
+                return true;
+              });
+          view.openReviewForm("first");
+          radio(view, "Severity: Inaccurate").doClick(0);
+          button(view, "Submit review").doClick(0);
+          find(view, JLabel.class, label -> label.getText().contains("Could not save your review"));
+          assertTrue(radio(view, "Severity: Inaccurate").isSelected());
+          button(view, "Submit review").doClick(0);
+          find(view, JLabel.class, label -> label.getText().contains("Review submitted"));
+          JButton like = button(view, "Like warning");
+          like.doClick(0);
+          assertTrue(like.isEnabled());
+          like.doClick(0);
+          assertFalse(like.isEnabled());
+          assertEquals(2, reviewAttempts.get());
+          assertEquals(2, likeAttempts.get());
+        });
+  }
+
+  @Test
   void emptyAndDiscardedDraftsDoNotPromptForRestoration() throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
@@ -358,6 +710,43 @@ class CommunityWarningsViewTest {
           find(view, JLabel.class, label -> label.getText().contains("00:00:20 – 00:00:25"));
           assertEquals(
               "Second scene", find(view, JTextArea.class, area -> !area.isEditable()).getText());
+        });
+  }
+
+  @Test
+  void spoilerStaysHiddenInPreviewAndUntilRevealedOnEachVisit() throws Exception {
+    store.saveWarning(
+        new TriggerWarning(
+            "spoiler",
+            "film-a",
+            "Alice",
+            TriggerCategory.OTHER,
+            10,
+            15,
+            "Plot twist",
+            SeverityThreshold.HIGH,
+            true));
+    SwingUtilities.invokeAndWait(
+        () -> {
+          CommunityWarningsView view = open("film-a", "Bob");
+          assertFalse(
+              visible(view)
+                  .filter(JTextArea.class::isInstance)
+                  .map(JTextArea.class::cast)
+                  .anyMatch(area -> area.getText().contains("Plot twist")));
+
+          view.openReviewForm("spoiler");
+          button(view, "Reveal spoiler").doClick();
+          assertEquals(
+              "Plot twist", find(view, JTextArea.class, area -> !area.isEditable()).getText());
+
+          view.openReviewForm("spoiler");
+          button(view, "Reveal spoiler");
+          assertFalse(
+              visible(view)
+                  .filter(JTextArea.class::isInstance)
+                  .map(JTextArea.class::cast)
+                  .anyMatch(area -> area.getText().contains("Plot twist")));
         });
   }
 
@@ -416,6 +805,10 @@ class CommunityWarningsViewTest {
           assertTrue(radio(view, "Description: Inaccurate").isSelected());
           assertTrue(radio(view, "Severity: Accurate").isSelected());
           button(view, "Submit review").doClick(0);
+          find(
+              view,
+              JLabel.class,
+              label -> "Review submitted. Severity: Accurate".equals(label.getText()));
           button(view, "Cancel review").doClick(0);
 
           assertFalse(
@@ -547,6 +940,11 @@ class CommunityWarningsViewTest {
 
   private static JButton button(Container root, String caption) {
     return find(root, JButton.class, component -> caption.equals(component.getText()));
+  }
+
+  private static javax.swing.Action undoShortcut(JTextComponent editor, int modifier) {
+    KeyStroke key = KeyStroke.getKeyStroke(KeyEvent.VK_Z, modifier);
+    return editor.getActionMap().get(editor.getInputMap().get(key));
   }
 
   private static Component field(Container root, String caption) {

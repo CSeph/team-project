@@ -86,6 +86,8 @@ class SupabaseStorageApplicationIntegrationTest {
   private final AtomicReference<Throwable> fixtureFailure = new AtomicReference<>();
   private final AtomicInteger savedWrites = new AtomicInteger();
   private final AtomicInteger warningWrites = new AtomicInteger();
+  private final AtomicInteger reviewWrites = new AtomicInteger();
+  private final AtomicInteger likeWrites = new AtomicInteger();
   private final AtomicInteger logouts = new AtomicInteger();
   private boolean rejectWrites;
   private boolean rejectDeletes;
@@ -145,6 +147,8 @@ class SupabaseStorageApplicationIntegrationTest {
     assertTrue(logouts.get() >= 1, "Sign Out must revoke the active cloud session.");
     assertEquals(2, savedWrites.get());
     assertEquals(1, warningWrites.get());
+    assertEquals(2, reviewWrites.get());
+    assertEquals(1, likeWrites.get());
   }
 
   /**
@@ -165,6 +169,14 @@ class SupabaseStorageApplicationIntegrationTest {
     assertTrue(warnings.isEmpty());
     assertEquals(1, savedWrites.get());
     assertEquals(1, warningWrites.get());
+  }
+
+  /** Scenario: guest search and rejected login recover without exposing account-owned data. */
+  @Test
+  void guestSearchAndFailedLoginRecoverWithoutLeakingAccountState() throws Exception {
+    runScenario("guest-login-recovery");
+    assertNullFixtureFailure();
+    assertEquals(1, logouts.get());
   }
 
   /** Scenario: signed-in subtitle analysis uses Supabase selections after account CSV deletion. */
@@ -188,11 +200,13 @@ class SupabaseStorageApplicationIntegrationTest {
     assertTrue(movieRequests.isEmpty());
   }
 
-  /** Scenario: an unavailable cloud preference store prepares Analyze's existing failure view. */
+  /**
+   * Scenario: unavailable cloud preferences use default analysis settings without a CSV fallback.
+   */
   @Test
-  void unavailableCloudPreferencesShowAnalysisFailureWithoutCsvFallback() throws Exception {
+  void unavailableCloudPreferencesUseDefaultAnalysisWithoutCsvFallback() throws Exception {
     rejectPreferenceReads = true;
-    runScenario("api-analyze-preference-failure");
+    runScenario("api-analyze-preference-fallback");
     assertTrue(preferenceReads.get() >= 1);
     assertEquals(0, savedWrites.get());
     assertTrue(movieRequests.isEmpty());
@@ -302,6 +316,10 @@ class SupabaseStorageApplicationIntegrationTest {
         assertEquals("password", query.get("grant_type"));
         final boolean alice = "alice@users.invalid".equals(body.getString("email"));
         assertTrue(alice || "bob@users.invalid".equals(body.getString("email")));
+        if ("wrong-password".equals(body.getString("password"))) {
+          respond(exchange, 400, "{\"error_description\":\"Invalid login credentials\"}");
+          return;
+        }
         assertEquals("fixture-password", body.getString("password"));
         respond(exchange, 200, session(alice ? ALICE : BOB).toString());
       } else if ("/auth/v1/logout".equals(path)) {
@@ -340,7 +358,30 @@ class SupabaseStorageApplicationIntegrationTest {
                   .put("description", JSONObject.NULL));
         }
         respond(exchange, 200, categories.put(category()).toString());
-      } else if ("/rest/v1/community_trigger_warnings".equals(path)) {
+      } else if ("/rest/v1/rpc/community_owns_warning".equals(path)) {
+        assertEquals("POST", exchange.getRequestMethod());
+        assertEquals(warnings.get(0).getString("id"), body.getString("report_id"));
+        respond(exchange, 200, Boolean.toString(ALICE.equals(owner(exchange))));
+      } else if ("/rest/v1/community_warning_reviews".equals(path)) {
+        assertEquals(BOB, owner(exchange));
+        assertEquals("POST", exchange.getRequestMethod());
+        assertEquals(warnings.get(0).getString("id"), body.getString("warning_id"));
+        assertEquals("INACCURATE", body.getString("severity_review"));
+        assertFalse(body.has("reviewer_id"));
+        if (reviewWrites.incrementAndGet() == 1) {
+          respond(exchange, 201, "");
+        } else {
+          respond(exchange, 409, "{\"code\":\"23505\"}");
+        }
+      } else if ("/rest/v1/community_warning_likes".equals(path)) {
+        assertEquals(BOB, owner(exchange));
+        assertEquals("POST", exchange.getRequestMethod());
+        assertEquals(warnings.get(0).getString("id"), body.getString("warning_id"));
+        assertFalse(body.has("liker_id"));
+        likeWrites.incrementAndGet();
+        respond(exchange, 201, "");
+      } else if ("/rest/v1/community_trigger_warnings".equals(path)
+          || "/rest/v1/community_warning_display".equals(path)) {
         warningRequest(exchange, body, query);
       } else {
         throw new AssertionError("Unexpected project endpoint: " + path);
@@ -445,6 +486,10 @@ class SupabaseStorageApplicationIntegrationTest {
     assertEquals("sb_publishable_fixture", exchange.getRequestHeaders().getFirst("apikey"));
     final String action = query.get("action");
     if ("search".equals(action)) {
+      if ("Missing movie".equals(query.get("query"))) {
+        respond(exchange, 200, "[]");
+        return;
+      }
       assertEquals("Cloud Fixture", query.get("query"));
       respond(
           exchange,
@@ -558,7 +603,9 @@ class SupabaseStorageApplicationIntegrationTest {
         final JPanel application = panel.get();
         final String scenario = args[0];
         final boolean bob = "bob-view-warning".equals(scenario);
-        if (scenario.startsWith("api-")) {
+        if ("guest-login-recovery".equals(scenario)) {
+          guestLoginRecovery(application);
+        } else if (scenario.startsWith("api-")) {
           runApiScenario(application, scenario);
         } else {
           login(application, bob ? "Bob" : "Alice");
@@ -593,6 +640,33 @@ class SupabaseStorageApplicationIntegrationTest {
                   first(application, CommunityWarningsView.class);
               assertTrue(all(community, JList.class).get(0).getModel().getSize() == 1);
               assertTrue(texts(community).stream().anyMatch(value -> value.contains(DESCRIPTION)));
+              SwingUtilities.invokeAndWait(
+                  () -> {
+                    button(community, "View warning details").doClick(0);
+                    final JButton submit = button(community, "Submit review");
+                    final javax.swing.JRadioButton severity =
+                        all(community, javax.swing.JRadioButton.class).stream()
+                            .filter(
+                                option ->
+                                    "Severity: Inaccurate"
+                                        .equals(option.getAccessibleContext().getAccessibleName()))
+                            .findFirst()
+                            .orElseThrow();
+                    assertFalse(submit.isEnabled());
+                    severity.doClick(0);
+                    assertTrue(submit.isEnabled());
+                    submit.doClick(0);
+                    assertTrue(
+                        labels(community).contains("Review submitted. Severity: Inaccurate"));
+                    severity.doClick(0);
+                    submit.doClick(0);
+                    assertTrue(
+                        labels(community).contains("You have already reviewed this warning."));
+                    final JButton like = button(community, "Like warning");
+                    like.doClick(0);
+                    assertFalse(like.isEnabled());
+                    assertTrue(labels(community).contains("Liked."));
+                  });
             } else {
               submitWarning(application, "write-failures".equals(args[0]));
             }
@@ -634,8 +708,8 @@ class SupabaseStorageApplicationIntegrationTest {
       }
       if ("api-analyze-cloud-preferences".equals(scenario)
           || "api-guest-analyze".equals(scenario)
-          || "api-analyze-preference-failure".equals(scenario)) {
-        analyzeSubtitles(app, guest, "api-analyze-preference-failure".equals(scenario));
+          || "api-analyze-preference-fallback".equals(scenario)) {
+        analyzeSubtitles(app, guest, "api-analyze-preference-fallback".equals(scenario));
         return;
       }
       if ("api-search-error".equals(scenario) || "api-search-empty".equals(scenario)) {
@@ -747,7 +821,7 @@ class SupabaseStorageApplicationIntegrationTest {
           });
     }
 
-    private static void analyzeSubtitles(JPanel app, boolean guest, boolean failure)
+    private static void analyzeSubtitles(JPanel app, boolean guest, boolean preferenceFallback)
         throws Exception {
       final Path subtitles = Path.of("analysis-fixture.srt");
       Files.writeString(subtitles, "1\n00:00:01,000 --> 00:00:02,000\nSpiders and blood.\n\n");
@@ -768,21 +842,17 @@ class SupabaseStorageApplicationIntegrationTest {
       SwingUtilities.invokeAndWait(
           () -> {
             final JTable table = first(analyze, JTable.class);
-            if (failure) {
-              assertEquals(0, table.getRowCount());
-              assertTrue(
-                  labels(analyze)
-                      .contains(
-                          "Error: Could not load your trigger preferences. Please try again."));
-            } else if (guest) {
+            if (guest || preferenceFallback) {
               assertEquals(2, table.getRowCount());
               for (int row = 0; row < table.getRowCount(); row++) {
-                assertEquals("Not set", table.getValueAt(row, 6));
+                assertEquals(Boolean.TRUE, table.getValueAt(row, 0));
+                assertEquals("Not set", table.getValueAt(row, 7));
               }
             } else {
               assertEquals(1, table.getRowCount());
-              assertEquals("Spiders", table.getValueAt(0, 2));
-              assertEquals("Show warning", table.getValueAt(0, 6));
+              assertEquals(Boolean.TRUE, table.getValueAt(0, 0));
+              assertEquals("Spiders", table.getValueAt(0, 3));
+              assertEquals("Show warning", table.getValueAt(0, 7));
             }
           });
     }
@@ -821,6 +891,48 @@ class SupabaseStorageApplicationIntegrationTest {
           .addSearchMovieUseCase()
           .addAnalyzeUseCase()
           .buildContent();
+    }
+
+    private static void guestLoginRecovery(JPanel application) throws Exception {
+      final LoginView loginView = first(application, LoginView.class);
+      final SearchMovieView searchView = first(application, SearchMovieView.class);
+      SwingUtilities.invokeAndWait(() -> button(loginView, "Explore").doClick());
+      await(searchView::isVisible);
+      SwingUtilities.invokeAndWait(
+          () -> {
+            named(application, "movieSearchQuery", JTextField.class).setText("Missing movie");
+            named(application, "movieSearchButton", JButton.class).doClick();
+          });
+      await(
+          () ->
+              all(searchView, JLabel.class).stream()
+                  .anyMatch(
+                      label ->
+                          "No movies were found for \"Missing movie\".".equals(label.getText())));
+      SwingUtilities.invokeAndWait(
+          () -> {
+            named(application, "movieSearchQuery", JTextField.class).setText("Cloud Fixture");
+            named(application, "movieSearchButton", JButton.class).doClick();
+          });
+      await(() -> all(searchView, MovieCardPanel.class).size() == 1);
+      SwingUtilities.invokeAndWait(() -> button(searchView, "My Profile").doClick());
+      await(loginView::isVisible);
+      SwingUtilities.invokeAndWait(
+          () -> {
+            first(loginView, JTextField.class).setText("Alice");
+            first(loginView, JPasswordField.class).setText("wrong-password");
+            button(loginView, "Log In").doClick();
+          });
+      await(
+          () ->
+              all(loginView, JLabel.class).stream()
+                  .anyMatch(label -> "Invalid login credentials".equals(label.getText())));
+      assertTrue(loginView.isVisible());
+      assertFalse(searchView.isVisible());
+      login(application, "Alice");
+      openProfile(application);
+      assertProfileSavedCount(application, 0);
+      signOut(application);
     }
 
     private static void login(JPanel application, String username) throws Exception {

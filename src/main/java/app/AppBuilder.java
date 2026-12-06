@@ -1,5 +1,6 @@
 package app;
 
+import data_access.InMemoryAnalysisResultsDataAccessObject;
 import data_access.SrtCaptionSource;
 import data_access.account.SupabaseSavedMoviesDataAccessObject;
 import data_access.profile.CurrentUserSelectedTriggersDataAccessObject;
@@ -18,6 +19,7 @@ import data_access.supabase.SupabaseSession;
 import data_access.supabase.SupabaseSignupUserDataAccessObject;
 import data_access.supabase.SupabaseTriggerProfileDataAccessObject;
 import data_access.trigger_warning.SupabaseCommunityWarningDataAccessObject;
+import data_access.trigger_warning.SupabaseDetectionWarningDataAccessObject;
 import detection.DefaultLexicon;
 import detection.KeywordTriggerDetector;
 import interface_adapter.ViewManagerModel;
@@ -39,6 +41,8 @@ import interface_adapter.account.signup.SignupViewModel;
 import interface_adapter.analyze.AnalyzeController;
 import interface_adapter.analyze.AnalyzePresenter;
 import interface_adapter.analyze.AnalyzeViewModel;
+import interface_adapter.analyze.SaveDetectionsController;
+import interface_adapter.analyze.SaveDetectionsPresenter;
 import interface_adapter.movie_api.MovieSessionSource;
 import interface_adapter.movie_details.MovieMetadataViewModel;
 import interface_adapter.navigation.ViewManagerSwitcher;
@@ -77,6 +81,7 @@ import use_case.account.signup.SignupInteractor;
 import use_case.account.signup.SignupOutputBoundary;
 import use_case.analyze.AnalyzeInteractor;
 import use_case.mainpage_overview.OverviewInteractor;
+import use_case.save_detections.SaveDetectionsInteractor;
 import use_case.saved_movies.SavedMoviesDataAccessInterface;
 import use_case.submit_warning.SubmitWarningInteractor;
 import view.AnalyzeView;
@@ -142,6 +147,12 @@ public class AppBuilder {
   private EditTriggerProfileViewModel editTriggerProfileViewModel;
   private EditTriggerProfileView editTriggerProfileView;
   private EditTriggerProfileController editTriggerProfileController;
+
+  // Settings and Analyze share the same authenticated preference adapter.
+  private TriggerProfileDataAccessInterface triggerProfileDataAccess;
+
+  private final InMemoryAnalysisResultsDataAccessObject analysisResults =
+      new InMemoryAnalysisResultsDataAccessObject();
 
   private AnalyzeViewModel analyzeViewModel;
   private AnalyzeView analyzeView;
@@ -328,7 +339,11 @@ public class AppBuilder {
 
     searchMovieView.setMovieSelectedAction(movieId -> showComingSoon("Movie Details (Toby)"));
 
-    searchMovieView.setUploadAction(() -> viewSwitcher.switchTo(AnalyzeViewModel.VIEW_NAME));
+    searchMovieView.setUploadAction(
+        () -> {
+          analyzeView.setMovie(null, null);
+          viewSwitcher.switchTo(AnalyzeViewModel.VIEW_NAME);
+        });
 
     cardPanel.add(searchMovieView, SearchMovieViewModel.VIEW_NAME);
 
@@ -367,15 +382,19 @@ public class AppBuilder {
     final SupabaseCommunityWarningDataAccessObject communityWarnings;
     final CommunityWarningsView warnings;
     try {
-      communityWarnings =
-          new SupabaseCommunityWarningDataAccessObject(
-              java.net.URI.create(SupabaseConfig.SUPABASE_URL),
-              SupabaseConfig.SUPABASE_KEY,
-              java.util.UUID.fromString(session.getUserId()),
-              () -> communityAccessToken(session.getUserId()));
+      communityWarnings = communityWarningStore(session);
       warnings =
           new CommunityWarningsView(
-              movieId, session.getUserId(), communityWarnings, communityDrafts);
+              movieId,
+              session.getUserId(),
+              communityWarnings,
+              null,
+              (id, start, end, description, severity) ->
+                  communityWarnings.saveAccuracyReview(id, start, end, description, severity),
+              communityDrafts);
+      warnings.setLikeAction(communityWarnings::likeWarning);
+      warnings.setDeleteActions(
+          communityWarnings::ownsWarning, communityWarnings::deleteOwnWarning);
     } catch (RuntimeException exception) {
       JOptionPane.showMessageDialog(
           cardPanel,
@@ -437,6 +456,23 @@ public class AppBuilder {
 
     movieDetails.setCommunityActions(
         id -> showCommunityWarnings(id, true), id -> showCommunityWarnings(id, false));
+    movieDetails.setCommunityTimelineLoader(
+        id -> {
+          final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
+          return session == null ? null : communityWarningStore(session).findWarningsByMediaId(id);
+        });
+    viewManagerModel.addListener(
+        () -> {
+          if (MovieMetadataViewModel.VIEW_NAME.equals(viewManagerModel.getCurrentViewName())) {
+            movieDetails.refreshCommunityTimeline();
+          }
+        });
+
+    movieDetails.setAnalyzeAction(
+        (id, title) -> {
+          analyzeView.setMovie(id, title);
+          viewSwitcher.switchTo(AnalyzeViewModel.VIEW_NAME);
+        });
 
     if (searchSessionObserver == null) {
 
@@ -579,6 +615,14 @@ public class AppBuilder {
     return active.getAccessToken();
   }
 
+  private SupabaseCommunityWarningDataAccessObject communityWarningStore(SupabaseSession session) {
+    return new SupabaseCommunityWarningDataAccessObject(
+        java.net.URI.create(SupabaseConfig.SUPABASE_URL),
+        SupabaseConfig.SUPABASE_KEY,
+        java.util.UUID.fromString(session.getUserId()),
+        () -> communityAccessToken(session.getUserId()));
+  }
+
   private void showComingSoon(String screenName) {
     JOptionPane.showMessageDialog(
         cardPanel,
@@ -601,14 +645,10 @@ public class AppBuilder {
 
   /** Connects subtitle loading and keyword detection to the existing selected-preference port. */
   public AppBuilder addAnalyzeUseCase() {
-
-    supabaseSignupDataAccessObject();
-
-    final TriggerProfileDataAccessInterface triggerProfileDataAccess =
-        new SupabaseTriggerProfileDataAccessObject(
-            supabaseHttpClient,
-            supabaseAuthDataAccessObject,
-            supabaseChangePasswordDataAccessObject());
+    if (triggerProfileDataAccess == null) {
+      throw new IllegalStateException(
+          "Call addEditTriggerProfileUseCase() before addAnalyzeUseCase().");
+    }
 
     final AnalyzePresenter presenter = new AnalyzePresenter(analyzeViewModel);
 
@@ -619,7 +659,8 @@ public class AppBuilder {
                 DefaultLexicon.forCategories(
                     triggerProfileDataAccess.getAvailableTriggerCategories())),
             presenter,
-            new CurrentUserSelectedTriggersDataAccessObject(triggerProfileDataAccess));
+            new CurrentUserSelectedTriggersDataAccessObject(triggerProfileDataAccess),
+            analysisResults);
 
     analyzeView.setAnalyzeController(
         new AnalyzeController(
@@ -631,6 +672,24 @@ public class AppBuilder {
                     "Could not load your trigger preferences. Please try again.");
               }
             }));
+
+    supabaseSignupDataAccessObject();
+    final SaveDetectionsInteractor saveDetections =
+        new SaveDetectionsInteractor(
+            analysisResults,
+            new SupabaseDetectionWarningDataAccessObject(
+                supabaseAuthDataAccessObject,
+                java.net.URI.create(SupabaseConfig.SUPABASE_URL),
+                SupabaseConfig.SUPABASE_KEY,
+                () -> {
+                  final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
+                  if (session == null) {
+                    throw new IllegalStateException("Sign in again.");
+                  }
+                  return communityAccessToken(session.getUserId());
+                }),
+            new SaveDetectionsPresenter(analyzeViewModel));
+    analyzeView.setSaveDetectionsController(new SaveDetectionsController(saveDetections));
 
     return this;
   }
@@ -690,6 +749,8 @@ public class AppBuilder {
                 supabaseChangePasswordDataAccessObject()),
             profilePictures,
             supabaseAuthDataAccessObject::getCurrentUserId);
+
+    triggerProfileDataAccess = profileDataAccess;
 
     final EditTriggerProfileInputBoundary interactor =
         new EditTriggerProfileInteractor(profileDataAccess, presenter);

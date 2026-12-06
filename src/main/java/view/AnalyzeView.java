@@ -5,6 +5,7 @@ import interface_adapter.analyze.AnalyzeState;
 import interface_adapter.analyze.AnalyzeViewModel;
 import interface_adapter.analyze.AnalyzeViewModelListener;
 import interface_adapter.analyze.DetectionRow;
+import interface_adapter.analyze.SaveDetectionsController;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -13,7 +14,11 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -22,7 +27,9 @@ import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTable;
+import javax.swing.event.TableModelEvent;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
@@ -37,25 +44,39 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
   private static final Color BORDER_COLOR = new Color(225, 230, 238);
 
   private static final String[] COLUMNS = {
-    "Start", "End", "Category", "Caption", "Matched", "Confidence", "Your setting"
+    "Keep", "Start", "End", "Category", "Caption", "Matched", "Confidence", "Your setting"
   };
 
   private final AnalyzeViewModel viewModel;
+  private final PlaybackPanel playbackPanel = new PlaybackPanel();
   private final JButton chooseButton = new JButton("Choose .srt file");
   private final JButton analyzeButton = new JButton("Analyze");
   private final JLabel fileLabel = UiTheme.label("No file chosen", Font.PLAIN, 13, UiTheme.MUTED);
   private final JLabel messageLabel = UiTheme.label(" ", Font.PLAIN, 14, UiTheme.MUTED);
+  private final JLabel movieLabel = UiTheme.label(" ", Font.PLAIN, 14, UiTheme.MUTED);
+  private final JLabel saveLabel = UiTheme.label(" ", Font.PLAIN, 13, UiTheme.MUTED);
+  private final JButton acceptAllButton = new JButton("Accept all");
+  private final JButton rejectAllButton = new JButton("Reject all");
+  private final JButton saveButton = new JButton("Save accepted warnings");
   private final DefaultTableModel tableModel =
       new DefaultTableModel(COLUMNS, 0) {
         @Override
         public boolean isCellEditable(int row, int column) {
-          return false;
+          return column == 0;
+        }
+
+        @Override
+        public Class<?> getColumnClass(int column) {
+          return column == 0 ? Boolean.class : String.class;
         }
       };
 
   private AnalyzeController controller;
   private Runnable backAction = () -> {};
   private File chosenFile;
+  private SaveDetectionsController saveController;
+  private String movieId;
+  private List<DetectionRow> shownRows;
 
   /**
    * Connects the subtitle upload controls to the existing Analyze presentation state.
@@ -78,9 +99,13 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
     add(content, BorderLayout.CENTER);
 
     analyzeButton.setEnabled(false);
+    analyzeButton.setName("analyzeButton");
+    saveButton.setName("saveDetectionsButton");
+    saveButton.setEnabled(false);
     chooseButton.addActionListener(event -> chooseFile());
     analyzeButton.addActionListener(event -> analyze());
 
+    setMovie(null, null);
     stateChanged();
   }
 
@@ -135,7 +160,9 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
     card.add(leftAligned(title));
     card.add(Box.createVerticalStrut(6));
     card.add(leftAligned(subtitle));
-    card.add(Box.createVerticalStrut(16));
+    card.add(Box.createVerticalStrut(8));
+    card.add(leftAligned(movieLabel));
+    card.add(Box.createVerticalStrut(12));
     actions.setAlignmentX(Component.LEFT_ALIGNMENT);
     card.add(actions);
     card.add(Box.createVerticalStrut(14));
@@ -153,9 +180,10 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
     table.setSelectionBackground(UiTheme.BLUE_SOFT);
     table.setSelectionForeground(UiTheme.TEXT);
     table.setFillsViewportHeight(true);
-    table.getColumnModel().getColumn(3).setPreferredWidth(420);
+    table.getColumnModel().getColumn(0).setMaxWidth(60);
+    table.getColumnModel().getColumn(4).setPreferredWidth(300);
 
-    for (int i = 0; i < COLUMNS.length; i++) {
+    for (int i = 1; i < COLUMNS.length; i++) {
       table.getColumnModel().getColumn(i).setCellRenderer(new PaddedRenderer());
     }
 
@@ -169,10 +197,48 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
     scroll.setBorder(BorderFactory.createLineBorder(BORDER_COLOR));
     scroll.getViewport().setBackground(Color.WHITE);
 
+    UiTheme.flatButton(acceptAllButton, NAVBAR, Color.WHITE);
+    UiTheme.flatButton(rejectAllButton, NAVBAR, Color.WHITE);
+    UiTheme.flatButton(saveButton, Color.WHITE, BUTTON_BLUE);
+    playbackPanel.setRejectListener(
+        rows -> {
+          for (int row : rows) {
+            if (row < tableModel.getRowCount()) {
+              tableModel.setValueAt(false, row, 0);
+            }
+          }
+        });
+    tableModel.addTableModelListener(
+        event -> {
+          if (event.getType() == TableModelEvent.UPDATE && event.getColumn() == 0) {
+            applyRejections();
+          }
+        });
+    acceptAllButton.addActionListener(event -> setAllKept(true));
+    rejectAllButton.addActionListener(event -> setAllKept(false));
+    saveButton.addActionListener(event -> saveAccepted());
+
+    JPanel review = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 8));
+    review.setOpaque(false);
+    review.add(acceptAllButton);
+    review.add(rejectAllButton);
+    review.add(saveButton);
+    review.add(UiTheme.label("Untick a row to reject it.", Font.PLAIN, 12, UiTheme.MUTED));
+    review.add(saveLabel);
+
+    JPanel resultsTab = new JPanel(new BorderLayout());
+    resultsTab.setOpaque(false);
+    resultsTab.add(scroll, BorderLayout.CENTER);
+    resultsTab.add(review, BorderLayout.SOUTH);
+
+    JTabbedPane tabs = new JTabbedPane();
+    tabs.setFont(UiTheme.font(Font.BOLD, 14));
+    tabs.addTab("Potential Triggers", resultsTab);
+    tabs.addTab("Playback Preview", playbackPanel);
+
     JPanel card = whiteCard();
-    card.setLayout(new BorderLayout(0, 12));
-    card.add(UiTheme.label("Potential Triggers", Font.BOLD, 18, NAVBAR), BorderLayout.NORTH);
-    card.add(scroll, BorderLayout.CENTER);
+    card.setLayout(new BorderLayout());
+    card.add(tabs, BorderLayout.CENTER);
     return card;
   }
 
@@ -213,19 +279,91 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
     this.backAction = backAction;
   }
 
+  public void setSaveDetectionsController(SaveDetectionsController saveController) {
+    this.saveController = saveController;
+  }
+
+  /**
+   * Sets which movie the subtitles belong to; accepted triggers are saved for it.
+   *
+   * @param id the movie's id, or null if the screen was opened without a movie
+   * @param title the movie's title, shown to the user
+   */
+  public void setMovie(String id, String title) {
+    if (!Objects.equals(id, movieId)) {
+      // Results from another movie must never be saved under this one.
+      chosenFile = null;
+      fileLabel.setText("No file chosen");
+      analyzeButton.setEnabled(false);
+      viewModel.setState(new AnalyzeState());
+      viewModel.notifyStateChanged();
+    }
+    movieId = id;
+    if (id == null) {
+      movieLabel.setText(
+          "No movie selected. To save warnings, open a movie and choose \"Analyze subtitles\".");
+    } else {
+      movieLabel.setText("Movie: " + title);
+    }
+    updateSaveButton();
+  }
+
+  /** Saving is only possible once the current movie's subtitles have been analyzed. */
+  private void updateSaveButton() {
+    AnalyzeState state = viewModel.getState();
+    saveButton.setEnabled(
+        movieId != null
+            && movieId.equals(state.getAnalyzedMediaId())
+            && !state.getRows().isEmpty());
+  }
+
+  private void setAllKept(boolean keep) {
+    for (int row = 0; row < tableModel.getRowCount(); row++) {
+      tableModel.setValueAt(keep, row, 0);
+    }
+  }
+
+  /** Unticked rows are rejected: playback ignores them and they are not saved. */
+  private void applyRejections() {
+    Set<Integer> rejected = new HashSet<>();
+    for (int row = 0; row < tableModel.getRowCount(); row++) {
+      if (!Boolean.TRUE.equals(tableModel.getValueAt(row, 0))) {
+        rejected.add(row);
+      }
+    }
+    playbackPanel.updateTimeline(viewModel.getState().getTimeline().withRejected(rejected));
+  }
+
+  private void saveAccepted() {
+    if (saveController == null) {
+      return;
+    }
+    List<Integer> accepted = new ArrayList<>();
+    for (int row = 0; row < tableModel.getRowCount(); row++) {
+      if (Boolean.TRUE.equals(tableModel.getValueAt(row, 0))) {
+        accepted.add(row);
+      }
+    }
+    saveController.execute(movieId, accepted);
+  }
+
   private void chooseFile() {
     JFileChooser chooser = new JFileChooser();
     chooser.setFileFilter(new FileNameExtensionFilter("Subtitle files (*.srt)", "srt"));
     if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-      chosenFile = chooser.getSelectedFile();
-      fileLabel.setText(chosenFile.getName());
-      analyzeButton.setEnabled(true);
+      selectFile(chooser.getSelectedFile());
     }
+  }
+
+  void selectFile(File file) {
+    chosenFile = file;
+    fileLabel.setText(file.getName());
+    analyzeButton.setEnabled(true);
   }
 
   private void analyze() {
     if (controller != null && chosenFile != null) {
-      controller.execute(chosenFile.getAbsolutePath(), List.of());
+      controller.execute(chosenFile.getAbsolutePath(), List.of(), movieId);
     }
   }
 
@@ -233,19 +371,29 @@ public class AnalyzeView extends JPanel implements AnalyzeViewModelListener {
   public void stateChanged() {
     AnalyzeState state = viewModel.getState();
 
-    tableModel.setRowCount(0);
-    for (DetectionRow row : state.getRows()) {
-      tableModel.addRow(
-          new Object[] {
-            row.getStart(),
-            row.getEnd(),
-            row.getCategory(),
-            row.getCaptionText(),
-            row.getMatchedTerm(),
-            row.getConfidence(),
-            row.getResponse()
-          });
+    // Only rebuild when there are new results, so saving doesn't clear the user's choices.
+    if (state.getRows() != shownRows) {
+      shownRows = state.getRows();
+      tableModel.setRowCount(0);
+      for (DetectionRow row : shownRows) {
+        tableModel.addRow(
+            new Object[] {
+              Boolean.TRUE,
+              row.getStart(),
+              row.getEnd(),
+              row.getCategory(),
+              row.getCaptionText(),
+              row.getMatchedTerm(),
+              row.getConfidence(),
+              row.getResponse()
+            });
+      }
+      playbackPanel.setTimeline(state.getTimeline());
     }
+
+    updateSaveButton();
+    saveLabel.setForeground(state.isSaveError() ? UiTheme.ERROR : UiTheme.MUTED);
+    saveLabel.setText(state.getSaveMessage().isEmpty() ? " " : state.getSaveMessage());
 
     if (state.getError().isEmpty()) {
       messageLabel.setForeground(UiTheme.MUTED);

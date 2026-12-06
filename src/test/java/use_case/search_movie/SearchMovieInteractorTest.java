@@ -132,6 +132,14 @@ class SearchMovieInteractorTest {
   }
 
   @Test
+  void minimumRatingIncludesMoviesAtTheExactThreshold() {
+    interactor.execute(input("scream", new MinRatingFilter(7.4)));
+
+    assertNull(presenter.errorMessage);
+    assertEquals(List.of("1"), presenter.resultIds());
+  }
+
+  @Test
   void loadFilterOptionsReturnsSortedGenres() {
     interactor.loadFilterOptions();
 

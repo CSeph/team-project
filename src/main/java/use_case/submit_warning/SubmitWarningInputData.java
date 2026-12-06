@@ -11,19 +11,11 @@ public final class SubmitWarningInputData {
   private final Integer startSeconds;
   private final Integer endSeconds;
   private final String description;
+  private final boolean containsSpoilers;
+  private final boolean anonymous;
   private final SeverityThreshold severity;
 
-  /**
-   * Captures the community warning form before use-case validation.
-   *
-   * @param mediaId selected movie identity
-   * @param authorId identity of the submitting account
-   * @param categoryName selected trigger category name
-   * @param startSeconds entered start time, or null if omitted
-   * @param endSeconds entered end time, or null if omitted
-   * @param description entered account of the triggering content
-   * @param severity selected severity threshold
-   */
+  /** Captures a named warning submission without spoiler masking. */
   public SubmitWarningInputData(
       String mediaId,
       String authorId,
@@ -32,7 +24,43 @@ public final class SubmitWarningInputData {
       Integer endSeconds,
       String description,
       SeverityThreshold severity) {
+    this(mediaId, authorId, categoryName, startSeconds, endSeconds, description, severity, false);
+  }
 
+  /** Captures a named warning submission with the supplied spoiler flag. */
+  public SubmitWarningInputData(
+      String mediaId,
+      String authorId,
+      String categoryName,
+      Integer startSeconds,
+      Integer endSeconds,
+      String description,
+      SeverityThreshold severity,
+      boolean containsSpoilers) {
+    this(
+        mediaId,
+        authorId,
+        categoryName,
+        startSeconds,
+        endSeconds,
+        description,
+        severity,
+        containsSpoilers,
+        false);
+  }
+
+  /** Captures movie, author, timing, description and presentation choices for submission. */
+  public SubmitWarningInputData(
+      String mediaId,
+      String authorId,
+      String categoryName,
+      Integer startSeconds,
+      Integer endSeconds,
+      String description,
+      SeverityThreshold severity,
+      boolean containsSpoilers,
+      boolean anonymous) {
+    this.anonymous = anonymous;
     this.mediaId = mediaId;
     this.authorId = authorId;
     this.categoryName = categoryName;
@@ -40,6 +68,7 @@ public final class SubmitWarningInputData {
     this.endSeconds = endSeconds;
     this.description = description;
     this.severity = severity;
+    this.containsSpoilers = containsSpoilers;
   }
 
   public String getMediaId() {
@@ -60,6 +89,16 @@ public final class SubmitWarningInputData {
 
   public Integer getEndSeconds() {
     return endSeconds;
+  }
+
+  /** Reports whether the author opted to hide their identity on this warning. */
+  public boolean isAnonymous() {
+    return anonymous;
+  }
+
+  /** Reports whether the submitted description requires spoiler confirmation. */
+  public boolean containsSpoilers() {
+    return containsSpoilers;
   }
 
   public String getDescription() {

@@ -2,7 +2,7 @@ package entity;
 
 import java.util.Objects;
 
-/** Identifies a trigger category by its stable name and display label. */
+/** Represents a trigger category with a lookup name and a user-facing label. */
 public final class TriggerCategory {
   public static final TriggerCategory OTHER = new TriggerCategory("other", "Other");
 
@@ -10,7 +10,7 @@ public final class TriggerCategory {
   private final String displayName;
   private final String description;
 
-  /** Creates a category from its stable name and display label. */
+  /** Creates a predefined trigger category with its internal and displayed names. */
   public TriggerCategory(String name, String displayName) {
     this(name, displayName, null);
   }
@@ -21,7 +21,7 @@ public final class TriggerCategory {
     this.description = description;
   }
 
-  /** Creates a community category after validating its name and description. */
+  /** Creates a community category from a nonblank name and description. */
   public static TriggerCategory community(String name, String description) {
     if (name == null || name.isBlank() || description == null || description.isBlank()) {
       throw new IllegalArgumentException("A community category requires a name and description.");

@@ -11,12 +11,7 @@ public final class SubmitWarningInteractor implements SubmitWarningInputBoundary
   private final SubmitWarningDataAccessInterface dataAccess;
   private final SubmitWarningOutputBoundary outputBoundary;
 
-  /**
-   * Connects warning submission rules to category lookup, persistence, and presentation.
-   *
-   * @param dataAccess store that supplies categories and saves validated warnings
-   * @param outputBoundary presenter that receives confirmation or a failure
-   */
+  /** Connects warning validation to persistence and outcome presentation ports. */
   public SubmitWarningInteractor(
       SubmitWarningDataAccessInterface dataAccess, SubmitWarningOutputBoundary outputBoundary) {
 
@@ -53,6 +48,7 @@ public final class SubmitWarningInteractor implements SubmitWarningInputBoundary
       return;
     }
 
+    // New reports require an ordered range within a single day.
     Integer start = inputData.getStartSeconds();
     Integer end = inputData.getEndSeconds();
     if (start == null || end == null || start < 0 || end >= 24 * 60 * 60 || start >= end) {
@@ -85,7 +81,13 @@ public final class SubmitWarningInteractor implements SubmitWarningInputBoundary
               inputData.getStartSeconds(),
               inputData.getEndSeconds(),
               inputData.getDescription(),
-              inputData.getSeverity());
+              inputData.getSeverity(),
+              inputData.containsSpoilers(),
+              inputData.getAuthorId(),
+              inputData.isAnonymous(),
+              java.time.Instant.now(),
+              null,
+              null);
 
       // Step 5: Save through the data access interface.
       dataAccess.saveWarning(warning);

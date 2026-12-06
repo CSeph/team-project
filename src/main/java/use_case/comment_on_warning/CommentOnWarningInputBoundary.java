@@ -1,11 +1,7 @@
 package use_case.comment_on_warning;
 
-/** Input port for submitting a comment about an existing trigger warning. */
+/** Entry point for submitting a text comment on a warning. */
 public interface CommentOnWarningInputBoundary {
-  /**
-   * Validates and submits the comment fields supplied by the calling controller.
-   *
-   * @param input selected warning, author identity, and entered comment text
-   */
+  /** Submits the warning identity, author and comment text for validation and storage. */
   void execute(CommentOnWarningInputData input);
 }

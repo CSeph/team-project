@@ -1,5 +1,6 @@
 package interface_adapter.analyze;
 
+import entity.CaptionSegment;
 import entity.TriggerDetection;
 import entity.WarningResponse;
 import java.util.ArrayList;
@@ -7,19 +8,12 @@ import java.util.List;
 import use_case.analyze.AnalyzeOutputBoundary;
 import use_case.analyze.AnalyzeOutputData;
 
-/**
- * Formats use-case detections and warning responses into rows for the observable Analyze view
- * model.
- */
+/** Maps detections, warning responses and playback data into Analyze presentation state. */
 public class AnalyzePresenter implements AnalyzeOutputBoundary {
 
   private final AnalyzeViewModel viewModel;
 
-  /**
-   * Connects analyzed detections and failure messages to the model observed by the Analyze view.
-   *
-   * @param viewModel presentation state updated when the use case returns a result
-   */
+  /** Selects the view model receiving analysis results and file failures. */
   public AnalyzePresenter(AnalyzeViewModel viewModel) {
     this.viewModel = viewModel;
   }
@@ -41,6 +35,9 @@ public class AnalyzePresenter implements AnalyzeOutputBoundary {
 
     AnalyzeState state = viewModel.getState();
     state.setRows(rows);
+    state.setAnalyzedMediaId(outputData.getMediaId());
+    state.setTimeline(buildTimeline(outputData));
+    state.setSaveMessage("");
     state.setError("");
     if (rows.isEmpty()) {
       state.setMessage("No potential triggers were found.");
@@ -55,6 +52,9 @@ public class AnalyzePresenter implements AnalyzeOutputBoundary {
   public void prepareFailView(String errorMessage) {
     AnalyzeState state = viewModel.getState();
     state.setRows(new ArrayList<>());
+    state.setAnalyzedMediaId(null);
+    state.setTimeline(PlaybackTimeline.empty());
+    state.setSaveMessage("");
     state.setMessage("");
     state.setError(errorMessage);
     viewModel.notifyStateChanged();
@@ -74,5 +74,41 @@ public class AnalyzePresenter implements AnalyzeOutputBoundary {
       default:
         return response.toString();
     }
+  }
+
+  /**
+   * Pairs every caption with what to do during it, based on its detections and the user's settings.
+   * A detected trigger without a saved setting gets a warning, the safe default.
+   */
+  static PlaybackTimeline buildTimeline(AnalyzeOutputData outputData) {
+    List<TriggerDetection> detections = outputData.getDetections();
+    List<PlaybackTimeline.Item> items = new ArrayList<>();
+    for (CaptionSegment segment : outputData.getSegments()) {
+      List<PlaybackTimeline.Trigger> triggers = new ArrayList<>();
+      for (int i = 0; i < detections.size(); i++) {
+        TriggerDetection d = detections.get(i);
+        if (d.getSegment().equals(segment)) {
+          triggers.add(
+              new PlaybackTimeline.Trigger(
+                  i,
+                  toAction(outputData.getWarningResponse(d.getCategory())),
+                  d.getCategory().getDisplayName()));
+        }
+      }
+      items.add(
+          new PlaybackTimeline.Item(
+              segment.getStartMillis(), segment.getEndMillis(), segment.getText(), triggers));
+    }
+    return new PlaybackTimeline(items);
+  }
+
+  private static PlaybackTimeline.Action toAction(WarningResponse response) {
+    if (response == WarningResponse.SKIP_CONTENT) {
+      return PlaybackTimeline.Action.SKIP;
+    }
+    if (response == WarningResponse.MUTE_CONTENT) {
+      return PlaybackTimeline.Action.MUTE;
+    }
+    return PlaybackTimeline.Action.WARN;
   }
 }

@@ -10,20 +10,22 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import use_case.analyze.TriggerDetector;
 
-/** Detects potential triggers by matching category keywords against caption text. */
+/** Finds lexicon matches in subtitle captions and assigns a confidence score. */
 public class KeywordTriggerDetector implements TriggerDetector {
 
   private final Map<TriggerCategory, List<String>> lexicon;
+  private final ConfidenceScorer scorer;
 
-  private static final double KEYWORD_CONFIDENCE = 0.6;
-
-  /**
-   * Supplies category keyword lists for matching against caption text.
-   *
-   * @param lexicon keywords used by the existing detection strategy
-   */
-  public KeywordTriggerDetector(Map<TriggerCategory, List<String>> lexicon) {
+  /** Selects the trigger lexicon and confidence-scoring strategy. */
+  public KeywordTriggerDetector(
+      Map<TriggerCategory, List<String>> lexicon, ConfidenceScorer scorer) {
     this.lexicon = lexicon;
+    this.scorer = scorer;
+  }
+
+  /** Selects the trigger lexicon with the default heuristic confidence strategy. */
+  public KeywordTriggerDetector(Map<TriggerCategory, List<String>> lexicon) {
+    this(lexicon, new HeuristicConfidenceScorer());
   }
 
   @Override
@@ -37,12 +39,17 @@ public class KeywordTriggerDetector implements TriggerDetector {
         TriggerCategory category = entry.getKey();
         List<String> words = entry.getValue();
 
+        List<String> matches = new ArrayList<>();
         for (String word : words) {
-
-          if (containsWholeWord(text, word.toLowerCase(Locale.ROOT))) {
-            detections.add(new TriggerDetection(category, segment, word, KEYWORD_CONFIDENCE));
-            break;
+          String lowerWord = word.toLowerCase(Locale.ROOT);
+          if (containsWholeWord(text, lowerWord)) {
+            matches.add(lowerWord);
           }
+        }
+
+        if (!matches.isEmpty()) {
+          double confidence = scorer.score(matches, text);
+          detections.add(new TriggerDetection(category, segment, matches.get(0), confidence));
         }
       }
     }

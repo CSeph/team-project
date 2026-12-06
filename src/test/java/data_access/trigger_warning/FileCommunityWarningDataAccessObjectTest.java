@@ -31,7 +31,8 @@ class FileCommunityWarningDataAccessObjectTest {
             62,
             75,
             "Sudden loud alarms.",
-            SeverityThreshold.MEDIUM));
+            SeverityThreshold.MEDIUM,
+            true));
 
     FileCommunityWarningDataAccessObject reopened =
         new FileCommunityWarningDataAccessObject(
@@ -39,6 +40,7 @@ class FileCommunityWarningDataAccessObjectTest {
     TriggerWarning saved = reopened.findWarningsByMediaId("film-a").get(0);
     assertEquals("Other", saved.getCategory().getDisplayName());
     assertEquals("Sudden loud alarms.", saved.getDescription());
+    assertTrue(saved.containsSpoilers());
     assertTrue(reopened.findWarningsByMediaId("film-b").isEmpty());
   }
 

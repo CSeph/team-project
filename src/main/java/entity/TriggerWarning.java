@@ -22,7 +22,7 @@ public final class TriggerWarning {
   private final boolean containsSpoilers;
   private final SeverityThreshold severity;
 
-  /** Creates a warning from identity, timing, category, content, and available display options. */
+  /** Creates a warning whose description is visible without spoiler confirmation. */
   public TriggerWarning(
       String id,
       String mediaId,
@@ -35,7 +35,7 @@ public final class TriggerWarning {
     this(id, mediaId, authorId, category, startSeconds, endSeconds, description, severity, false);
   }
 
-  /** Creates a warning from identity, timing, category, content, and available display options. */
+  /** Creates a warning with a spoiler flag and an inferred author display name. */
   public TriggerWarning(
       String id,
       String mediaId,
@@ -59,7 +59,7 @@ public final class TriggerWarning {
         authorId.matches("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}") ? null : authorId);
   }
 
-  /** Creates a warning from identity, timing, category, content, and available display options. */
+  /** Creates a warning with an explicit author display name and spoiler flag. */
   public TriggerWarning(
       String id,
       String mediaId,
@@ -207,7 +207,7 @@ public final class TriggerWarning {
     return endSeconds;
   }
 
-  /** Reports whether readers must explicitly reveal the warning description. */
+  /** Reports whether the description must be revealed through spoiler confirmation. */
   public boolean containsSpoilers() {
     return containsSpoilers;
   }

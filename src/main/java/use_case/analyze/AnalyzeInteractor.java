@@ -8,40 +8,79 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/** Loads captions, applies trigger detection, and presents selected detections in time order. */
+/** Loads subtitles, detects selected triggers and records results for playback and saving. */
 public class AnalyzeInteractor implements AnalyzeInputBoundary {
 
   private final CaptionSource captionSource;
   private final TriggerDetector detector;
   private final AnalyzeOutputBoundary presenter;
   private final SelectedTriggersDataAccessInterface selectedTriggers;
+  private final AnalysisResultsDataAccessInterface results;
 
-  /**
-   * Connects subtitle loading and detection to account preferences and presentation.
-   *
-   * @param captionSource port that loads the selected subtitle file
-   * @param detector strategy that identifies potential trigger content
-   * @param presenter receiver of analysis rows or file failures
-   * @param selectedTriggers source of account selections and warning responses
-   */
+  /** Connects subtitle analysis to account preferences, presentation and result persistence. */
+  public AnalyzeInteractor(
+      CaptionSource captionSource,
+      TriggerDetector detector,
+      AnalyzeOutputBoundary presenter,
+      SelectedTriggersDataAccessInterface selectedTriggers,
+      AnalysisResultsDataAccessInterface results) {
+    this.captionSource = captionSource;
+    this.detector = detector;
+    this.presenter = presenter;
+    this.selectedTriggers = selectedTriggers;
+    this.results = results;
+  }
+
+  /** Connects analysis ports while discarding later result-persistence operations. */
   public AnalyzeInteractor(
       CaptionSource captionSource,
       TriggerDetector detector,
       AnalyzeOutputBoundary presenter,
       SelectedTriggersDataAccessInterface selectedTriggers) {
-    this.captionSource = captionSource;
-    this.detector = detector;
-    this.presenter = presenter;
-    this.selectedTriggers = selectedTriggers;
+    this(
+        captionSource,
+        detector,
+        presenter,
+        selectedTriggers,
+        new AnalysisResultsDataAccessInterface() {
+          @Override
+          public void saveLatest(String mediaId, List<TriggerDetection> detections) {
+            // results are not kept
+          }
+
+          @Override
+          public List<TriggerDetection> getLatest() {
+            return List.of();
+          }
+
+          @Override
+          public String getLatestMediaId() {
+            return null;
+          }
+
+          @Override
+          public void markSaved(int index) {
+            // results are not kept
+          }
+
+          @Override
+          public boolean isSaved(int index) {
+            return false;
+          }
+
+          @Override
+          public String getWarningId(int index) {
+            return null;
+          }
+
+          @Override
+          public void setWarningId(int index, String warningId) {
+            // results are not kept
+          }
+        });
   }
 
-  /**
-   * Creates analysis without an additional account-preference source.
-   *
-   * @param captionSource port that loads the selected subtitle file
-   * @param detector strategy that identifies potential trigger content
-   * @param presenter receiver of analysis rows or file failures
-   */
+  /** Connects subtitle loading, trigger detection and presentation without account preferences. */
   public AnalyzeInteractor(
       CaptionSource captionSource, TriggerDetector detector, AnalyzeOutputBoundary presenter) {
     this(captionSource, detector, presenter, List::of);
@@ -78,7 +117,9 @@ public class AnalyzeInteractor implements AnalyzeInputBoundary {
     }
     detections.sort(Comparator.comparingLong(d -> d.getSegment().getStartMillis()));
 
+    results.saveLatest(inputData.getMediaId(), detections);
     presenter.prepareSuccessView(
-        new AnalyzeOutputData(detections, selectedTriggers.getWarningResponses()));
+        new AnalyzeOutputData(
+            detections, selectedTriggers.getWarningResponses(), segments, inputData.getMediaId()));
   }
 }

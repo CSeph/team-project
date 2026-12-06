@@ -2,17 +2,12 @@ package use_case.create_category;
 
 import entity.TriggerCategory;
 
-/** Validates community categories and presents the result of storing a new category. */
+/** Validates new community categories and coordinates storage and presentation. */
 public final class CreateCategoryInteractor implements CreateCategoryInputBoundary {
   private final CreateCategoryDataAccessInterface dataAccess;
   private final CreateCategoryOutputBoundary output;
 
-  /**
-   * Connects category validation to persistence and presentation ports.
-   *
-   * @param dataAccess store that inserts the category only when its name is available
-   * @param output presenter that receives the stored name or a failure
-   */
+  /** Connects community category persistence and outcome presentation. */
   public CreateCategoryInteractor(
       CreateCategoryDataAccessInterface dataAccess, CreateCategoryOutputBoundary output) {
     this.dataAccess = dataAccess;
@@ -31,6 +26,7 @@ public final class CreateCategoryInteractor implements CreateCategoryInputBounda
     }
 
     TriggerCategory category = TriggerCategory.community(input.getName(), input.getDescription());
+    // The data access layer performs the duplicate check and insert together.
     final boolean created;
     try {
       created = dataAccess.addCategoryIfAbsent(category);

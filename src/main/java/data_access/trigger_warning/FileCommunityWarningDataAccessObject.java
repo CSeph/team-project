@@ -38,12 +38,7 @@ public final class FileCommunityWarningDataAccessObject
   private final Path file;
   private final List<TriggerCategory> initialCategories;
 
-  /**
-   * Creates a local submission store with the supplied initial category catalogue.
-   *
-   * @param file local file used to persist submitted community records
-   * @param initialCategories categories available before any submissions exist
-   */
+  /** Selects the local warning file and initial community category snapshot. */
   public FileCommunityWarningDataAccessObject(
       Path file, Collection<TriggerCategory> initialCategories) {
     this.file = file.toAbsolutePath().normalize();
@@ -87,7 +82,10 @@ public final class FileCommunityWarningDataAccessObject
         warning.getDescription(),
         warning.getSeverity().name(),
         text(warning.getStartSeconds()),
-        text(warning.getEndSeconds()));
+        text(warning.getEndSeconds()),
+        Boolean.toString(warning.containsSpoilers()),
+        Boolean.toString(warning.isAnonymous()),
+        warning.getCreatedAt() == null ? null : warning.getCreatedAt().toString());
   }
 
   @Override
@@ -126,6 +124,7 @@ public final class FileCommunityWarningDataAccessObject
     }
   }
 
+  /** Replays and validates the change while holding the store write lock. */
   private boolean append(
       Predicate<InMemoryWarningDataAccessObject> change, String type, String... fields) {
     // A separate lock file stays in place while the data file is replaced.
@@ -155,6 +154,7 @@ public final class FileCommunityWarningDataAccessObject
     }
   }
 
+  /** Replaces the complete file so readers never see a partially written record. */
   private void replace(List<String> records) throws IOException {
     Path pending = Files.createTempFile(file.getParent(), "community-", ".tmp");
     try {
@@ -166,6 +166,7 @@ public final class FileCommunityWarningDataAccessObject
     }
   }
 
+  /** Rebuilds the store from saved records, including warnings written before the spoiler flag. */
   private InMemoryWarningDataAccessObject replay(List<String> records) {
     InMemoryWarningDataAccessObject store = new InMemoryWarningDataAccessObject(initialCategories);
     for (String record : records) {
@@ -187,7 +188,15 @@ public final class FileCommunityWarningDataAccessObject
                   seconds(parts[9]),
                   seconds(parts[10]),
                   parts[7],
-                  SeverityThreshold.valueOf(parts[8])));
+                  SeverityThreshold.valueOf(parts[8]),
+                  parts.length > 11 && Boolean.parseBoolean(parts[11]),
+                  parts[3],
+                  parts.length > 12 && Boolean.parseBoolean(parts[12]),
+                  parts.length > 13 && parts[13] != null
+                      ? java.time.Instant.parse(parts[13])
+                      : null,
+                  null,
+                  null));
           break;
         case "comment":
           if (!store.addCommentIfWarningExists(new WarningComment(parts[1], parts[2], parts[3]))) {

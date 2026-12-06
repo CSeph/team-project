@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import data_access.InMemoryAnalysisResultsDataAccessObject;
 import entity.CaptionSegment;
 import entity.TriggerCategory;
 import entity.TriggerDetection;
@@ -110,6 +111,38 @@ class AnalyzeInteractorTest {
   }
 
   @Test
+  void emptySubtitleFileStopsBeforeTriggerDetection() {
+    RecordingPresenter presenter = new RecordingPresenter();
+    TriggerDetector detector =
+        segments -> {
+          throw new AssertionError("Empty captions must not reach the detector");
+        };
+    AnalyzeInteractor interactor =
+        new AnalyzeInteractor(sourceReturning(List.of()), detector, presenter);
+
+    interactor.execute(new AnalyzeInputData("empty.srt", List.of()));
+
+    assertNull(presenter.success);
+    assertEquals("No captions found. Is this an SRT file?", presenter.error);
+  }
+
+  @Test
+  void explicitCategorySelectionOverridesProfileDefaults() {
+    RecordingPresenter presenter = new RecordingPresenter();
+    SelectedTriggersDataAccessInterface profile = () -> List.of(violence);
+    AnalyzeInteractor interactor =
+        new AnalyzeInteractor(
+            sourceReturning(List.of(early, late)), detectorReturning(), presenter, profile);
+
+    interactor.execute(new AnalyzeInputData("movie.srt", List.of(death)));
+
+    assertNull(presenter.error);
+    List<TriggerDetection> detections = presenter.success.getDetections();
+    assertEquals(1, detections.size());
+    assertEquals(death, detections.get(0).getCategory());
+  }
+
+  @Test
   void noTriggersIsStillSuccess() {
     RecordingPresenter presenter = new RecordingPresenter();
     TriggerDetector findsNothing = segments -> new ArrayList<>();
@@ -159,5 +192,24 @@ class AnalyzeInteractorTest {
     interactor.execute(new AnalyzeInputData("movie.srt", List.of()));
 
     assertEquals(WarningResponse.SKIP_CONTENT, presenter.success.getWarningResponse(violence));
+  }
+
+  @Test
+  void remembersTheLatestDetectionsForAcceptAndReject() {
+    RecordingPresenter presenter = new RecordingPresenter();
+    AnalysisResultsDataAccessInterface results = new InMemoryAnalysisResultsDataAccessObject();
+    AnalyzeInteractor interactor =
+        new AnalyzeInteractor(
+            sourceReturning(List.of(early, late)),
+            detectorReturning(),
+            presenter,
+            List::of,
+            results);
+
+    interactor.execute(new AnalyzeInputData("movie.srt", List.of(), "movie-a"));
+
+    assertEquals(presenter.success.getDetections(), results.getLatest());
+    assertEquals("movie-a", results.getLatestMediaId());
+    assertEquals("movie-a", presenter.success.getMediaId());
   }
 }

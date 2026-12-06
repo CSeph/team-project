@@ -1,18 +1,12 @@
 package use_case.comment_on_warning;
 
-/** Comment fields supplied by a warning form to the comment-submission use case. */
+/** Identifies the warning, commenter, and text for a comment submission. */
 public final class CommentOnWarningInputData {
   private final String warningId;
   private final String authorId;
   private final String text;
 
-  /**
-   * Captures the fields entered for the selected warning.
-   *
-   * @param warningId warning identity chosen by the user
-   * @param authorId identity of the submitting account
-   * @param text comment entered by the user
-   */
+  /** Captures the warning identity, author and proposed comment text. */
   public CommentOnWarningInputData(String warningId, String authorId, String text) {
     this.warningId = warningId;
     this.authorId = authorId;

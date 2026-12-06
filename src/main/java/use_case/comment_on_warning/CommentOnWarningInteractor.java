@@ -2,17 +2,12 @@ package use_case.comment_on_warning;
 
 import entity.WarningComment;
 
-/** Validates warning comments, requests persistence, and presents the resulting outcome. */
+/** Validates warning comments and coordinates their persistence and presentation. */
 public final class CommentOnWarningInteractor implements CommentOnWarningInputBoundary {
   private final CommentOnWarningDataAccessInterface dataAccess;
   private final CommentOnWarningOutputBoundary output;
 
-  /**
-   * Connects comment validation to persistence and presentation ports.
-   *
-   * @param dataAccess store that verifies the selected warning before appending its comment
-   * @param output presenter that receives the confirmed comment or a failure
-   */
+  /** Connects comment storage and outcome presentation to the comment use case. */
   public CommentOnWarningInteractor(
       CommentOnWarningDataAccessInterface dataAccess, CommentOnWarningOutputBoundary output) {
     this.dataAccess = dataAccess;
@@ -34,6 +29,7 @@ public final class CommentOnWarningInteractor implements CommentOnWarningInputBo
       return;
     }
 
+    // Save only while the target warning still exists.
     final boolean saved;
     try {
       saved = dataAccess.addCommentIfWarningExists(comment);
