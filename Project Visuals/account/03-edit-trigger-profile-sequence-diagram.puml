@@ -1,15 +1,62 @@
 @startuml
-'https://plantuml.com/sequence-diagram
+skinparam dpi 100
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+hide footbox
+
+title Use Case 3 - Edit Trigger Profile Settings
 
 autonumber
 
-== Initialization ==
+actor User
+participant "EditTriggerProfileView" as View
+participant "EditTriggerProfileController" as Controller
+participant "EditTriggerProfileInteractor" as Interactor
+participant "TriggerProfileDataAccessInterface" as DAOInterface
+participant "SupabaseTriggerProfileDataAccessObject" as ProfileDAO
+participant "ProfilePictureSavingTriggerProfileDataAccessObject" as PictureDAO
+participant "LocalProfilePictureStore" as PictureStore
+participant "EditTriggerProfilePresenter" as Presenter
+participant "EditTriggerProfileViewModel" as ViewModel
 
-Alice -> Bob: Authentication Request
-Bob --> Alice: Authentication Response
+== Load existing preferences ==
 
-== Repetition ==
+User -> View : Open Edit Trigger Profile
+View -> Controller : loadPreferences()
+Controller -> Interactor : loadPreferences()
+Interactor -> DAOInterface : getTriggerProfile(username)
+DAOInterface -> ProfileDAO : getTriggerProfile(username)
+ProfileDAO --> DAOInterface : Return TriggerProfile
+DAOInterface --> Interactor : Return TriggerProfile
+Interactor -> Presenter : prepareSuccessView(outputData)
+Presenter -> ViewModel : Display current settings
+ViewModel --> View : Notify view
+View --> User : Show existing preferences
 
-Alice -> Bob: Another authentication Request
-Alice <-- Bob: another authentication Response
+== Modify trigger preferences ==
+
+User -> View : Change trigger selections
+User -> View : Update severity thresholds
+User -> View : Update warning responses
+User -> View : Click Save
+
+View -> Controller : savePreferences(inputData)
+Controller -> Interactor : savePreferences(inputData)
+
+== Save account settings ==
+
+Interactor -> DAOInterface : saveTriggerProfile(username, profile)
+DAOInterface -> ProfileDAO : saveTriggerProfile(username, profile)
+ProfileDAO --> DAOInterface : Preferences saved
+DAOInterface --> Interactor : Save successful
+
+== Display result ==
+
+Interactor -> Presenter : prepareSuccessView(outputData)
+Presenter -> ViewModel : Update displayed settings
+ViewModel --> View : Notify view
+View --> User : Show save confirmation
+
 @enduml
