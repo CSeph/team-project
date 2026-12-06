@@ -16,6 +16,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
+import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -24,6 +25,9 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.Window;
 import java.awt.Point;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
@@ -148,6 +152,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     header.setOpaque(false);
     header.add(UiTheme.label("Trigger timeline", java.awt.Font.BOLD, 19f, UiTheme.NAVY),
         BorderLayout.WEST);
+    header.add(providerAttributionLabel(), BorderLayout.CENTER);
     header.add(UiTheme.flatButton(toggleFilters, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT),
         BorderLayout.EAST);
     final JPanel top = new JPanel(new BorderLayout(GAP, GAP));
@@ -175,6 +180,27 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     add(statusLabel, BorderLayout.SOUTH);
     this.viewModel.addListener(this::refresh);
     refresh();
+  }
+
+  static JLabel providerAttributionLabel() {
+    final JLabel attribution = new JLabel(
+        "<html><a href='https://www.doesthedogdie.com'>Powered by DoesTheDogDie.com</a></html>");
+    attribution.setName("doesTheDogDieAttribution");
+    attribution.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    attribution.addMouseListener(
+        new MouseAdapter() {
+          @Override
+          public void mouseClicked(MouseEvent event) {
+            if (Desktop.isDesktopSupported()) {
+              try {
+                Desktop.getDesktop().browse(URI.create("https://www.doesthedogdie.com"));
+              } catch (java.io.IOException | UnsupportedOperationException exception) {
+                // Keep the provider credit visible if this platform cannot open links.
+              }
+            }
+          }
+        });
+    return attribution;
   }
 
   /** Connects the details controller used when a consolidated warning is opened. */

@@ -339,6 +339,7 @@ class MovieMetadataPanelIntegrationTest {
           assertFalse(filters.isVisible());
           assertTrue(named(timeline, "timelineWarningTypeFilter") instanceof JButton);
           assertTrue(named(timeline, "allTimelineTriggers") == null);
+          assertTrue(named(timeline, "doesTheDogDieAttribution") instanceof JLabel);
           ((JButton) named(timeline, "toggleTimelineFilters")).doClick();
           assertTrue(filters.isVisible());
           ((JButton) named(timeline, "clearTimelineFilters")).doClick();

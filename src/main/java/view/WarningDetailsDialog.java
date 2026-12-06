@@ -68,6 +68,7 @@ public final class WarningDetailsDialog extends JDialog {
     content.add(summary, BorderLayout.NORTH);
     reports.setLayout(new BoxLayout(reports, BoxLayout.Y_AXIS));
     content.add(new JScrollPane(reports), BorderLayout.CENTER);
+    content.add(TriggerTimelinePanel.providerAttributionLabel(), BorderLayout.SOUTH);
     add(content, BorderLayout.CENTER);
     setDefaultCloseOperation(DISPOSE_ON_CLOSE);
     setPreferredSize(new java.awt.Dimension(620, 460));
