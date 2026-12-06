@@ -53,7 +53,7 @@ import interface_adapter.profile_overview.ProfileOverviewViewModel;
 import interface_adapter.search_movie.SearchMovieViewModel;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
-import java.awt.FlowLayout;
+import java.awt.Color;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.nio.file.Path;
@@ -93,6 +93,8 @@ import view.MovieMetadataPanel;
 import view.ProfileOverviewView;
 import view.SearchMovieView;
 import view.SignupView;
+import view.TopBar;
+import view.UiTheme;
 import view.ViewManager;
 
 /** Assembles the account, movie, profile, community, and Analyze Swing features. */
@@ -407,6 +409,7 @@ public class AppBuilder {
     warnings.setSubmitWarning(new SubmitWarningInteractor(communityWarnings, warnings));
 
     final JButton back = new JButton("Back to movie details");
+    UiTheme.flatButton(back, Color.WHITE, UiTheme.NAVY_LIGHT);
 
     back.addActionListener(
         event -> {
@@ -415,12 +418,9 @@ public class AppBuilder {
           }
         });
 
-    final JPanel navigation = new JPanel(new FlowLayout(FlowLayout.LEADING));
-
-    navigation.add(back);
-
     communityCard.removeAll();
-    communityCard.add(navigation, BorderLayout.NORTH);
+    // Same navy top bar as the other screens; the button returns to the movie.
+    communityCard.add(new TopBar("Trigger Warning", back), BorderLayout.NORTH);
     communityCard.add(warnings, BorderLayout.CENTER);
 
     activeCommunityWarnings = warnings;

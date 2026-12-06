@@ -6,6 +6,8 @@ import interface_adapter.movie_details.MovieMetadataViewModel;
 import interface_adapter.saved_movies.SavedMoviesController;
 import interface_adapter.saved_movies.SavedMoviesViewModel;
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -18,6 +20,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -28,6 +31,7 @@ import javax.swing.JTextArea;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
+import javax.swing.plaf.basic.BasicSplitPaneUI;
 import use_case.movie_details.MovieDetailsInputBoundary;
 
 /**
@@ -47,6 +51,8 @@ public final class MovieMetadataPanel extends JPanel {
   private static final int GAP = 12;
   private static final int POSTER_WIDTH = 180;
   private static final int POSTER_HEIGHT = 240;
+  // The window packs to its tallest screen; keep this one no taller than before the TopBar.
+  private static final int MAX_PREFERRED_HEIGHT = 780;
   private final MovieMetadataViewModel viewModel;
   private final MovieDetailsInputBoundary input;
   private final JLabel title = new JLabel("Select a movie");
@@ -115,28 +121,40 @@ public final class MovieMetadataPanel extends JPanel {
     this.input = Objects.requireNonNull(input);
     reports = new MovieReportsPanel(descriptionViewer);
     setName("movieMetadataPanel");
-    setLayout(new BorderLayout(GAP, GAP));
-    setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP));
+    // Shared navy top bar above a padded page of white cards, like the other screens.
+    setLayout(new BorderLayout());
+    setBackground(UiTheme.PAGE);
     title.setName("movieTitle");
-    title.setFont(title.getFont().deriveFont(Font.BOLD, 22f));
+    title.setFont(UiTheme.font(Font.BOLD, 24));
+    title.setForeground(UiTheme.TEXT);
     poster.setName("moviePoster");
     poster.setPreferredSize(new Dimension(POSTER_WIDTH, POSTER_HEIGHT));
+    poster.setOpaque(true);
+    poster.setBackground(UiTheme.ROW);
+    poster.setForeground(UiTheme.MUTED);
     status.setName("movieStatus");
     final JButton back = new JButton("Back to search");
+    UiTheme.flatButton(back, Color.WHITE, UiTheme.NAVY_LIGHT);
     back.addActionListener(event -> backAction.run());
-    final JPanel heading = new JPanel(new BorderLayout(GAP, GAP));
-    heading.add(title, BorderLayout.CENTER);
-    heading.add(back, BorderLayout.EAST);
-    add(heading, BorderLayout.NORTH);
+    add(new TopBar("Trigger Warning", back), BorderLayout.NORTH);
+
+    final JPanel page = new JPanel(new BorderLayout(GAP, GAP));
+    page.setBackground(UiTheme.PAGE);
+    page.setBorder(BorderFactory.createEmptyBorder(GAP + 8, GAP + 12, GAP, GAP + 12));
+    page.add(title, BorderLayout.NORTH);
+
     final JPanel text = new JPanel();
     text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-    text.add(new JLabel("Description"));
-    text.add(new JScrollPane(description));
-    text.add(new JLabel("Details"));
-    text.add(new JScrollPane(metadata));
-    final JPanel summary = new JPanel(new BorderLayout(GAP, GAP));
+    text.setOpaque(false);
+    text.add(sectionHeading("Description"));
+    text.add(plainScroll(description));
+    text.add(Box.createVerticalStrut(GAP));
+    text.add(sectionHeading("Details"));
+    text.add(plainScroll(metadata));
+    final JPanel summary = UiTheme.card(new BorderLayout(GAP + 8, GAP));
     summary.add(poster, BorderLayout.WEST);
     summary.add(text, BorderLayout.CENTER);
+
     final JPanel communityActions = new JPanel(new FlowLayout(FlowLayout.LEADING, GAP, 4));
     addWarningButton.setName("addTriggerWarningButton");
     communityWarningsButton.setName("communityWarningsButton");
@@ -147,17 +165,28 @@ public final class MovieMetadataPanel extends JPanel {
     analyzeSubtitlesButton.setName("analyzeSubtitlesButton");
     analyzeSubtitlesButton.setVisible(false);
     communityActions.add(CommunityFormStyle.action(analyzeSubtitlesButton, false));
-    communityActions.setBackground(CommunityFormStyle.SURFACE);
-    final JPanel reportSection = new JPanel(new BorderLayout());
+    communityActions.setOpaque(false);
+    final JPanel reportSection = UiTheme.card(new BorderLayout(0, GAP));
     reportSection.add(timeline, BorderLayout.NORTH);
     reportSection.add(reports, BorderLayout.CENTER);
     reportSection.add(communityActions, BorderLayout.SOUTH);
+
     final JSplitPane body = new JSplitPane(JSplitPane.VERTICAL_SPLIT, summary, reportSection);
     body.setResizeWeight(0.6);
-    add(body, BorderLayout.CENTER);
+    // A plain gap between the two cards instead of the Metal divider's dotted grip.
+    final BasicSplitPaneUI plainDivider = new BasicSplitPaneUI();
+    body.setUI(plainDivider);
+    plainDivider.getDivider().setBorder(null);
+    body.setBorder(null);
+    body.setOpaque(false);
+    body.setDividerSize(GAP);
+    page.add(body, BorderLayout.CENTER);
+
     final JPanel footer = new JPanel(new BorderLayout());
+    footer.setOpaque(false);
     final JPanel messages = new JPanel();
     messages.setLayout(new BoxLayout(messages, BoxLayout.Y_AXIS));
+    messages.setOpaque(false);
     messages.add(status);
     savedMovieStatus.setName("savedMovieStatus");
     messages.add(savedMovieStatus);
@@ -165,11 +194,25 @@ public final class MovieMetadataPanel extends JPanel {
     saveMovieButton.setName("saveMovieButton");
     saveMovieButton.setVisible(false);
     saveMovieButton.setEnabled(false);
+    UiTheme.flatButton(saveMovieButton, Color.WHITE, UiTheme.BLUE);
     saveMovieButton.addActionListener(event -> changeSavedMovie());
     footer.add(saveMovieButton, BorderLayout.EAST);
-    add(footer, BorderLayout.SOUTH);
+    page.add(footer, BorderLayout.SOUTH);
+    add(page, BorderLayout.CENTER);
     viewModel.addListener(this::refresh);
     refresh();
+  }
+
+  /**
+   * Caps the preferred height so this screen does not make the whole window taller; the split pane
+   * shares whatever height the window actually has.
+   *
+   * @return the preferred size, at most {@value #MAX_PREFERRED_HEIGHT} pixels tall
+   */
+  @Override
+  public Dimension getPreferredSize() {
+    final Dimension size = super.getPreferredSize();
+    return new Dimension(size.width, Math.min(size.height, MAX_PREFERRED_HEIGHT));
   }
 
   /**
@@ -611,6 +654,26 @@ public final class MovieMetadataPanel extends JPanel {
    */
   static JPanel descriptionContent(String text) {
     return MovieReportsPanel.descriptionContent(text);
+  }
+
+  /** A bold heading above one part of the summary card. */
+  private static JLabel sectionHeading(String text) {
+    final JLabel heading = UiTheme.label(text, Font.BOLD, 15, UiTheme.TEXT);
+    heading.setAlignmentX(Component.LEFT_ALIGNMENT);
+    heading.setBorder(BorderFactory.createEmptyBorder(0, 0, 6, 0));
+    return heading;
+  }
+
+  /** Wraps read-only text in a borderless scroll pane on the white card. */
+  private static JScrollPane plainScroll(JTextArea area) {
+    area.setBackground(UiTheme.CARD);
+    area.setForeground(UiTheme.TEXT);
+    area.setFont(UiTheme.font(Font.PLAIN, 14));
+    final JScrollPane scroll = new JScrollPane(area);
+    scroll.setBorder(BorderFactory.createEmptyBorder());
+    scroll.getViewport().setBackground(UiTheme.CARD);
+    scroll.setAlignmentX(Component.LEFT_ALIGNMENT);
+    return scroll;
   }
 
   /**

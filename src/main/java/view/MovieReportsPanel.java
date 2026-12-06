@@ -4,6 +4,7 @@ import entity.movie.MovieWarning;
 import java.awt.BorderLayout;
 import java.awt.Dialog;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -117,8 +118,15 @@ public final class MovieReportsPanel extends JPanel {
             openReportDescription(event);
           }
         });
-    add(new JLabel("Community Trigger Reports"), BorderLayout.NORTH);
-    add(new JScrollPane(reports), BorderLayout.CENTER);
+    // Transparent on the white card, with a heading like "Description" and "Details" above it.
+    setOpaque(false);
+    final JLabel heading = UiTheme.label("Community Trigger Reports", Font.BOLD, 15, UiTheme.TEXT);
+    heading.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
+    add(heading, BorderLayout.NORTH);
+    final JScrollPane scroll = new JScrollPane(reports);
+    scroll.setBorder(BorderFactory.createLineBorder(UiTheme.ROW));
+    scroll.getViewport().setBackground(UiTheme.CARD);
+    add(scroll, BorderLayout.CENTER);
   }
 
   /**
