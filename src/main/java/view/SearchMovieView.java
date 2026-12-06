@@ -72,7 +72,8 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
   private final JButton clearFiltersButton = new JButton("Clear filters");
   private final JLabel messageLabel = new JLabel(" ");
   private final JLabel sourceLabel = new JLabel();
-  private final JLabel ratingNote = UiTheme.label(RATINGS_UNAVAILABLE, Font.PLAIN, 11, UiTheme.MUTED);
+  private final JLabel ratingNote =
+      UiTheme.label(RATINGS_UNAVAILABLE, Font.PLAIN, 11, UiTheme.MUTED);
   private final JPanel resultsGrid = new JPanel(new GridLayout(0, GRID_COLUMNS, GAP, GAP));
 
   private SearchMovieController searchMovieController;
@@ -165,10 +166,7 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
     header.add(Box.createVerticalStrut(4));
     header.add(
         UiTheme.label(
-            "Search community trigger reports before you watch.",
-            Font.PLAIN,
-            14,
-            UiTheme.MUTED));
+            "Search community trigger reports before you watch.", Font.PLAIN, 14, UiTheme.MUTED));
     return header;
   }
 
@@ -230,7 +228,8 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
   private static JPanel buildFilterHelp() {
     final UiTheme.RoundedPanel help =
         new UiTheme.RoundedPanel(new BorderLayout(0, 4), UiTheme.BLUE_SOFT, 12, 12);
-    help.add(UiTheme.label("HOW FILTERS WORK", Font.BOLD, 11, UiTheme.BLUE_TEXT), BorderLayout.NORTH);
+    help.add(
+        UiTheme.label("HOW FILTERS WORK", Font.BOLD, 11, UiTheme.BLUE_TEXT), BorderLayout.NORTH);
     help.add(
         UiTheme.label(
             "<html><div style='width:150px'>A movie is shown only if it matches every "
@@ -386,7 +385,8 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
     final JMenuItem noGenres = new JMenuItem(NO_GENRES_YET);
     noGenres.setEnabled(false);
     noGenresMenu.add(noGenres);
-    genreButton.addActionListener(event -> genreMenuToShow().show(genreButton, 0, genreButton.getHeight()));
+    genreButton.addActionListener(
+        event -> genreMenuToShow().show(genreButton, 0, genreButton.getHeight()));
     yearBox.addActionListener(event -> rerunIfSearched());
     ratingBox.addActionListener(event -> rerunIfSearched());
     clearFiltersButton.addActionListener(

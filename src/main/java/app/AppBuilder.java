@@ -1,23 +1,27 @@
 package app;
 
-import data_access.account.SupabaseSavedMoviesDataAccessObject;
+import data_access.SrtCaptionSource;
 import data_access.account.FileUserDataAccessObject;
-import data_access.trigger_warning.SupabaseCommunityWarningDataAccessObject;
-import interface_adapter.movie_api.MovieSessionSource;
+import data_access.account.SupabaseSavedMoviesDataAccessObject;
+import data_access.profile.CurrentUserSelectedTriggersDataAccessObject;
 import data_access.profile.InMemoryProfileDataAccessObject;
 import data_access.profile.LocalProfilePictureStore;
 import data_access.profile.LoggedInUserProfileDataAccessObject;
 import data_access.profile.ProfilePictureSavingTriggerProfileDataAccessObject;
 import data_access.profile.SavedMoviesProfileDataAccessObject;
-import data_access.SrtCaptionSource;
-import data_access.profile.CurrentUserSelectedTriggersDataAccessObject;
-import data_access.supabase.*;
-
+import data_access.supabase.SupabaseAuthDataAccessObject;
+import data_access.supabase.SupabaseChangePasswordUserDataAccessObject;
+import data_access.supabase.SupabaseConfig;
+import data_access.supabase.SupabaseHttpClient;
+import data_access.supabase.SupabaseLoginUserDataAccessObject;
+import data_access.supabase.SupabaseProfileDataAccessObject;
+import data_access.supabase.SupabaseSession;
+import data_access.supabase.SupabaseSignupUserDataAccessObject;
+import data_access.supabase.SupabaseTriggerProfileDataAccessObject;
+import data_access.trigger_warning.SupabaseCommunityWarningDataAccessObject;
 import detection.DefaultLexicon;
 import detection.KeywordTriggerDetector;
-
 import entity.account.UserFactory;
-
 import interface_adapter.ViewManagerModel;
 import interface_adapter.ViewManagerModelListener;
 import interface_adapter.account.logged_in.ChangePasswordController;
@@ -25,7 +29,6 @@ import interface_adapter.account.logged_in.ChangePasswordPresenter;
 import interface_adapter.account.logged_in.LoggedInViewModel;
 import interface_adapter.account.login.LoginController;
 import interface_adapter.account.login.LoginPresenter;
-
 import interface_adapter.account.login.LoginViewModel;
 import interface_adapter.account.logout.LogoutController;
 import interface_adapter.account.logout.LogoutPresenter;
@@ -38,6 +41,7 @@ import interface_adapter.account.signup.SignupViewModel;
 import interface_adapter.analyze.AnalyzeController;
 import interface_adapter.analyze.AnalyzePresenter;
 import interface_adapter.analyze.AnalyzeViewModel;
+import interface_adapter.movie_api.MovieSessionSource;
 import interface_adapter.movie_details.MovieMetadataViewModel;
 import interface_adapter.navigation.ViewManagerSwitcher;
 import interface_adapter.navigation.ViewSwitcher;
@@ -45,7 +49,18 @@ import interface_adapter.profile_overview.ProfileOverviewController;
 import interface_adapter.profile_overview.ProfileOverviewPresenter;
 import interface_adapter.profile_overview.ProfileOverviewViewModel;
 import interface_adapter.search_movie.SearchMovieViewModel;
-
+import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.FlowLayout;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.nio.file.Path;
+import java.util.Objects;
+import javax.swing.JButton;
+import javax.swing.JFrame;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.WindowConstants;
 import use_case.account.change_password.ChangePasswordInputBoundary;
 import use_case.account.change_password.ChangePasswordInteractor;
 import use_case.account.change_password.ChangePasswordOutputBoundary;
@@ -62,668 +77,645 @@ import use_case.account.logout.LogoutOutputBoundary;
 import use_case.account.signup.SignupInputBoundary;
 import use_case.account.signup.SignupInteractor;
 import use_case.account.signup.SignupOutputBoundary;
+import use_case.analyze.AnalyzeInteractor;
 import use_case.mainpage_overview.OverviewInteractor;
 import use_case.saved_movies.SavedMoviesDataAccessInterface;
-import use_case.analyze.AnalyzeInteractor;
 import use_case.submit_warning.SubmitWarningInteractor;
+import view.AnalyzeView;
+import view.CommunityWarningsView;
+import view.EditTriggerProfileView;
+import view.LoggedInView;
+import view.LoginView;
+import view.MovieMetadataPanel;
+import view.ProfileOverviewView;
+import view.SearchMovieView;
+import view.SignupView;
+import view.ViewManager;
 
-import view.*;
-
-import javax.swing.*;
-import java.awt.*;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
-import java.nio.file.Path;
-import java.util.Objects;
-
+/** Assembles the account, movie, profile, community, and Analyze Swing features. */
 public class AppBuilder {
 
-    private static final String COMMUNITY_VIEW = "community warnings";
+  private static final String COMMUNITY_VIEW = "community warnings";
 
-    private CommunityWarningsView activeCommunityWarnings;
-    private final JPanel communityCard = new JPanel(new BorderLayout());
+  private CommunityWarningsView activeCommunityWarnings;
+  private final JPanel communityCard = new JPanel(new BorderLayout());
 
-    private final CommunityWarningsView.Drafts communityDrafts = new CommunityWarningsView.Drafts(
-            Path.of(System.getProperty("user.home"), ".trigger-warnings", "drafts"));
-    private final JPanel cardPanel = new JPanel();
-    private final CardLayout cardLayout = new CardLayout();
+  private final CommunityWarningsView.Drafts communityDrafts =
+      new CommunityWarningsView.Drafts(
+          Path.of(System.getProperty("user.home"), ".trigger-warnings", "drafts"));
+  private final JPanel cardPanel = new JPanel();
+  private final CardLayout cardLayout = new CardLayout();
 
-    final UserFactory userFactory = new UserFactory();
+  final UserFactory userFactory = new UserFactory();
 
-    final ViewManagerModel viewManagerModel = new ViewManagerModel();
+  final ViewManagerModel viewManagerModel = new ViewManagerModel();
 
-    ViewManager viewManager =
-            new ViewManager(cardPanel, cardLayout, viewManagerModel);
+  ViewManager viewManager = new ViewManager(cardPanel, cardLayout, viewManagerModel);
 
-    // Local user storage used by existing logout and Analyze components.
-    final FileUserDataAccessObject userDataAccessObject =
-            new FileUserDataAccessObject("users.csv", userFactory);
+  // Local user storage used by existing logout and Analyze components.
+  final FileUserDataAccessObject userDataAccessObject =
+      new FileUserDataAccessObject("users.csv", userFactory);
 
-    // Shared Supabase components.
-    private SupabaseHttpClient supabaseHttpClient;
-    private SupabaseAuthDataAccessObject supabaseAuthDataAccessObject;
-    private SupabaseProfileDataAccessObject supabaseProfileDataAccessObject;
-    private SupabaseSignupUserDataAccessObject supabaseSignupDataAccessObject;
-    private SupabaseChangePasswordUserDataAccessObject
-            supabaseChangePasswordDataAccessObject;
+  // Shared Supabase components.
+  private SupabaseHttpClient supabaseHttpClient;
+  private SupabaseAuthDataAccessObject supabaseAuthDataAccessObject;
+  private SupabaseProfileDataAccessObject supabaseProfileDataAccessObject;
+  private SupabaseSignupUserDataAccessObject supabaseSignupDataAccessObject;
+  private SupabaseChangePasswordUserDataAccessObject supabaseChangePasswordDataAccessObject;
 
-    private ProfileOverviewController profileOverviewController;
+  private ProfileOverviewController profileOverviewController;
 
-    // Profile pictures chosen on this computer, shared by account settings and the profile page.
-    private final LocalProfilePictureStore profilePictures =
-            new LocalProfilePictureStore(Path.of("profile_pictures"));
+  // Profile pictures chosen on this computer, shared by account settings and the profile page.
+  private final LocalProfilePictureStore profilePictures =
+      new LocalProfilePictureStore(Path.of("profile_pictures"));
 
-    private SignupView signupView;
-    private SignupViewModel signupViewModel;
+  private SignupView signupView;
+  private SignupViewModel signupViewModel;
 
-    private LoginViewModel loginViewModel;
-    private LoginView loginView;
-    private LoginController loginController;
+  private LoginViewModel loginViewModel;
+  private LoginView loginView;
+  private LoginController loginController;
 
-    private LoggedInViewModel loggedInViewModel;
-    private LoggedInView loggedInView;
+  private LoggedInViewModel loggedInViewModel;
+  private LoggedInView loggedInView;
 
-    private SearchMovieViewModel searchMovieViewModel;
-    private SearchMovieView searchMovieView;
+  private SearchMovieViewModel searchMovieViewModel;
+  private SearchMovieView searchMovieView;
 
-    private ProfileOverviewViewModel profileOverviewViewModel;
-    private ProfileOverviewView profileOverviewView;
+  private ProfileOverviewViewModel profileOverviewViewModel;
+  private ProfileOverviewView profileOverviewView;
 
-    private final ViewSwitcher viewSwitcher =
-            new ViewManagerSwitcher(viewManagerModel);
+  private final ViewSwitcher viewSwitcher = new ViewManagerSwitcher(viewManagerModel);
 
-    private EditTriggerProfileViewModel editTriggerProfileViewModel;
-    private EditTriggerProfileView editTriggerProfileView;
-    private EditTriggerProfileController editTriggerProfileController;
+  private EditTriggerProfileViewModel editTriggerProfileViewModel;
+  private EditTriggerProfileView editTriggerProfileView;
+  private EditTriggerProfileController editTriggerProfileController;
 
-    private AnalyzeViewModel analyzeViewModel;
-    private AnalyzeView analyzeView;
+  private AnalyzeViewModel analyzeViewModel;
+  private AnalyzeView analyzeView;
 
-    private MovieApiFactory movieApi;
+  private MovieApiFactory movieApi;
 
-    private SavedMoviesDataAccessInterface savedMovies;
-    private boolean savedMoviesConnected;
+  private SavedMoviesDataAccessInterface savedMovies;
+  private boolean savedMoviesConnected;
 
-    private java.util.function.Consumer<String> savedMoviesUnavailableAction =
-            action -> JOptionPane.showMessageDialog(
-                    cardPanel,
-                    action + " has not been connected yet.",
-                    "Coming soon",
-                    JOptionPane.INFORMATION_MESSAGE);
+  private java.util.function.Consumer<String> savedMoviesUnavailableAction =
+      action ->
+          JOptionPane.showMessageDialog(
+              cardPanel,
+              action + " has not been connected yet.",
+              "Coming soon",
+              JOptionPane.INFORMATION_MESSAGE);
 
-    private ViewManagerModelListener searchSessionObserver;
+  private ViewManagerModelListener searchSessionObserver;
 
-    public AppBuilder() {
-        cardPanel.setLayout(cardLayout);
+  /** Creates the card-layout container used by subsequent feature installation calls. */
+  public AppBuilder() {
+    cardPanel.setLayout(cardLayout);
+  }
+
+  AppBuilder(MovieApiFactory movies) {
+    this();
+    movieApi = Objects.requireNonNull(movies);
+  }
+
+  AppBuilder(MovieApiFactory movies, java.util.function.Consumer<String> unavailableAction) {
+
+    this(movies);
+    savedMoviesUnavailableAction = Objects.requireNonNull(unavailableAction);
+  }
+
+  /** Supplies an alternate saved-movie port before dependent features are installed. */
+  public AppBuilder withSavedMovies(SavedMoviesDataAccessInterface store) {
+    savedMovies = Objects.requireNonNull(store);
+    savedMoviesConnected = true;
+    return this;
+  }
+
+  private SupabaseSignupUserDataAccessObject supabaseSignupDataAccessObject() {
+
+    if (supabaseSignupDataAccessObject == null) {
+
+      if (!SupabaseConfig.isConfigured()) {
+        throw new IllegalStateException("Supabase environment variables are not configured.");
+      }
+
+      supabaseHttpClient =
+          new SupabaseHttpClient(SupabaseConfig.SUPABASE_URL, SupabaseConfig.SUPABASE_KEY);
+
+      supabaseAuthDataAccessObject = new SupabaseAuthDataAccessObject(supabaseHttpClient);
+
+      supabaseProfileDataAccessObject =
+          new SupabaseProfileDataAccessObject(supabaseHttpClient, supabaseAuthDataAccessObject);
+
+      supabaseSignupDataAccessObject =
+          new SupabaseSignupUserDataAccessObject(
+              supabaseAuthDataAccessObject, supabaseProfileDataAccessObject);
     }
 
-    AppBuilder(MovieApiFactory movies) {
-        this();
-        movieApi = Objects.requireNonNull(movies);
+    return supabaseSignupDataAccessObject;
+  }
+
+  private SupabaseChangePasswordUserDataAccessObject supabaseChangePasswordDataAccessObject() {
+
+    supabaseSignupDataAccessObject();
+
+    if (supabaseChangePasswordDataAccessObject == null) {
+      supabaseChangePasswordDataAccessObject =
+          new SupabaseChangePasswordUserDataAccessObject(
+              supabaseAuthDataAccessObject, supabaseHttpClient);
     }
 
-    AppBuilder(
-            MovieApiFactory movies,
-            java.util.function.Consumer<String> unavailableAction) {
+    return supabaseChangePasswordDataAccessObject;
+  }
 
-        this(movies);
-        savedMoviesUnavailableAction =
-                Objects.requireNonNull(unavailableAction);
+  /** Creates the signup view/model and registers their named application card. */
+  public AppBuilder addSignupView() {
+    signupViewModel = new SignupViewModel();
+    signupView = new SignupView(signupViewModel);
+    cardPanel.add(signupView, SignupViewModel.VIEW_NAME);
+    return this;
+  }
+
+  /** Creates the login view/model and registers their named application card. */
+  public AppBuilder addLoginView() {
+    loginViewModel = new LoginViewModel();
+    loginView = new LoginView(loginViewModel);
+    cardPanel.add(loginView, LoginViewModel.VIEW_NAME);
+    return this;
+  }
+
+  /** Creates the signed-in account view/model and registers their application card. */
+  public AppBuilder addLoggedInView() {
+    loggedInViewModel = new LoggedInViewModel();
+    loggedInView = new LoggedInView(loggedInViewModel);
+    cardPanel.add(loggedInView, LoggedInViewModel.VIEW_NAME);
+    return this;
+  }
+
+  /** Connects signup input controls to the existing account store and presenters. */
+  public AppBuilder addSignupUseCase() {
+
+    final SignupOutputBoundary output =
+        new SignupPresenter(viewManagerModel, signupViewModel, loginViewModel);
+
+    final SignupInputBoundary interactor =
+        new SignupInteractor(supabaseSignupDataAccessObject(), output);
+
+    final SignupController controller = new SignupController(interactor);
+
+    signupView.setSignupController(controller);
+
+    return this;
+  }
+
+  /** Connects login controls to Supabase authentication and the existing navigation presenter. */
+  public AppBuilder addLoginUseCase() {
+
+    supabaseSignupDataAccessObject();
+
+    final SupabaseLoginUserDataAccessObject loginDataAccess =
+        new SupabaseLoginUserDataAccessObject(supabaseAuthDataAccessObject);
+
+    final LoginOutputBoundary output =
+        new LoginPresenter(viewManagerModel, loggedInViewModel, loginViewModel);
+
+    final LoginInputBoundary interactor = new LoginInteractor(loginDataAccess, output);
+
+    loginController = new LoginController(interactor);
+
+    loginView.setLoginController(loginController);
+    signupView.setLoginController(loginController);
+
+    return this;
+  }
+
+  /** Connects the account password controls to the existing authenticated password port. */
+  public AppBuilder addChangePasswordUseCase() {
+
+    supabaseSignupDataAccessObject();
+
+    final SupabaseChangePasswordUserDataAccessObject passwordDataAccess =
+        supabaseChangePasswordDataAccessObject();
+
+    final ChangePasswordOutputBoundary output = new ChangePasswordPresenter(loggedInViewModel);
+
+    final ChangePasswordInputBoundary interactor =
+        new ChangePasswordInteractor(passwordDataAccess, output);
+
+    final ChangePasswordController controller = new ChangePasswordController(interactor);
+
+    loggedInView.setChangePasswordController(controller);
+
+    return this;
+  }
+
+  /** Connects profile sign-out to session cleanup and the existing logout presenter. */
+  public AppBuilder addLogoutUseCase() {
+
+    supabaseSignupDataAccessObject();
+
+    final LogoutOutputBoundary output =
+        new LogoutPresenter(
+            viewManagerModel,
+            loggedInViewModel,
+            loginViewModel,
+            loginView,
+            profileOverviewViewModel);
+
+    final LogoutInputBoundary interactor =
+        new LogoutInteractor(
+            new use_case.account.logout.LogoutUserDataAccessInterface() {
+              @Override
+              public String getCurrentUsername() {
+                return supabaseAuthDataAccessObject.getCurrentUsername();
+              }
+
+              @Override
+              public void logout() {
+                try {
+                  supabaseAuthDataAccessObject.logout();
+                } catch (java.io.IOException exception) {
+                  // Auth clears its local session even if remote logout fails.
+                } catch (IllegalStateException exception) {
+                  // A failed remote revocation must not prevent local sign-out.
+                } catch (InterruptedException exception) {
+                  Thread.currentThread().interrupt();
+                } finally {
+                  userDataAccessObject.logout();
+                }
+              }
+            },
+            output);
+
+    final LogoutController controller = new LogoutController(interactor);
+
+    profileOverviewView.setLogoutController(controller);
+
+    return this;
+  }
+
+  /** Creates the movie-search card and its upload/navigation callbacks. */
+  public AppBuilder addSearchMovieView() {
+    searchMovieViewModel = new SearchMovieViewModel();
+    searchMovieView = new SearchMovieView(searchMovieViewModel);
+
+    searchMovieView.setMovieSelectedAction(movieId -> showComingSoon("Movie Details (Toby)"));
+
+    searchMovieView.setUploadAction(() -> viewSwitcher.switchTo(AnalyzeViewModel.VIEW_NAME));
+
+    cardPanel.add(searchMovieView, SearchMovieViewModel.VIEW_NAME);
+
+    return this;
+  }
+
+  /** Creates the profile card and registers its movie and preference navigation callbacks. */
+  public AppBuilder addProfileOverviewView() {
+    profileOverviewViewModel = new ProfileOverviewViewModel();
+    profileOverviewView = new ProfileOverviewView(profileOverviewViewModel);
+
+    profileOverviewView.setMovieSelectedAction(movieId -> showComingSoon("Movie Details (Toby)"));
+
+    profileOverviewView.setManagePreferencesAction(
+        () -> editTriggerProfileController.loadPreferences());
+
+    cardPanel.add(profileOverviewView, ProfileOverviewViewModel.VIEW_NAME);
+
+    return this;
+  }
+
+  private void showCommunityWarnings(String movieId, boolean openSubmitForm) {
+
+    supabaseSignupDataAccessObject();
+
+    final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
+    if (session == null) {
+      JOptionPane.showMessageDialog(
+          cardPanel,
+          "Sign in to access community warnings.",
+          "Community warnings",
+          JOptionPane.INFORMATION_MESSAGE);
+      return;
     }
 
-    public AppBuilder withSavedMovies(SavedMoviesDataAccessInterface store) {
-        savedMovies = Objects.requireNonNull(store);
-        savedMoviesConnected = true;
-        return this;
+    final SupabaseCommunityWarningDataAccessObject communityWarnings;
+    final CommunityWarningsView warnings;
+    try {
+      communityWarnings =
+          new SupabaseCommunityWarningDataAccessObject(
+              java.net.URI.create(SupabaseConfig.SUPABASE_URL),
+              SupabaseConfig.SUPABASE_KEY,
+              java.util.UUID.fromString(session.getUserId()),
+              () -> communityAccessToken(session.getUserId()));
+      warnings =
+          new CommunityWarningsView(
+              movieId, session.getUserId(), communityWarnings, communityDrafts);
+    } catch (RuntimeException exception) {
+      JOptionPane.showMessageDialog(
+          cardPanel,
+          "Community warnings could not be loaded. Please try again.",
+          "Community warnings",
+          JOptionPane.ERROR_MESSAGE);
+      return;
     }
 
-    private SupabaseSignupUserDataAccessObject
-    supabaseSignupDataAccessObject() {
+    warnings.setSubmitWarning(new SubmitWarningInteractor(communityWarnings, warnings));
 
-        if (supabaseSignupDataAccessObject == null) {
+    final JButton back = new JButton("Back to movie details");
 
-            if (!SupabaseConfig.isConfigured()) {
-                throw new IllegalStateException(
-                        "Supabase environment variables are not configured.");
-            }
-
-            supabaseHttpClient = new SupabaseHttpClient(
-                    SupabaseConfig.SUPABASE_URL,
-                    SupabaseConfig.SUPABASE_KEY);
-
-            supabaseAuthDataAccessObject =
-                    new SupabaseAuthDataAccessObject(supabaseHttpClient);
-
-            supabaseProfileDataAccessObject =
-                    new SupabaseProfileDataAccessObject(
-                            supabaseHttpClient,
-                            supabaseAuthDataAccessObject);
-
-            supabaseSignupDataAccessObject =
-                    new SupabaseSignupUserDataAccessObject(
-                            supabaseAuthDataAccessObject,
-                            supabaseProfileDataAccessObject);
-        }
-
-        return supabaseSignupDataAccessObject;
-    }
-
-    private SupabaseChangePasswordUserDataAccessObject
-    supabaseChangePasswordDataAccessObject() {
-
-        supabaseSignupDataAccessObject();
-
-        if (supabaseChangePasswordDataAccessObject == null) {
-            supabaseChangePasswordDataAccessObject =
-                    new SupabaseChangePasswordUserDataAccessObject(
-                            supabaseAuthDataAccessObject,
-                            supabaseHttpClient);
-        }
-
-        return supabaseChangePasswordDataAccessObject;
-    }
-
-    public AppBuilder addSignupView() {
-        signupViewModel = new SignupViewModel();
-        signupView = new SignupView(signupViewModel);
-        cardPanel.add(signupView, SignupViewModel.VIEW_NAME);
-        return this;
-    }
-
-    public AppBuilder addLoginView() {
-        loginViewModel = new LoginViewModel();
-        loginView = new LoginView(loginViewModel);
-        cardPanel.add(loginView, LoginViewModel.VIEW_NAME);
-        return this;
-    }
-
-    public AppBuilder addLoggedInView() {
-        loggedInViewModel = new LoggedInViewModel();
-        loggedInView = new LoggedInView(loggedInViewModel);
-        cardPanel.add(loggedInView, LoggedInViewModel.VIEW_NAME);
-        return this;
-    }
-
-    public AppBuilder addSignupUseCase() {
-
-        final SignupOutputBoundary output =
-                new SignupPresenter(
-                        viewManagerModel,
-                        signupViewModel,
-                        loginViewModel);
-
-        final SignupInputBoundary interactor =
-                new SignupInteractor(
-                        supabaseSignupDataAccessObject(),
-                        output);
-
-        final SignupController controller =
-                new SignupController(interactor);
-
-        signupView.setSignupController(controller);
-
-        return this;
-    }
-
-    public AppBuilder addLoginUseCase() {
-
-        supabaseSignupDataAccessObject();
-
-        final SupabaseLoginUserDataAccessObject loginDataAccess =
-                new SupabaseLoginUserDataAccessObject(
-                        supabaseAuthDataAccessObject);
-
-        final LoginOutputBoundary output =
-                new LoginPresenter(
-                        viewManagerModel,
-                        loggedInViewModel,
-                        loginViewModel);
-
-        final LoginInputBoundary interactor =
-                new LoginInteractor(loginDataAccess, output);
-
-        loginController = new LoginController(interactor);
-
-        loginView.setLoginController(loginController);
-        signupView.setLoginController(loginController);
-
-        return this;
-    }
-
-    public AppBuilder addChangePasswordUseCase() {
-
-        supabaseSignupDataAccessObject();
-
-        final SupabaseChangePasswordUserDataAccessObject passwordDataAccess =
-                supabaseChangePasswordDataAccessObject();
-
-        final ChangePasswordOutputBoundary output =
-                new ChangePasswordPresenter(loggedInViewModel);
-
-        final ChangePasswordInputBoundary interactor =
-                new ChangePasswordInteractor(passwordDataAccess, output);
-
-        final ChangePasswordController controller =
-                new ChangePasswordController(interactor);
-
-        loggedInView.setChangePasswordController(controller);
-
-        return this;
-    }
-
-    public AppBuilder addLogoutUseCase() {
-
-        supabaseSignupDataAccessObject();
-
-        final LogoutOutputBoundary output =
-                new LogoutPresenter(
-                        viewManagerModel,
-                        loggedInViewModel,
-                        loginViewModel,
-                        loginView,
-                        profileOverviewViewModel);
-
-        final LogoutInputBoundary interactor =
-                new LogoutInteractor(
-                        new use_case.account.logout.LogoutUserDataAccessInterface() {
-                            @Override
-                            public String getCurrentUsername() {
-                                return supabaseAuthDataAccessObject.getCurrentUsername();
-                            }
-
-                            @Override
-                            public void logout() {
-                                try {
-                                    supabaseAuthDataAccessObject.logout();
-                                } catch (java.io.IOException exception) {
-                                    // Auth clears its local session even if remote logout fails.
-                                } catch (IllegalStateException exception) {
-                                    // A failed remote revocation must not prevent local sign-out.
-                                } catch (InterruptedException exception) {
-                                    Thread.currentThread().interrupt();
-                                } finally {
-                                    userDataAccessObject.logout();
-                                }
-                            }
-                        },
-                        output);
-
-        final LogoutController controller =
-                new LogoutController(interactor);
-
-        profileOverviewView.setLogoutController(controller);
-
-        return this;
-    }
-
-    public AppBuilder addSearchMovieView() {
-        searchMovieViewModel = new SearchMovieViewModel();
-        searchMovieView = new SearchMovieView(searchMovieViewModel);
-
-        searchMovieView.setMovieSelectedAction(
-                movieId -> showComingSoon("Movie Details (Toby)"));
-
-        searchMovieView.setUploadAction(
-                () -> viewSwitcher.switchTo(AnalyzeViewModel.VIEW_NAME));
-
-        cardPanel.add(searchMovieView, SearchMovieViewModel.VIEW_NAME);
-
-        return this;
-    }
-
-    public AppBuilder addProfileOverviewView() {
-        profileOverviewViewModel = new ProfileOverviewViewModel();
-        profileOverviewView = new ProfileOverviewView(profileOverviewViewModel);
-
-        profileOverviewView.setMovieSelectedAction(
-                movieId -> showComingSoon("Movie Details (Toby)"));
-
-        profileOverviewView.setManagePreferencesAction(
-                () -> editTriggerProfileController.loadPreferences());
-
-        cardPanel.add(
-                profileOverviewView,
-                ProfileOverviewViewModel.VIEW_NAME);
-
-        return this;
-    }
-
-
-    private void showCommunityWarnings(String movieId, boolean openSubmitForm) {
-
-        supabaseSignupDataAccessObject();
-
-        final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
-        if (session == null) {
-            JOptionPane.showMessageDialog(cardPanel, "Sign in to access community warnings.",
-                    "Community warnings", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-
-        final SupabaseCommunityWarningDataAccessObject communityWarnings;
-        final CommunityWarningsView warnings;
-        try {
-            communityWarnings = new SupabaseCommunityWarningDataAccessObject(
-                    java.net.URI.create(SupabaseConfig.SUPABASE_URL),
-                    SupabaseConfig.SUPABASE_KEY,
-                    java.util.UUID.fromString(session.getUserId()),
-                    () -> communityAccessToken(session.getUserId()));
-            warnings = new CommunityWarningsView(movieId, session.getUserId(),
-                    communityWarnings, communityDrafts);
-        } catch (RuntimeException exception) {
-            JOptionPane.showMessageDialog(cardPanel,
-                    "Community warnings could not be loaded. Please try again.",
-                    "Community warnings", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        warnings.setSubmitWarning(
-                new SubmitWarningInteractor(communityWarnings, warnings));
-
-        final JButton back = new JButton("Back to movie details");
-
-        back.addActionListener(event -> {
-            if (warnings.confirmLeaving()) {
-                viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME);
-            }
+    back.addActionListener(
+        event -> {
+          if (warnings.confirmLeaving()) {
+            viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME);
+          }
         });
 
-        final JPanel navigation =
-                new JPanel(new FlowLayout(FlowLayout.LEADING));
+    final JPanel navigation = new JPanel(new FlowLayout(FlowLayout.LEADING));
 
-        navigation.add(back);
+    navigation.add(back);
 
-        communityCard.removeAll();
-        communityCard.add(navigation, BorderLayout.NORTH);
-        communityCard.add(warnings, BorderLayout.CENTER);
+    communityCard.removeAll();
+    communityCard.add(navigation, BorderLayout.NORTH);
+    communityCard.add(warnings, BorderLayout.CENTER);
 
-        activeCommunityWarnings = warnings;
+    activeCommunityWarnings = warnings;
 
-        viewSwitcher.switchTo(COMMUNITY_VIEW);
+    viewSwitcher.switchTo(COMMUNITY_VIEW);
 
-        communityCard.revalidate();
-        communityCard.repaint();
+    communityCard.revalidate();
+    communityCard.repaint();
 
-        if (openSubmitForm) {
-            warnings.openSubmitForm();
-        }
+    if (openSubmitForm) {
+      warnings.openSubmitForm();
     }
+  }
 
+  /** Installs movie search, metadata, saving, community navigation, and session-reset callbacks. */
+  public AppBuilder addSearchMovieUseCase() {
 
-    public AppBuilder addSearchMovieUseCase() {
+    final MovieApiFactory movies =
+        movieApi == null ? MovieApiFactory.fromConfiguration() : movieApi;
 
-        final MovieApiFactory movies = movieApi == null
-                ? MovieApiFactory.fromConfiguration()
-                : movieApi;
+    final MovieFeature feature = new MovieFeature(movies);
 
-        final MovieFeature feature = new MovieFeature(movies);
+    final MovieMetadataPanel movieDetails =
+        feature.install(
+            cardPanel,
+            searchMovieView,
+            searchMovieViewModel,
+            profileOverviewView,
+            viewSwitcher,
+            savedMovies(),
+            profileOverviewViewModel);
 
-        final MovieMetadataPanel movieDetails =
-                feature.install(
-                        cardPanel,
-                        searchMovieView,
-                        searchMovieViewModel,
-                        profileOverviewView,
-                        viewSwitcher,
-                        savedMovies(),
-                        profileOverviewViewModel);
+    cardPanel.add(communityCard, COMMUNITY_VIEW);
 
-        cardPanel.add(communityCard, COMMUNITY_VIEW);
+    movieDetails.setCommunityActions(
+        id -> showCommunityWarnings(id, true), id -> showCommunityWarnings(id, false));
 
-        movieDetails.setCommunityActions(
-                id -> showCommunityWarnings(id, true),
-                id -> showCommunityWarnings(id, false));
+    if (searchSessionObserver == null) {
 
-        if (searchSessionObserver == null) {
+      supabaseSignupDataAccessObject();
 
-            supabaseSignupDataAccessObject();
+      searchSessionObserver =
+          new ViewManagerModelListener() {
 
-            searchSessionObserver =
-                    new ViewManagerModelListener() {
+            private String lastUsername = supabaseAuthDataAccessObject.getCurrentUsername();
 
-                        private String lastUsername =
-                                supabaseAuthDataAccessObject.getCurrentUsername();
-
-                        @Override
-                        public void viewChanged() {
-
-                            final String username =
-                                    supabaseAuthDataAccessObject.getCurrentUsername();
-
-                            if (!Objects.equals(lastUsername, username)) {
-                                lastUsername = username;
-                                searchMovieView.resetSearch();
-                            }
-                        }
-                    };
-
-            viewManagerModel.addListener(searchSessionObserver);
-        }
-
-        return this;
-    }
-
-    public JPanel buildContent() {
-        viewManagerModel.setState(LoginViewModel.VIEW_NAME);
-        viewManagerModel.notifyViewChanged();
-        return cardPanel;
-    }
-
-    public AppBuilder addProfileOverviewUseCase() {
-
-        supabaseSignupDataAccessObject();
-
-        final ProfileOverviewPresenter presenter =
-                new ProfileOverviewPresenter(
-                        profileOverviewViewModel,
-                        viewSwitcher);
-
-        final TriggerProfileDataAccessInterface triggerProfileDataAccess =
-                new SupabaseTriggerProfileDataAccessObject(
-                        supabaseHttpClient,
-                        supabaseAuthDataAccessObject,
-                        supabaseChangePasswordDataAccessObject());
-
-        final LoggedInUserProfileDataAccessObject profileData =
-                new LoggedInUserProfileDataAccessObject(
-                        supabaseAuthDataAccessObject,
-                        triggerProfileDataAccess,
-                        InMemoryProfileDataAccessObject.withSampleUser(),
-                        profilePictures);
-
-        final OverviewInteractor interactor =
-                new OverviewInteractor(
-                        new SavedMoviesProfileDataAccessObject(
-                                profileData,
-                                savedMovies()),
-                        presenter);
-
-        final ProfileOverviewController controller =
-                new ProfileOverviewController(interactor);
-
-        profileOverviewController = controller;
-
-        profileOverviewView.setProfileOverviewController(controller);
-        searchMovieView.setProfileOverviewController(controller);
-
-        profileOverviewView.addComponentListener(
-                new java.awt.event.ComponentAdapter() {
-                    @Override
-                    public void componentShown(
-                            java.awt.event.ComponentEvent event) {
-
-                        if (profileOverviewView.isVisible()) {
-                            controller.execute();
-                        }
-                    }
-                });
-
-        return this;
-    }
-
-    private SavedMoviesDataAccessInterface savedMovies() {
-
-        if (savedMovies == null) {
-            supabaseSignupDataAccessObject();
-
-            savedMovies = new SupabaseSavedMoviesDataAccessObject(
-                    supabaseHttpClient,
-                    supabaseAuthDataAccessObject::getCurrentUsername,
-                    this::movieSession);
-        }
-
-        return savedMovies;
-    }
-
-    /**
-     * Supplies the movie port with one authenticated owner and its actual token lifetime.
-     * <ul>
-     *   <li>Input: a saved-movie operation requests the current account session.</li>
-     *   <li>Action: captures the existing Auth session once and adapts its immutable fields.</li>
-     *   <li>Output: cloud storage receives a matching UUID/token or a signed-out null.</li>
-     * </ul>
-     *
-     * <p>SOLID: ISP exposes only the session fields movies need. Pattern: Adapter.</p>
-     *
-     * @return captured movie session, or null when signed out
-     */
-    private MovieSessionSource.Session movieSession() {
-        final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
-        return session == null ? null : new MovieSessionSource.Session(
-                session.getUsername(), java.util.UUID.fromString(session.getUserId()),
-                session.getAccessToken(), session.getExpiresAt());
-    }
-
-    /**
-     * Keeps an open warning screen bound to the account that opened it.
-     * <ul>
-     *   <li>Input: the community adapter requests a token for its captured owner UUID.</li>
-     *   <li>Action: rejects sign-out, account changes, and expired credentials.</li>
-     *   <li>Output: the original owner's token reaches its request, or the request fails.</li>
-     * </ul>
-     *
-     * <p>SOLID: SRP keeps session selection in composition. Pattern: Adapter callback.</p>
-     *
-     * @param ownerId account that opened the community screen
-     * @return that account's active bearer token
-     */
-    private String communityAccessToken(String ownerId) {
-        final SupabaseSession active = supabaseAuthDataAccessObject.getCurrentSession();
-        if (active == null || !ownerId.equals(active.getUserId())
-                || !active.getExpiresAt().isAfter(java.time.Instant.now())) {
-            throw new IllegalStateException("Your session has changed or expired. Sign in again.");
-        }
-        return active.getAccessToken();
-    }
-
-    private void showComingSoon(String screenName) {
-        JOptionPane.showMessageDialog(
-                cardPanel,
-                "The " + screenName + " screen is not connected yet.",
-                "Coming soon",
-                JOptionPane.INFORMATION_MESSAGE);
-    }
-
-    public AppBuilder addAnalyzeView() {
-        analyzeViewModel = new AnalyzeViewModel();
-        analyzeView = new AnalyzeView(analyzeViewModel);
-
-        analyzeView.setBackAction(
-                () -> viewSwitcher.switchTo(SearchMovieViewModel.VIEW_NAME));
-
-        cardPanel.add(analyzeView, AnalyzeViewModel.VIEW_NAME);
-
-        return this;
-    }
-
-    public AppBuilder addAnalyzeUseCase() {
-
-        final AnalyzeInteractor interactor =
-                new AnalyzeInteractor(
-                        new SrtCaptionSource(),
-                        new KeywordTriggerDetector(
-                                DefaultLexicon.forCategories(
-                                        userDataAccessObject.getAvailableTriggerCategories())),
-                        new AnalyzePresenter(analyzeViewModel),
-                        new CurrentUserSelectedTriggersDataAccessObject(
-                                userDataAccessObject));
-
-        analyzeView.setAnalyzeController(
-                new AnalyzeController(interactor));
-
-        return this;
-    }
-
-    public JFrame build() {
-        final JFrame application = new JFrame("Trigger Warning");
-        application.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-        application.addWindowListener(new WindowAdapter() {
             @Override
-            public void windowClosing(WindowEvent event) {
-                boolean canClose = !COMMUNITY_VIEW.equals(viewManagerModel.getCurrentViewName())
-                        || activeCommunityWarnings == null || activeCommunityWarnings.confirmLeaving();
-                application.setDefaultCloseOperation(canClose
-                        ? WindowConstants.EXIT_ON_CLOSE : WindowConstants.DO_NOTHING_ON_CLOSE);
+            public void viewChanged() {
+
+              final String username = supabaseAuthDataAccessObject.getCurrentUsername();
+
+              if (!Objects.equals(lastUsername, username)) {
+                lastUsername = username;
+                searchMovieView.resetSearch();
+              }
             }
+          };
+
+      viewManagerModel.addListener(searchSessionObserver);
+    }
+
+    return this;
+  }
+
+  /** Returns the composed card panel after selecting and announcing the login card. */
+  public JPanel buildContent() {
+    viewManagerModel.setState(LoginViewModel.VIEW_NAME);
+    viewManagerModel.notifyViewChanged();
+    return cardPanel;
+  }
+
+  /** Connects profile presentation to the active account, picture store, and saved-movie port. */
+  public AppBuilder addProfileOverviewUseCase() {
+
+    supabaseSignupDataAccessObject();
+
+    final ProfileOverviewPresenter presenter =
+        new ProfileOverviewPresenter(profileOverviewViewModel, viewSwitcher);
+
+    final TriggerProfileDataAccessInterface triggerProfileDataAccess =
+        new SupabaseTriggerProfileDataAccessObject(
+            supabaseHttpClient,
+            supabaseAuthDataAccessObject,
+            supabaseChangePasswordDataAccessObject());
+
+    final LoggedInUserProfileDataAccessObject profileData =
+        new LoggedInUserProfileDataAccessObject(
+            supabaseAuthDataAccessObject,
+            triggerProfileDataAccess,
+            InMemoryProfileDataAccessObject.withSampleUser(),
+            profilePictures);
+
+    final OverviewInteractor interactor =
+        new OverviewInteractor(
+            new SavedMoviesProfileDataAccessObject(profileData, savedMovies()), presenter);
+
+    final ProfileOverviewController controller = new ProfileOverviewController(interactor);
+
+    profileOverviewController = controller;
+
+    profileOverviewView.setProfileOverviewController(controller);
+    searchMovieView.setProfileOverviewController(controller);
+
+    profileOverviewView.addComponentListener(
+        new java.awt.event.ComponentAdapter() {
+          @Override
+          public void componentShown(java.awt.event.ComponentEvent event) {
+
+            if (profileOverviewView.isVisible()) {
+              controller.execute();
+            }
+          }
         });
-        application.add(cardPanel);
 
-        viewManagerModel.setState(LoginViewModel.VIEW_NAME);
-        viewManagerModel.notifyViewChanged();
+    return this;
+  }
 
-        return application;
+  private SavedMoviesDataAccessInterface savedMovies() {
+
+    if (savedMovies == null) {
+      supabaseSignupDataAccessObject();
+
+      savedMovies =
+          new SupabaseSavedMoviesDataAccessObject(
+              supabaseHttpClient,
+              supabaseAuthDataAccessObject::getCurrentUsername,
+              this::movieSession);
     }
 
-    public AppBuilder addEditTriggerProfileView() {
+    return savedMovies;
+  }
 
-        editTriggerProfileViewModel = new EditTriggerProfileViewModel();
+  /**
+   * Supplies the movie port with one authenticated owner and its actual token lifetime.
+   *
+   * <ul>
+   *   <li>Input: a saved-movie operation requests the current account session.
+   *   <li>Action: captures the existing Auth session once and adapts its immutable fields.
+   *   <li>Output: cloud storage receives a matching UUID/token or a signed-out null.
+   * </ul>
+   *
+   * <p>SOLID: ISP exposes only the session fields movies need. Pattern: Adapter.
+   *
+   * @return captured movie session, or null when signed out
+   */
+  private MovieSessionSource.Session movieSession() {
+    final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
+    return session == null
+        ? null
+        : new MovieSessionSource.Session(
+            session.getUsername(), java.util.UUID.fromString(session.getUserId()),
+            session.getAccessToken(), session.getExpiresAt());
+  }
 
-        editTriggerProfileView =
-                new EditTriggerProfileView(editTriggerProfileViewModel);
-
-        editTriggerProfileView.setLoginController(loginController);
-
-        cardPanel.add(
-                editTriggerProfileView,
-                EditTriggerProfileViewModel.VIEW_NAME);
-
-        return this;
+  /**
+   * Keeps an open warning screen bound to the account that opened it.
+   *
+   * <ul>
+   *   <li>Input: the community adapter requests a token for its captured owner UUID.
+   *   <li>Action: rejects sign-out, account changes, and expired credentials.
+   *   <li>Output: the original owner's token reaches its request, or the request fails.
+   * </ul>
+   *
+   * <p>SOLID: SRP keeps session selection in composition. Pattern: Adapter callback.
+   *
+   * @param ownerId account that opened the community screen
+   * @return that account's active bearer token
+   */
+  private String communityAccessToken(String ownerId) {
+    final SupabaseSession active = supabaseAuthDataAccessObject.getCurrentSession();
+    if (active == null
+        || !ownerId.equals(active.getUserId())
+        || !active.getExpiresAt().isAfter(java.time.Instant.now())) {
+      throw new IllegalStateException("Your session has changed or expired. Sign in again.");
     }
+    return active.getAccessToken();
+  }
 
-    public AppBuilder addEditTriggerProfileUseCase() {
+  private void showComingSoon(String screenName) {
+    JOptionPane.showMessageDialog(
+        cardPanel,
+        "The " + screenName + " screen is not connected yet.",
+        "Coming soon",
+        JOptionPane.INFORMATION_MESSAGE);
+  }
 
-        supabaseSignupDataAccessObject();
+  /** Creates the subtitle Analyze card and its return-to-search action. */
+  public AppBuilder addAnalyzeView() {
+    analyzeViewModel = new AnalyzeViewModel();
+    analyzeView = new AnalyzeView(analyzeViewModel);
 
-        final EditTriggerProfileOutputBoundary presenter =
-                new EditTriggerProfilePresenter(
-                        editTriggerProfileViewModel,
-                        viewSwitcher,
-                        () -> profileOverviewController.execute());
+    analyzeView.setBackAction(() -> viewSwitcher.switchTo(SearchMovieViewModel.VIEW_NAME));
 
-        final TriggerProfileDataAccessInterface profileDataAccess =
-                new ProfilePictureSavingTriggerProfileDataAccessObject(
-                        new SupabaseTriggerProfileDataAccessObject(
-                                supabaseHttpClient,
-                                supabaseAuthDataAccessObject,
-                                supabaseChangePasswordDataAccessObject()),
-                        profilePictures,
-                        supabaseAuthDataAccessObject::getCurrentUserId);
+    cardPanel.add(analyzeView, AnalyzeViewModel.VIEW_NAME);
 
-        final EditTriggerProfileInputBoundary interactor =
-                new EditTriggerProfileInteractor(
-                        profileDataAccess,
-                        presenter);
+    return this;
+  }
 
-        editTriggerProfileController =
-                new EditTriggerProfileController(interactor);
+  /** Connects subtitle loading and keyword detection to the existing selected-preference port. */
+  public AppBuilder addAnalyzeUseCase() {
 
-        editTriggerProfileView.setController(
-                editTriggerProfileController);
+    final AnalyzeInteractor interactor =
+        new AnalyzeInteractor(
+            new SrtCaptionSource(),
+            new KeywordTriggerDetector(
+                DefaultLexicon.forCategories(userDataAccessObject.getAvailableTriggerCategories())),
+            new AnalyzePresenter(analyzeViewModel),
+            new CurrentUserSelectedTriggersDataAccessObject(userDataAccessObject));
 
-        editTriggerProfileView.setCancelAction(
-                () -> viewSwitcher.switchTo(
-                        ProfileOverviewViewModel.VIEW_NAME));
+    analyzeView.setAnalyzeController(new AnalyzeController(interactor));
 
-        return this;
-    }
+    return this;
+  }
+
+  /** Creates the application frame with the existing view-change and unsaved-draft guards. */
+  public JFrame build() {
+    final JFrame application = new JFrame("Trigger Warning");
+    application.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+    application.addWindowListener(
+        new WindowAdapter() {
+          @Override
+          public void windowClosing(WindowEvent event) {
+            boolean canClose =
+                !COMMUNITY_VIEW.equals(viewManagerModel.getCurrentViewName())
+                    || activeCommunityWarnings == null
+                    || activeCommunityWarnings.confirmLeaving();
+            application.setDefaultCloseOperation(
+                canClose ? WindowConstants.EXIT_ON_CLOSE : WindowConstants.DO_NOTHING_ON_CLOSE);
+          }
+        });
+    application.add(cardPanel);
+
+    viewManagerModel.setState(LoginViewModel.VIEW_NAME);
+    viewManagerModel.notifyViewChanged();
+
+    return application;
+  }
+
+  /** Creates the account-settings card and attaches its existing login navigation. */
+  public AppBuilder addEditTriggerProfileView() {
+
+    editTriggerProfileViewModel = new EditTriggerProfileViewModel();
+
+    editTriggerProfileView = new EditTriggerProfileView(editTriggerProfileViewModel);
+
+    editTriggerProfileView.setLoginController(loginController);
+
+    cardPanel.add(editTriggerProfileView, EditTriggerProfileViewModel.VIEW_NAME);
+
+    return this;
+  }
+
+  /** Connects settings inputs to authenticated profile storage and profile refresh presentation. */
+  public AppBuilder addEditTriggerProfileUseCase() {
+
+    supabaseSignupDataAccessObject();
+
+    final EditTriggerProfileOutputBoundary presenter =
+        new EditTriggerProfilePresenter(
+            editTriggerProfileViewModel, viewSwitcher, () -> profileOverviewController.execute());
+
+    final TriggerProfileDataAccessInterface profileDataAccess =
+        new ProfilePictureSavingTriggerProfileDataAccessObject(
+            new SupabaseTriggerProfileDataAccessObject(
+                supabaseHttpClient,
+                supabaseAuthDataAccessObject,
+                supabaseChangePasswordDataAccessObject()),
+            profilePictures,
+            supabaseAuthDataAccessObject::getCurrentUserId);
+
+    final EditTriggerProfileInputBoundary interactor =
+        new EditTriggerProfileInteractor(profileDataAccess, presenter);
+
+    editTriggerProfileController = new EditTriggerProfileController(interactor);
+
+    editTriggerProfileView.setController(editTriggerProfileController);
+
+    editTriggerProfileView.setCancelAction(
+        () -> viewSwitcher.switchTo(ProfileOverviewViewModel.VIEW_NAME));
+
+    return this;
+  }
 }

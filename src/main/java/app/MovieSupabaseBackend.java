@@ -50,19 +50,11 @@ public final class MovieSupabaseBackend {
    * @param publishableKey public client identifier, not a server secret
    * @param functionName deployed movie proxy function name
    */
-  public MovieSupabaseBackend(
-          URI projectUrl,
-          String publishableKey,
-          String functionName) {
+  public MovieSupabaseBackend(URI projectUrl, String publishableKey, String functionName) {
 
-    this(
-            new SupabaseHttpClient(
-                    projectUrl.toString(),
-                    publishableKey
-            ),
-            functionName
-    );
+    this(new SupabaseHttpClient(projectUrl.toString(), publishableKey), functionName);
   }
+
   /**
    * Accepts the shared transport for deterministic integration tests and alternate composition.
    *

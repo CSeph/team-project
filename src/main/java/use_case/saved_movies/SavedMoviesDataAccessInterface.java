@@ -6,10 +6,10 @@ import java.util.List;
 /**
  * Defines the persistence operations required by saved-movie business rules.
  *
- * Implementations may use CSV files, a database, or another storage system.
- * The username is supplied by the application's authenticated session.
+ * <p>Implementations may use CSV files, a database, or another storage system. The username is
+ * supplied by the application's authenticated session.
  *
- * SOLID: DIP keeps business rules independent of persistence implementations.
+ * <p>SOLID: DIP keeps business rules independent of persistence implementations.
  */
 public interface SavedMoviesDataAccessInterface {
 

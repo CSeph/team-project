@@ -60,8 +60,8 @@ public final class SupabaseConfig {
    */
   static Properties resolve(Map<String, String> environment, ClassLoader resources) {
     final String url = nonblank(environment.get("SUPABASE_URL"));
-    final String key = first(environment.get("SUPABASE_KEY"),
-        environment.get("SUPABASE_PUBLISHABLE_KEY"));
+    final String key =
+        first(environment.get("SUPABASE_KEY"), environment.get("SUPABASE_PUBLISHABLE_KEY"));
     final Properties bundled = new Properties();
     if (url == null || key == null) {
       try (InputStream input = resources.getResourceAsStream("movie-supabase.properties")) {
@@ -74,8 +74,12 @@ public final class SupabaseConfig {
     }
     final Properties resolved = new Properties();
     final String selectedUrl = first(url, bundled.getProperty("SUPABASE_URL"));
-    final String selectedKey = first(key, first(bundled.getProperty("SUPABASE_KEY"),
-        bundled.getProperty("SUPABASE_PUBLISHABLE_KEY")));
+    final String selectedKey =
+        first(
+            key,
+            first(
+                bundled.getProperty("SUPABASE_KEY"),
+                bundled.getProperty("SUPABASE_PUBLISHABLE_KEY")));
     if (selectedUrl != null) {
       resolved.setProperty("SUPABASE_URL", selectedUrl);
     }

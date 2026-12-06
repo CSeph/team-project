@@ -2,69 +2,69 @@ package entity;
 
 import java.util.Objects;
 
+/** Identifies a trigger category by its stable name and display label. */
 public final class TriggerCategory {
-    public static final TriggerCategory OTHER = new TriggerCategory("other", "Other");
+  public static final TriggerCategory OTHER = new TriggerCategory("other", "Other");
 
-    private final String name;
-    private final String displayName;
-    private final String description;
+  private final String name;
+  private final String displayName;
+  private final String description;
 
-    public TriggerCategory(String name, String displayName) {
-        this(name, displayName, null);
+  /** Creates a category from its stable name and display label. */
+  public TriggerCategory(String name, String displayName) {
+    this(name, displayName, null);
+  }
+
+  private TriggerCategory(String name, String displayName, String description) {
+    this.name = name;
+    this.displayName = displayName;
+    this.description = description;
+  }
+
+  /** Creates a community category after validating its name and description. */
+  public static TriggerCategory community(String name, String description) {
+    if (name == null || name.isBlank() || description == null || description.isBlank()) {
+      throw new IllegalArgumentException("A community category requires a name and description.");
+    }
+    return new TriggerCategory(name.strip(), name.strip(), description.strip());
+  }
+
+  public boolean isCommunityCreated() {
+    return description != null;
+  }
+
+  public String getDescription() {
+    return description;
+  }
+
+  public String getName() {
+    return name;
+  }
+
+  public String getDisplayName() {
+    return displayName;
+  }
+
+  @Override
+  public boolean equals(Object o) {
+    if (this == o) {
+      return true;
     }
 
-    private TriggerCategory(String name, String displayName, String description) {
-        this.name = name;
-        this.displayName = displayName;
-        this.description = description;
+    if (!(o instanceof TriggerCategory)) {
+      return false;
     }
+    TriggerCategory other = (TriggerCategory) o;
+    return Objects.equals(name, other.name);
+  }
 
-    public static TriggerCategory community(String name, String description) {
-        if (name == null || name.isBlank() || description == null || description.isBlank()) {
-            throw new IllegalArgumentException("A community category requires a name and description.");
-        }
-        return new TriggerCategory(name.strip(), name.strip(), description.strip());
-    }
+  @Override
+  public int hashCode() {
+    return Objects.hash(name);
+  }
 
-    public boolean isCommunityCreated() {
-        return description != null;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-
-    public String getName() {
-        return name;
-    }
-
-    public String getDisplayName() {
-        return displayName;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) {
-            return true;
-        }
-
-        if (!(o instanceof TriggerCategory)) {
-            return false;
-
-        }
-        TriggerCategory other = (TriggerCategory) o;
-        return Objects.equals(name, other.name);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(name);
-    }
-
-    @Override
-    public String toString() {
-        return displayName;
-    }
-
+  @Override
+  public String toString() {
+    return displayName;
+  }
 }

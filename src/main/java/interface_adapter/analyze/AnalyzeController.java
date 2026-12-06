@@ -1,20 +1,35 @@
 package interface_adapter.analyze;
 
 import entity.TriggerCategory;
+import java.util.List;
 import use_case.analyze.AnalyzeInputBoundary;
 import use_case.analyze.AnalyzeInputData;
 
-import java.util.List;
-
+/**
+ * Translates file and category selections from the Analyze view into requests to its input
+ * boundary.
+ */
 public class AnalyzeController {
 
-    private final AnalyzeInputBoundary interactor;
+  private final AnalyzeInputBoundary interactor;
 
-    public AnalyzeController(AnalyzeInputBoundary interactor) {
-        this.interactor = interactor;
-    }
+  /**
+   * Connects the Analyze view controller to the use case supplied by application composition.
+   *
+   * @param interactor input boundary that analyzes the submitted subtitle selection
+   */
+  public AnalyzeController(AnalyzeInputBoundary interactor) {
+    this.interactor = interactor;
+  }
 
-    public void execute(String filePath, List<TriggerCategory> selectedCategories) {
-        interactor.execute(new AnalyzeInputData(filePath, selectedCategories));
-    }
+  /**
+   * Packages selections from the Analyze view and forwards them to the subtitle-analysis use case.
+   *
+   * @param filePath subtitle path selected in the upload view
+   * @param selectedCategories trigger categories selected by the view, or an empty list for profile
+   *     settings
+   */
+  public void execute(String filePath, List<TriggerCategory> selectedCategories) {
+    interactor.execute(new AnalyzeInputData(filePath, selectedCategories));
+  }
 }

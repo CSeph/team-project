@@ -1,0 +1,60 @@
+name: Java quality
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      live_api:
+        description: Run read-only live movie API checks
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  java-quality:
+    name: Checkstyle, formatting, tests, and packaging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DDD_LIVE_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.live_api && 'true' || 'false' }}
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up the formatter-compatible Java SDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: maven
+      - name: Show build tool versions
+        run: mvn --version
+      - name: Run the complete quality gate
+        run: mvn --batch-mode --no-transfer-progress clean verify spotless:check
+      - name: Record the tested commit and tool versions
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p target
+          {
+            git rev-parse HEAD
+            java --version
+            mvn --version
+          } > target/quality-evidence-revision.txt 2>&1
+      - name: Preserve quality evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: java-quality-evidence-${{ github.sha }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            target/quality-evidence-revision.txt
+            target/checkstyle-result.xml
+            target/surefire-reports/TEST-*.xml
+            target/failsafe-reports/TEST-*.xml

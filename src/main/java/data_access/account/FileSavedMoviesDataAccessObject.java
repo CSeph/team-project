@@ -2,13 +2,7 @@ package data_access.account;
 
 import data_access.supabase.SupabaseAuthDataAccessObject;
 import data_access.supabase.SupabaseSession;
-
 import entity.movie.Movie;
-
-import org.json.JSONArray;
-
-import use_case.saved_movies.SavedMoviesDataAccessInterface;
-
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -16,33 +10,33 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.json.JSONArray;
+import use_case.saved_movies.SavedMoviesDataAccessInterface;
 
 /**
  * Stores account-isolated movie snapshots in a separate local CSV file.
  *
- * The username comes from the authenticated Supabase session.
- * This class does not authenticate users or check the old CSV account file.
+ * <p>The username comes from the authenticated Supabase session. This class does not authenticate
+ * users or check the old CSV account file.
  */
-public class FileSavedMoviesDataAccessObject
-        implements SavedMoviesDataAccessInterface {
+public class FileSavedMoviesDataAccessObject implements SavedMoviesDataAccessInterface {
 
   private static final List<String> HEADER =
-          List.of(
-                  "username",
-                  "movie_id",
-                  "title",
-                  "release_year",
-                  "poster_url",
-                  "genres",
-                  "vote_average",
-                  "overview");
+      List.of(
+          "username",
+          "movie_id",
+          "title",
+          "release_year",
+          "poster_url",
+          "genres",
+          "vote_average",
+          "overview");
 
   private final Path savedMoviesPath;
 
   private final SupabaseAuthDataAccessObject accounts;
 
-  private final Map<String, Map<String, Movie>> savedMovies =
-          new LinkedHashMap<>();
+  private final Map<String, Map<String, Movie>> savedMovies = new LinkedHashMap<>();
 
   /**
    * Loads saved movies from the configured CSV file.
@@ -50,47 +44,33 @@ public class FileSavedMoviesDataAccessObject
    * @param csvPath location of the saved movies CSV file
    * @param accounts shared Supabase authentication DAO
    */
-  public FileSavedMoviesDataAccessObject(
-          Path csvPath,
-          SupabaseAuthDataAccessObject accounts) {
+  public FileSavedMoviesDataAccessObject(Path csvPath, SupabaseAuthDataAccessObject accounts) {
 
-    savedMoviesPath =
-            Objects.requireNonNull(csvPath)
-                    .toAbsolutePath()
-                    .normalize();
+    savedMoviesPath = Objects.requireNonNull(csvPath).toAbsolutePath().normalize();
 
     this.accounts = Objects.requireNonNull(accounts);
 
     try {
-      for (List<String> record :
-              CsvFile.read(savedMoviesPath, HEADER)) {
+      for (List<String> record : CsvFile.read(savedMoviesPath, HEADER)) {
 
         final String username = record.get(0);
 
         if (username.isBlank()) {
-          throw new IllegalArgumentException(
-                  "A saved movie account name is required.");
+          throw new IllegalArgumentException("A saved movie account name is required.");
         }
 
         final Movie movie = readMovie(record);
 
         final Map<String, Movie> collection =
-                savedMovies.computeIfAbsent(
-                        username,
-                        name -> new LinkedHashMap<>());
+            savedMovies.computeIfAbsent(username, name -> new LinkedHashMap<>());
 
-        if (collection.putIfAbsent(
-                movie.getId(), movie) != null) {
+        if (collection.putIfAbsent(movie.getId(), movie) != null) {
 
-          throw new IllegalArgumentException(
-                  "A saved movie is duplicated for this account.");
+          throw new IllegalArgumentException("A saved movie is duplicated for this account.");
         }
       }
-    }
-    catch (IOException | RuntimeException exception) {
-      throw new IllegalStateException(
-              "Cannot open local saved movie storage.",
-              exception);
+    } catch (IOException | RuntimeException exception) {
+      throw new IllegalStateException("Cannot open local saved movie storage.", exception);
     }
   }
 
@@ -102,8 +82,7 @@ public class FileSavedMoviesDataAccessObject
   @Override
   public String getCurrentUsername() {
 
-    final SupabaseSession session =
-            accounts.getCurrentSession();
+    final SupabaseSession session = accounts.getCurrentSession();
 
     if (session == null) {
       return null;
@@ -123,9 +102,7 @@ public class FileSavedMoviesDataAccessObject
 
     requireUsername(username);
 
-    return List.copyOf(
-            savedMovies.getOrDefault(
-                    username, Map.of()).values());
+    return List.copyOf(savedMovies.getOrDefault(username, Map.of()).values());
   }
 
   /**
@@ -135,21 +112,17 @@ public class FileSavedMoviesDataAccessObject
    * @param movie movie to save
    */
   @Override
-  public synchronized void saveMovie(
-          String username, Movie movie) {
+  public synchronized void saveMovie(String username, Movie movie) {
 
     requireUsername(username);
 
     final Movie snapshot = copyMovie(movie);
 
-    final Map<String, Map<String, Movie>> replacement =
-            copyCollections();
+    final Map<String, Map<String, Movie>> replacement = copyCollections();
 
     replacement
-            .computeIfAbsent(
-                    username,
-                    name -> new LinkedHashMap<>())
-            .put(snapshot.getId(), snapshot);
+        .computeIfAbsent(username, name -> new LinkedHashMap<>())
+        .put(snapshot.getId(), snapshot);
 
     commit(replacement);
   }
@@ -161,24 +134,19 @@ public class FileSavedMoviesDataAccessObject
    * @param movieId movie identifier
    */
   @Override
-  public synchronized void removeMovie(
-          String username, String movieId) {
+  public synchronized void removeMovie(String username, String movieId) {
 
     requireUsername(username);
 
     if (movieId == null || movieId.isBlank()) {
-      throw new IllegalArgumentException(
-              "A movie identifier is required.");
+      throw new IllegalArgumentException("A movie identifier is required.");
     }
 
-    if (!savedMovies
-            .getOrDefault(username, Map.of())
-            .containsKey(movieId)) {
+    if (!savedMovies.getOrDefault(username, Map.of()).containsKey(movieId)) {
       return;
     }
 
-    final Map<String, Map<String, Movie>> replacement =
-            copyCollections();
+    final Map<String, Map<String, Movie>> replacement = copyCollections();
 
     replacement.get(username).remove(movieId);
 
@@ -202,8 +170,7 @@ public class FileSavedMoviesDataAccessObject
   private static void requireUsername(String username) {
 
     if (username == null || username.isBlank()) {
-      throw new IllegalArgumentException(
-              "A saved movie username is required.");
+      throw new IllegalArgumentException("A saved movie username is required.");
     }
   }
 
@@ -214,14 +181,10 @@ public class FileSavedMoviesDataAccessObject
    */
   private Map<String, Map<String, Movie>> copyCollections() {
 
-    final Map<String, Map<String, Movie>> replacement =
-            new LinkedHashMap<>();
+    final Map<String, Map<String, Movie>> replacement = new LinkedHashMap<>();
 
     savedMovies.forEach(
-            (username, movies) ->
-                    replacement.put(
-                            username,
-                            new LinkedHashMap<>(movies)));
+        (username, movies) -> replacement.put(username, new LinkedHashMap<>(movies)));
 
     return replacement;
   }
@@ -231,41 +194,33 @@ public class FileSavedMoviesDataAccessObject
    *
    * @param replacement replacement movie collections
    */
-  private void commit(
-          Map<String, Map<String, Movie>> replacement) {
+  private void commit(Map<String, Map<String, Movie>> replacement) {
 
     final List<List<String>> records = new ArrayList<>();
 
     replacement.forEach(
-            (username, movies) -> {
-              for (Movie movie : movies.values()) {
+        (username, movies) -> {
+          for (Movie movie : movies.values()) {
 
-                records.add(
-                        List.of(
-                                username,
-                                movie.getId(),
-                                movie.getTitle(),
-                                String.valueOf(
-                                        movie.getReleaseYear()),
-                                emptyIfNull(movie.getPosterUrl()),
-                                new JSONArray(
-                                        movie.getGenres()).toString(),
-                                Double.isNaN(
-                                        movie.getVoteAverage())
-                                        ? ""
-                                        : String.valueOf(
-                                        movie.getVoteAverage()),
-                                emptyIfNull(movie.getOverview())));
-              }
-            });
+            records.add(
+                List.of(
+                    username,
+                    movie.getId(),
+                    movie.getTitle(),
+                    String.valueOf(movie.getReleaseYear()),
+                    emptyIfNull(movie.getPosterUrl()),
+                    new JSONArray(movie.getGenres()).toString(),
+                    Double.isNaN(movie.getVoteAverage())
+                        ? ""
+                        : String.valueOf(movie.getVoteAverage()),
+                    emptyIfNull(movie.getOverview())));
+          }
+        });
 
     try {
       CsvFile.write(savedMoviesPath, HEADER, records);
-    }
-    catch (IOException exception) {
-      throw new IllegalStateException(
-              "Cannot save the local movie collection.",
-              exception);
+    } catch (IOException exception) {
+      throw new IllegalStateException("Cannot save the local movie collection.", exception);
     }
 
     savedMovies.clear();
@@ -288,16 +243,14 @@ public class FileSavedMoviesDataAccessObject
     }
 
     return copyMovie(
-            new Movie(
-                    record.get(1),
-                    record.get(2),
-                    Integer.parseInt(record.get(3)),
-                    record.get(4),
-                    names,
-                    record.get(6).isEmpty()
-                            ? Double.NaN
-                            : Double.parseDouble(record.get(6)),
-                    record.get(7)));
+        new Movie(
+            record.get(1),
+            record.get(2),
+            Integer.parseInt(record.get(3)),
+            record.get(4),
+            names,
+            record.get(6).isEmpty() ? Double.NaN : Double.parseDouble(record.get(6)),
+            record.get(7)));
   }
 
   /**
@@ -309,28 +262,26 @@ public class FileSavedMoviesDataAccessObject
   private static Movie copyMovie(Movie movie) {
 
     if (movie == null) {
-      throw new IllegalArgumentException(
-              "A movie is required.");
+      throw new IllegalArgumentException("A movie is required.");
     }
 
     if (movie.getReleaseYear() < 0
-            || (!Double.isNaN(movie.getVoteAverage())
+        || (!Double.isNaN(movie.getVoteAverage())
             && (!Double.isFinite(movie.getVoteAverage())
-            || movie.getVoteAverage() < 0
-            || movie.getVoteAverage() > 10))) {
+                || movie.getVoteAverage() < 0
+                || movie.getVoteAverage() > 10))) {
 
-      throw new IllegalArgumentException(
-              "The saved movie year or rating is invalid.");
+      throw new IllegalArgumentException("The saved movie year or rating is invalid.");
     }
 
     return new Movie(
-            movie.getId(),
-            movie.getTitle(),
-            movie.getReleaseYear(),
-            emptyIfNull(movie.getPosterUrl()),
-            movie.getGenres(),
-            movie.getVoteAverage(),
-            emptyIfNull(movie.getOverview()));
+        movie.getId(),
+        movie.getTitle(),
+        movie.getReleaseYear(),
+        emptyIfNull(movie.getPosterUrl()),
+        movie.getGenres(),
+        movie.getVoteAverage(),
+        emptyIfNull(movie.getOverview()));
   }
 
   /**

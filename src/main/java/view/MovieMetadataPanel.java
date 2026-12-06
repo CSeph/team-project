@@ -6,8 +6,8 @@ import interface_adapter.saved_movies.SavedMoviesController;
 import interface_adapter.saved_movies.SavedMoviesViewModel;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.awt.Font;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -335,12 +335,13 @@ public final class MovieMetadataPanel extends JPanel {
     for (var listener : button.getActionListeners()) {
       button.removeActionListener(listener);
     }
-    button.addActionListener(event -> {
-      final Movie movie = viewModel.getMovie();
-      if (movie != null && !viewModel.isLoading()) {
-        action.accept(movie.getId());
-      }
-    });
+    button.addActionListener(
+        event -> {
+          final Movie movie = viewModel.getMovie();
+          if (movie != null && !viewModel.isLoading()) {
+            action.accept(movie.getId());
+          }
+        });
   }
 
   /**
