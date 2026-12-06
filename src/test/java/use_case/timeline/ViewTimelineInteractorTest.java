@@ -27,7 +27,7 @@ class ViewTimelineInteractorTest {
   private static final TriggerCategory LOUD_NOISE = new TriggerCategory("noise", "Loud Noise");
 
   @Test
-  void returnsCachedTimelineWhenInDateWithoutRecalculating() {
+  void readsSharedReportsEvenWhenTheSavedCacheIsFreshAndItsWriteFails() {
     final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
     final ConsolidatedTriggerWarning bloodLow =
         new ConsolidatedTriggerWarning(
@@ -49,7 +49,15 @@ class ViewTimelineInteractorTest {
             "Major injury",
             90,
             List.of("e2"));
-    dao.timelines.put("m1", new MediaTimelineState("m1", List.of(bloodLow, bloodHigh), false));
+    dao.timelines.put("m1", new MediaTimelineState("m1", List.of(bloodLow), false));
+    dao.rawWarnings = List.of(
+        new TriggerWarningEntry(
+            "e1", "m1", BLOOD, SeverityThreshold.LOW,
+            new TimeSpanLocation(10_000L, 20_000L), "Minor cut", "alice", "report", List.of()),
+        new TriggerWarningEntry(
+            "e2", "m1", BLOOD, SeverityThreshold.HIGH,
+            new TimeSpanLocation(50_000L, 70_000L), "Major injury", "bob", "report", List.of()));
+    dao.failSaveTimeline = true;
 
     final FakePreferencesDao prefs = new FakePreferencesDao();
     final TriggerPreference bloodPref =
@@ -59,18 +67,26 @@ class ViewTimelineInteractorTest {
 
     final CapturingTimelinePresenter presenter = new CapturingTimelinePresenter();
     final ViewTimelineInteractor interactor =
-        new ViewTimelineInteractor(dao, prefs, entries -> List.of(), presenter);
+        new ViewTimelineInteractor(dao, prefs, entries -> List.of(bloodLow, bloodHigh), presenter);
 
     interactor.loadTimeline("m1", "cath");
 
-    assertEquals(0, dao.saveTimelineCalls);
+    assertEquals(1, dao.rawWarningReads);
+    assertEquals(1, dao.saveTimelineCalls);
     assertEquals(List.of(bloodHigh), presenter.lastWarnings);
+    assertEquals(2, presenter.totalWarnings);
+    assertEquals(1, presenter.totalWarningTypes);
+    assertNull(presenter.lastError);
   }
 
   @Test
   void recomputesAndSavesWhenStoredTimelineIsOutOfDate() {
     final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
     dao.timelines.put("m1", new MediaTimelineState("m1", List.of(), true));
+    dao.rawWarnings = List.of(
+        new TriggerWarningEntry(
+            "e1", "m1", LOUD_NOISE, SeverityThreshold.HIGH,
+            new TimeSpanLocation(30_000L, 45_000L), "Explosion", "alice", "report", List.of()));
     final ConsolidatedTriggerWarning recomputed =
         new ConsolidatedTriggerWarning(
             "c-new",
@@ -105,10 +121,17 @@ class ViewTimelineInteractorTest {
         warning("noise-high", LOUD_NOISE, SeverityThreshold.HIGH);
     dao.timelines.put(
         "m1", new MediaTimelineState("m1", List.of(bloodLow, bloodHigh, noiseHigh), false));
+    dao.rawWarnings = List.of(
+        new TriggerWarningEntry(
+            "e1", "m1", BLOOD, SeverityThreshold.LOW,
+            new TimeSpanLocation(1_000L, 2_000L), "blood low", "alice", "report", List.of()));
     final CapturingTimelinePresenter presenter = new CapturingTimelinePresenter();
     final ViewTimelineInteractor interactor =
         new ViewTimelineInteractor(
-            dao, new FakePreferencesDao(), entries -> List.of(), presenter);
+            dao,
+            new FakePreferencesDao(),
+            entries -> List.of(bloodLow, bloodHigh, noiseHigh),
+            presenter);
 
     interactor.applyFilter("m1", Set.of(BLOOD), SeverityThreshold.MEDIUM);
 
@@ -117,6 +140,11 @@ class ViewTimelineInteractorTest {
     assertEquals(SeverityThreshold.MEDIUM, presenter.lastMinSeverity);
 
     interactor.applyFilter("m1", Set.of(), null);
+    assertTrue(presenter.lastWarnings.isEmpty());
+    assertTrue(presenter.lastCategories.isEmpty());
+    assertNull(presenter.lastMinSeverity);
+
+    interactor.applyFilter("m1", null, null);
     assertEquals(List.of(bloodLow, bloodHigh, noiseHigh), presenter.lastWarnings);
     assertTrue(presenter.lastCategories.isEmpty());
     assertNull(presenter.lastMinSeverity);
@@ -138,6 +166,10 @@ class ViewTimelineInteractorTest {
             90,
             List.of("e1", "e2"));
     dao.timelines.put("m1", new MediaTimelineState("m1", List.of(warning), false));
+    dao.rawWarnings = List.of(
+        new TriggerWarningEntry(
+            "e1", "m1", BLOOD, SeverityThreshold.HIGH,
+            new TimeSpanLocation(10_000L, 90_000L), "Major injury", "alice", "report", List.of()));
     final FakePreferencesDao prefs = new FakePreferencesDao();
     final TriggerPreference preference =
         new TriggerPreference(BLOOD, SeverityThreshold.HIGH, WarningResponse.SHOW_WARNING);
@@ -145,7 +177,7 @@ class ViewTimelineInteractorTest {
     prefs.prefs.put("cath", List.of(preference));
     final CapturingTimelinePresenter presenter = new CapturingTimelinePresenter();
     final ViewTimelineInteractor interactor =
-        new ViewTimelineInteractor(dao, prefs, entries -> List.of(), presenter);
+        new ViewTimelineInteractor(dao, prefs, entries -> List.of(warning), presenter);
 
     interactor.loadTimeline("m1", "cath");
     assertEquals(
@@ -196,7 +228,10 @@ class ViewTimelineInteractorTest {
 
   private static final class InMemoryTimelineDataAccess implements TimelineDataAccess {
     final Map<String, MediaTimelineState> timelines = new HashMap<>();
+    List<TriggerWarningEntry> rawWarnings = List.of();
     int saveTimelineCalls;
+    int rawWarningReads;
+    boolean failSaveTimeline;
 
     @Override
     public MediaTimelineState getTimeline(String mediaId) {
@@ -206,6 +241,9 @@ class ViewTimelineInteractorTest {
     @Override
     public void saveTimeline(String mediaId, List<ConsolidatedTriggerWarning> warnings) {
       saveTimelineCalls++;
+      if (failSaveTimeline) {
+        throw new IllegalStateException("cache unavailable");
+      }
       timelines.put(mediaId, new MediaTimelineState(mediaId, warnings, false));
     }
 
@@ -219,7 +257,8 @@ class ViewTimelineInteractorTest {
 
     @Override
     public List<TriggerWarningEntry> getRawWarnings(String mediaId) {
-      return List.of();
+      rawWarningReads++;
+      return rawWarnings;
     }
 
     @Override
@@ -256,6 +295,8 @@ class ViewTimelineInteractorTest {
     Set<TriggerCategory> lastCategories = Set.of();
     SeverityThreshold lastMinSeverity;
     String lastError;
+    int totalWarnings;
+    int totalWarningTypes;
 
     @Override
     public void presentTimeline(
@@ -266,6 +307,19 @@ class ViewTimelineInteractorTest {
       lastWarnings = warnings;
       lastCategories = activeCategories;
       lastMinSeverity = minSeverity;
+    }
+
+    @Override
+    public void presentTimeline(
+        String mediaId,
+        List<ConsolidatedTriggerWarning> warnings,
+        Set<TriggerCategory> activeCategories,
+        SeverityThreshold minSeverity,
+        int totalWarningCount,
+        int totalWarningTypeCount) {
+      totalWarnings = totalWarningCount;
+      totalWarningTypes = totalWarningTypeCount;
+      presentTimeline(mediaId, warnings, activeCategories, minSeverity);
     }
 
     @Override

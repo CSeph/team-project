@@ -134,6 +134,41 @@ class SmartWarningConsolidatorTest {
   }
 
   @Test
+  void keepsDifferentWarningTypesSeparateEvenAtTheSameTime() {
+    final TriggerCategory substanceUse =
+        new TriggerCategory("substance_use", "Substance use");
+    final TriggerWarningEntry substance =
+        new TriggerWarningEntry(
+            "substance",
+            "m1",
+            substanceUse,
+            SeverityThreshold.MEDIUM,
+            new TimeSpanLocation(120_000L, 180_000L),
+            "A character uses drugs",
+            "u1",
+            "community",
+            List.of());
+    final TriggerWarningEntry torture =
+        new TriggerWarningEntry(
+            "violence",
+            "m1",
+            VIOLENCE,
+            SeverityThreshold.HIGH,
+            new TimeSpanLocation(120_000L, 180_000L),
+            "A character is tortured",
+            "u2",
+            "community",
+            List.of());
+
+    final List<ConsolidatedTriggerWarning> result =
+        new SmartWarningConsolidator().consolidate(List.of(substance, torture));
+
+    assertEquals(2, result.size());
+    assertEquals(List.of("substance"), result.get(0).getContributingWarningIds());
+    assertEquals(List.of("violence"), result.get(1).getContributingWarningIds());
+  }
+
+  @Test
   void singleReviewHasBoundedInfluenceComparedToClusterAgreement() {
     final SmartWarningConsolidator consolidator = new SmartWarningConsolidator();
     final WarningReview negativeSingleReview =

@@ -30,12 +30,28 @@ public class TimelinePresenter implements TimelineOutputBoundary {
       List<ConsolidatedTriggerWarning> warnings,
       Set<TriggerCategory> activeCategories,
       SeverityThreshold minSeverity) {
+    final long typeCount =
+        warnings.stream().map(ConsolidatedTriggerWarning::getCategory).distinct().count();
+    presentTimeline(
+        mediaId, warnings, activeCategories, minSeverity, warnings.size(), (int) typeCount);
+  }
+
+  @Override
+  public void presentTimeline(
+      String mediaId,
+      List<ConsolidatedTriggerWarning> warnings,
+      Set<TriggerCategory> activeCategories,
+      SeverityThreshold minSeverity,
+      int totalWarningCount,
+      int totalWarningTypeCount) {
 
     final TimelineState state = timelineViewModel.getState();
 
     state.setMediaId(mediaId);
     state.setWarnings(List.copyOf(warnings));
     state.setActiveCategories(Set.copyOf(activeCategories));
+    state.setTotalWarningCount(totalWarningCount);
+    state.setTotalWarningTypeCount(totalWarningTypeCount);
     state.setMinSeverity(minSeverity);
     state.setLoading(false);
     state.setErrorMessage(null);

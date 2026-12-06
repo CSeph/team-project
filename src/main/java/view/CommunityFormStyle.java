@@ -1,6 +1,8 @@
 package view;
 
 import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Font;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 
@@ -20,7 +22,13 @@ final class CommunityFormStyle {
     button.setOpaque(true);
     button.setBackground(primary ? PRIMARY : SECONDARY);
     button.setForeground(primary ? Color.WHITE : SECONDARY_TEXT);
-    button.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
+    button.setFont(UiTheme.font(Font.BOLD, 14));
+    button.setFocusPainted(false);
+    button.setBorderPainted(true);
+    button.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(primary ? PRIMARY : SECONDARY, 1, true),
+            BorderFactory.createEmptyBorder(8, 14, 8, 14)));
+    button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     return button;
   }
 }

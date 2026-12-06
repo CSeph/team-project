@@ -333,15 +333,17 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 **Success outcome:** The system returns and displays the latest consolidated trigger warnings, including their descriptions, timestamps, confidence scores, and contributing reports.
 
 **Main success scenario:**
-1. The system checks the signed-in user's saved consolidated timeline for the selected media.
-2. If the user's cache is current and contains all three location estimates for each warning, the system uses it.
-3. If the cache is missing, outdated, or missing a location estimate, the system retrieves the reports and recalculates the consolidated warnings.
-4. For each timed warning, the system stores tightest, widest, and weighted-average location estimates together.
-5. The system saves the updated timeline to that user's cache.
-6. The system selects a location estimate using the user's sensitivity for each category: low uses tightest, high uses widest, and medium or unset uses weighted average.
-7. The system returns the selected warnings and displays them in a timeline.
-8. The user selects a warning to inspect it.
-9. The system displays the individual reports contributing to the selected warning.
+1. The system retrieves current user-submitted and Does the Dog Die reports for the selected media.
+2. The system consolidates reports that describe the same trigger event and retains separate events for different categories.
+3. For each timed warning, the system stores tightest, widest, and weighted-average location estimates together.
+4. The system writes an optional per-user cache; cache failures do not prevent reports from appearing.
+5. The system selects a location estimate using the user's sensitivity for each category: low uses tightest, high uses widest, and medium or unset uses weighted average.
+6. The timeline checks the user's saved trigger types by default. A searchable checkbox menu supports multiple types, Select all, and Deselect all; a separate All triggers button shows every type.
+7. Does the Dog Die reports appear as untimed warnings. Unmatched provider categories map to Other.
+8. The timeline reports both the visible count and the unfiltered total across all sources and warning types.
+9. A warning can be expanded when at least one user submitted a contributing report. Its details view lists every report used to build that consolidated warning.
+
+The displayed confidence is the application's consolidation score. It combines the number of reports, how closely their reports agree, and attached user reviews. It is a heuristic score, not a probability supplied by Does the Dog Die.
 
 **Extensions:**
 - **1a.** No trigger reports are available for the selected media.
@@ -564,13 +566,23 @@ unset uses the weighted average. A missing, stale, or incomplete set of estimate
 current reports and all three estimates are saved together for that user.
 
 The timeline's **Time bounds** filter applies one choice to all timed warnings: **My profile**,
-**Tightest**, **Average**, or **Widest**. Untimed warnings remain in their separate section.
+**Tightest**, **Average**, or **Widest**. Untimed warnings remain in their separate, hideable section.
+The searchable **Trigger warning types** menu starts with the types saved in the user's profile and
+supports multiple selections with **Select all** and **Deselect all** controls. The adjacent **All
+triggers** button selects every type. **Clear filters** restores the profile's saved types, clears
+the severity threshold, and returns time bounds to **My profile**. An empty type selection shows no
+warnings. Changing filters keeps the movie page at its current scroll position.
 
-Timed consolidated warnings appear in a chronological timeline; untimed consolidated warnings are
-listed underneath. A warning's contributing reports are hidden until the user opens that warning.
-Only community reports have a review button, and it appears on the individual report inside the
-details view. Apply `supabase/migrations/20261205140000_community_warning_reviews.sql` after the
-timeline cache migration to enable review storage.
+Timed consolidated warnings appear in a chronological timeline with a fixed-width time column;
+untimed consolidated warnings are listed underneath. Provider-only warnings do not offer a details
+action. Once a warning with user submissions is expanded, its details view lists every contributing
+report. Only user-submitted reports have a review button, and it appears on the individual report
+inside the details view. Apply `supabase/migrations/20261205140000_community_warning_reviews.sql` after the
+timeline cache migration to enable review storage. Apply
+`supabase/migrations/20261205150000_community_report_timeline_invalidation.sql` as well so every
+account's cached timeline is refreshed when a shared report is added or edited. Profile settings,
+the report form, and timeline filters load category names and display labels from
+`community_trigger_categories`; populate that table with the shared category list before use.
 
 The standard `mvn package` lifecycle currently compiles legacy account/profile tests that do not
 match the current account interfaces. To package the runnable app while those tests are being

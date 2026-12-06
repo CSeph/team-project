@@ -24,6 +24,17 @@ public interface TimelineOutputBoundary {
       Set<TriggerCategory> activeCategories,
       SeverityThreshold minSeverity);
 
+  /** Presents filtered warnings alongside the unfiltered totals for this movie. */
+  default void presentTimeline(
+      String mediaId,
+      List<ConsolidatedTriggerWarning> warnings,
+      Set<TriggerCategory> activeCategories,
+      SeverityThreshold minSeverity,
+      int totalWarningCount,
+      int totalWarningTypeCount) {
+    presentTimeline(mediaId, warnings, activeCategories, minSeverity);
+  }
+
   /**
    * Presents a user-readable timeline loading or filtering error.
    *

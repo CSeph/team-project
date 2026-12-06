@@ -3,7 +3,6 @@ package use_case.timeline;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
 import entity.TriggerPreference;
-import entity.media.MediaTimelineState;
 import entity.warning.ConsolidatedTriggerWarning;
 import entity.warning.LocationBound;
 import java.util.ArrayList;
@@ -12,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import use_case.account.TriggerPreferencesDataAccessInterface;
 
 /**
@@ -22,6 +22,8 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
   private final TriggerPreferencesDataAccessInterface preferencesDataAccess;
   private final WarningConsolidator warningConsolidator;
   private final TimelineOutputBoundary timelinePresenter;
+  private final Map<String, List<ConsolidatedTriggerWarning>> loadedTimelines =
+      new ConcurrentHashMap<>();
   private Map<TriggerCategory, SeverityThreshold> activeSensitivity = Map.of();
 
   /**
@@ -55,7 +57,9 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
     }
 
     try {
-      final List<ConsolidatedTriggerWarning> warnings = readOrRebuildTimeline(mediaId);
+      // Read the shared source rows on each open so other accounts' reports are immediately
+      // visible. The persisted timeline is only an optimization; it cannot block display.
+      final List<ConsolidatedTriggerWarning> warnings = fetchCurrentTimeline(mediaId);
       final Set<TriggerCategory> categories = new java.util.HashSet<>();
       final Map<TriggerCategory, SeverityThreshold> thresholds = new HashMap<>();
       if (username != null && !username.isBlank()) {
@@ -87,9 +91,15 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
           filtered.add(warning);
         }
       }
-      timelinePresenter.presentTimeline(mediaId, filtered, categories, null);
+      timelinePresenter.presentTimeline(
+          mediaId,
+          filtered,
+          categories,
+          null,
+          warnings.size(),
+          warningTypeCount(warnings));
     } catch (RuntimeException exception) {
-      timelinePresenter.presentError("The trigger timeline could not be loaded.");
+      timelinePresenter.presentError(loadErrorMessage(exception));
     }
   }
 
@@ -102,34 +112,44 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
     }
 
     try {
-      final List<ConsolidatedTriggerWarning> warnings = readOrRebuildTimeline(mediaId);
+      List<ConsolidatedTriggerWarning> warnings = loadedTimelines.get(mediaId);
+      if (warnings == null) {
+        warnings = fetchCurrentTimeline(mediaId);
+      }
       final Set<TriggerCategory> activeCategories =
           categories == null ? Set.of() : Set.copyOf(categories);
       final List<ConsolidatedTriggerWarning> filtered = new ArrayList<>();
       for (ConsolidatedTriggerWarning warning : warnings) {
         warning.setLocationBound(boundFor(activeSensitivity.get(warning.getCategory())));
-        if ((activeCategories.isEmpty() || activeCategories.contains(warning.getCategory()))
+        if ((categories == null || activeCategories.contains(warning.getCategory()))
             && (minSeverity == null
                 || warning.getSeverity().ordinal() >= minSeverity.ordinal())) {
           filtered.add(warning);
         }
       }
-      timelinePresenter.presentTimeline(mediaId, filtered, activeCategories, minSeverity);
+      timelinePresenter.presentTimeline(
+          mediaId,
+          filtered,
+          activeCategories,
+          minSeverity,
+          warnings.size(),
+          warningTypeCount(warnings));
     } catch (RuntimeException exception) {
-      timelinePresenter.presentError("The trigger timeline could not be loaded.");
+      timelinePresenter.presentError(loadErrorMessage(exception));
     }
   }
 
-  private List<ConsolidatedTriggerWarning> readOrRebuildTimeline(String mediaId) {
-    final MediaTimelineState state = timelineDataAccess.getTimeline(mediaId);
-    if (state != null && !state.isOutOfDate()) {
-      return state.getWarnings();
-    }
-
+  private List<ConsolidatedTriggerWarning> fetchCurrentTimeline(String mediaId) {
     final List<ConsolidatedTriggerWarning> consolidated =
         warningConsolidator.consolidate(timelineDataAccess.getRawWarnings(mediaId));
-    timelineDataAccess.saveTimeline(mediaId, consolidated);
-    return consolidated;
+    final List<ConsolidatedTriggerWarning> snapshot = List.copyOf(consolidated);
+    loadedTimelines.put(mediaId, snapshot);
+    try {
+      timelineDataAccess.saveTimeline(mediaId, snapshot);
+    } catch (RuntimeException ignored) {
+      // Keep the freshly fetched timeline visible even when the optional cache is unavailable.
+    }
+    return snapshot;
   }
 
   private static LocationBound boundFor(SeverityThreshold sensitivity) {
@@ -140,5 +160,19 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
       return LocationBound.WIDEST;
     }
     return LocationBound.AVERAGE;
+  }
+
+  private static int warningTypeCount(List<ConsolidatedTriggerWarning> warnings) {
+    return (int) warnings.stream()
+        .map(ConsolidatedTriggerWarning::getCategory)
+        .distinct()
+        .count();
+  }
+
+  private static String loadErrorMessage(RuntimeException exception) {
+    final String detail = exception.getMessage();
+    return detail == null || detail.isBlank()
+        ? "The trigger timeline could not be loaded."
+        : "The trigger timeline could not be loaded: " + detail;
   }
 }

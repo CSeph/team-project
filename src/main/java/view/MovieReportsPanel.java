@@ -4,12 +4,15 @@ import entity.movie.MovieWarning;
 import java.awt.BorderLayout;
 import java.awt.Dialog;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.List;
 import java.util.function.BiConsumer;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -25,7 +28,7 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableColumn;
 
 /**
- * Displays the community-report portion of a selected movie using Swing components.
+ * Displays external Does the Dog Die reports for a selected movie using Swing components.
  *
  * <ul>
  *   <li>Input: immutable report values supplied by the metadata panel or another parent view.
@@ -117,7 +120,31 @@ public final class MovieReportsPanel extends JPanel {
             openReportDescription(event);
           }
         });
-    add(new JLabel("Community Trigger Reports"), BorderLayout.NORTH);
+    final JPanel heading = new JPanel();
+    heading.setLayout(new BoxLayout(heading, BoxLayout.Y_AXIS));
+    heading.setOpaque(false);
+    final JLabel title = UiTheme.label("Does the Dog Die? Reports", Font.BOLD, 19f, UiTheme.NAVY);
+    final JLabel subtitle = UiTheme.label(
+        "External trigger reports from Does the Dog Die", Font.PLAIN, 13f, UiTheme.MUTED);
+    title.setAlignmentX(LEFT_ALIGNMENT);
+    subtitle.setAlignmentX(LEFT_ALIGNMENT);
+    heading.add(title);
+    heading.add(Box.createVerticalStrut(4));
+    heading.add(subtitle);
+    heading.setBorder(BorderFactory.createEmptyBorder(0, 0, 12, 0));
+    add(heading, BorderLayout.NORTH);
+    reports.setRowHeight(28);
+    reports.setBackground(UiTheme.CARD);
+    reports.setForeground(UiTheme.TEXT);
+    reports.setSelectionBackground(UiTheme.BLUE_SOFT);
+    reports.setSelectionForeground(UiTheme.TEXT);
+    reports.setFont(UiTheme.font(Font.PLAIN, 13f));
+    reports.getTableHeader().setFont(UiTheme.font(Font.BOLD, 12f));
+    reports.setGridColor(new java.awt.Color(232, 236, 243));
+    setBackground(UiTheme.CARD);
+    setBorder(BorderFactory.createCompoundBorder(
+        BorderFactory.createLineBorder(new java.awt.Color(220, 226, 236)),
+        BorderFactory.createEmptyBorder(UiTheme.PAD, UiTheme.PAD, UiTheme.PAD, UiTheme.PAD)));
     add(new JScrollPane(reports), BorderLayout.CENTER);
   }
 

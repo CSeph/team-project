@@ -13,6 +13,8 @@ public class TimelineState {
   private String mediaId = "";
   private List<ConsolidatedTriggerWarning> warnings = List.of();
   private Set<TriggerCategory> activeCategories = Set.of();
+  private int totalWarningCount;
+  private int totalWarningTypeCount;
   private SeverityThreshold minSeverity;
   private boolean loading;
   private String errorMessage;
@@ -58,8 +60,28 @@ public class TimelineState {
     this.warnings = warnings == null ? List.of() : List.copyOf(warnings);
   }
 
+  /** Returns the number of consolidated warnings before category and severity filters. */
+  public int getTotalWarningCount() {
+    return totalWarningCount;
+  }
+
+  /** Stores the number of consolidated warnings before category and severity filters. */
+  public void setTotalWarningCount(int totalWarningCount) {
+    this.totalWarningCount = Math.max(0, totalWarningCount);
+  }
+
+  /** Returns the number of warning types represented before filters. */
+  public int getTotalWarningTypeCount() {
+    return totalWarningTypeCount;
+  }
+
+  /** Stores the number of warning types represented before filters. */
+  public void setTotalWarningTypeCount(int totalWarningTypeCount) {
+    this.totalWarningTypeCount = Math.max(0, totalWarningTypeCount);
+  }
+
   /**
-   * Returns the currently selected category filters (empty means all categories).
+   * Returns the categories passed to the most recent timeline request.
    *
    * @return active category filters
    */
