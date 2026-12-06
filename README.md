@@ -530,9 +530,7 @@ The shared Supabase database has tables for categories, warnings, and comments. 
 **Documentation:** [Link]
 **How it is used in the program:**
 ---
-## Design Diagrams
-### UML Class Diagram
-### Sequence Diagrams
+## All graphics including Design Diagrams, UML Class Diagrams and Sequence Diagrams are in the folder 'Project Visuals'
 ---
 ## How to Run
 
