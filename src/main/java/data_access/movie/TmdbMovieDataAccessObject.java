@@ -1,4 +1,4 @@
 package data_access.movie;
 
-public class TmdbMovieDataAccessObject {
-}
+/** Reserves the data-access type for the team's separate TMDB integration. */
+public class TmdbMovieDataAccessObject {}

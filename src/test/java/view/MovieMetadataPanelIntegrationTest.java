@@ -3,6 +3,7 @@ package view;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -43,6 +44,8 @@ import use_case.timeline.ViewTimelineInputBoundary;
 
 @Tag("integration")
 class MovieMetadataPanelIntegrationTest {
+  /** Verifies overlapping timeline warnings retain spoiler concealment in hover text. */
+  @Test
   @Test
   void communityActionsUseTheLoadedMovieId() throws Exception {
     SwingUtilities.invokeAndWait(() -> {
@@ -59,12 +62,62 @@ class MovieMetadataPanelIntegrationTest {
       model.beginLoading();
       assertFalse(add.isEnabled());
       assertEquals(List.of("submit:film-42"), opened);
-      assertTrue(named(panel, "reportsButton") == null);
+      assertNull(named(panel, "reportsButton"));
       final JPanel actions = (JPanel) named(panel, "movieReportActions");
       assertEquals(
           java.awt.FlowLayout.CENTER,
           ((java.awt.FlowLayout) actions.getLayout()).getAlignment());
     });
+  }
+
+  /**
+   * Scenario: an otherwise valid movie supplies a poster URL that cannot be loaded safely.
+   */
+  @Test
+  void rejectedPosterAddressKeepsSelectedMetadataAndShowsUnavailablePlaceholder() throws Exception {
+    final java.util.concurrent.CountDownLatch failedPoster =
+        new java.util.concurrent.CountDownLatch(1);
+    final AtomicReference<MovieMetadataPanel> selected = new AtomicReference<>();
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final MovieMetadataViewModel model = new MovieMetadataViewModel();
+          final MovieMetadataPanel panel = new MovieMetadataPanel(model, id -> {});
+          selected.set(panel);
+          final JLabel poster = (JLabel) named(panel, "moviePoster");
+          poster.addPropertyChangeListener(
+              "text",
+              event -> {
+                if ("Poster unavailable".equals(event.getNewValue())) {
+                  failedPoster.countDown();
+                }
+              });
+          model.showMovie(
+              new Movie(
+                  "42",
+                  "Readable metadata",
+                  2024,
+                  "file:///poster-must-not-be-read.png",
+                  List.of("Drama"),
+                  Double.NaN,
+                  "The description remains available."));
+        });
+
+    assertTrue(
+        failedPoster.await(5, java.util.concurrent.TimeUnit.SECONDS),
+        "The poster failure was not presented.");
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final MovieMetadataPanel panel = selected.get();
+          final JLabel poster = (JLabel) named(panel, "moviePoster");
+          assertEquals("Poster unavailable", poster.getText());
+          assertNull(poster.getIcon());
+          assertTrue(((JLabel) named(panel, "movieTitle")).getText().contains("Readable metadata"));
+          assertEquals(
+              "The description remains available.",
+              ((JTextArea) named(panel, "description")).getText());
+          assertTrue(
+              ((JTextArea) named(panel, "metadata")).getText().contains("Release Year: 2024"));
+        });
   }
 
   /**

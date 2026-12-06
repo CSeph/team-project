@@ -8,6 +8,9 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.awt.Rectangle;
 import java.util.List;
 import java.util.Locale;
@@ -24,8 +27,8 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.Scrollable;
 import javax.swing.JTextArea;
+import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import use_case.movie_details.MovieDetailsInputBoundary;
@@ -54,6 +57,7 @@ public final class MovieMetadataPanel extends JPanel {
   private final JLabel status = new JLabel(" ");
   private final JLabel savedMovieStatus = new JLabel(" ");
   private final JButton addWarningButton = new JButton("＋  Add trigger warning");
+  private final JButton analyzeSubtitlesButton = new JButton("Analyze subtitles");
   private final JPanel reportActions = new JPanel(new FlowLayout(FlowLayout.CENTER, GAP, 4));
   private final JButton saveMovieButton = new JButton("Save this movie");
   private final JTextArea description = textArea("description");
@@ -162,13 +166,15 @@ public final class MovieMetadataPanel extends JPanel {
     addWarningButton.setName("addTriggerWarningButton");
     addWarningButton.setVisible(false);
     reportActions.add(CommunityFormStyle.action(addWarningButton, true));
+    analyzeSubtitlesButton.setName("analyzeSubtitlesButton");
+    analyzeSubtitlesButton.setVisible(false);
+    reportActions.add(CommunityFormStyle.action(analyzeSubtitlesButton, false));
     reportActions.setOpaque(false);
     summary.add(reportActions, BorderLayout.SOUTH);
-    pageContent.setLayout(new BoxLayout(pageContent, BoxLayout.Y_AXIS));
+    pageContent.setLayout(new GridBagLayout());
     pageContent.setBackground(UiTheme.PAGE);
     pageContent.setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP));
-    pageContent.add(summary);
-    pageContent.add(Box.createVerticalStrut(GAP));
+    pageContent.add(summary, sectionConstraints(0, 0.0, new Insets(0, 0, GAP, 0)));
     pageBody = new JScrollPane(pageContent);
     pageBody.setName("moviePageBody");
     pageBody.setBorder(BorderFactory.createEmptyBorder());
@@ -397,6 +403,22 @@ public final class MovieMetadataPanel extends JPanel {
     refresh();
   }
 
+  /** Connects the "Analyze subtitles" button; it receives the movie's id and title. */
+  public void setAnalyzeAction(BiConsumer<String, String> analyze) {
+    analyzeSubtitlesButton.setVisible(true);
+    for (var listener : analyzeSubtitlesButton.getActionListeners()) {
+      analyzeSubtitlesButton.removeActionListener(listener);
+    }
+    analyzeSubtitlesButton.addActionListener(
+        event -> {
+          final Movie movie = viewModel.getMovie();
+          if (movie != null && !viewModel.isLoading()) {
+            analyze.accept(movie.getId(), movie.getTitle());
+          }
+        });
+    refresh();
+  }
+
   /** Retains the earlier embedding API while callers migrate to report terminology. */
   @Deprecated
   public void setCommunityActions(Consumer<String> addReport, Consumer<String> viewReports) {
@@ -408,11 +430,22 @@ public final class MovieMetadataPanel extends JPanel {
       TriggerTimelinePanel panel, Supplier<String> currentUsername) {
     triggerTimelinePanel = Objects.requireNonNull(panel);
     timelineUsername = Objects.requireNonNull(currentUsername);
-    panel.setAlignmentX(LEFT_ALIGNMENT);
-    pageContent.add(panel, 2);
+    pageContent.add(panel, sectionConstraints(1, 1.0, new Insets(0, 0, 0, 0)));
     pageContent.revalidate();
     pageContent.repaint();
     refresh();
+  }
+
+  private static GridBagConstraints sectionConstraints(int row, double weighty, Insets insets) {
+    final GridBagConstraints constraints = new GridBagConstraints();
+    constraints.gridx = 0;
+    constraints.gridy = row;
+    constraints.weightx = 1.0;
+    constraints.weighty = weighty;
+    constraints.fill = GridBagConstraints.HORIZONTAL;
+    constraints.anchor = GridBagConstraints.NORTH;
+    constraints.insets = insets;
+    return constraints;
   }
 
   private void connectReportAction(JButton button, Consumer<String> action) {
@@ -423,12 +456,13 @@ public final class MovieMetadataPanel extends JPanel {
     if (action == null) {
       return;
     }
-    button.addActionListener(event -> {
-      final Movie movie = viewModel.getMovie();
-      if (movie != null && !viewModel.isLoading()) {
-        action.accept(movie.getId());
-      }
-    });
+    button.addActionListener(
+        event -> {
+          final Movie movie = viewModel.getMovie();
+          if (movie != null && !viewModel.isLoading()) {
+            action.accept(movie.getId());
+          }
+        });
   }
 
   /**
@@ -462,6 +496,7 @@ public final class MovieMetadataPanel extends JPanel {
     }
     final boolean canOpenMovie = movie != null && !viewModel.isLoading();
     addWarningButton.setEnabled(canOpenMovie);
+    analyzeSubtitlesButton.setEnabled(canOpenMovie);
     title.setText(movie == null ? "Select a movie" : plainLabel(movie.getTitle()));
     description.setText(movie == null ? "" : movie.getOverview());
     metadata.setText(movie == null ? "" : metadataText(movie));

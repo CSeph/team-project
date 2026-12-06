@@ -15,6 +15,7 @@ import interface_adapter.timeline.WarningDetailsViewModel;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.Dimension;
@@ -22,9 +23,12 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.Point;
 import java.awt.RenderingHints;
 import java.awt.Window;
-import java.awt.Point;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.net.URI;
@@ -43,14 +47,15 @@ import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import javax.swing.SwingUtilities;
 import javax.swing.JViewport;
+import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import view.CommunityWarningsView.AccuracyReviewAction;
@@ -124,7 +129,14 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     filtersPanel.add(filterLabel(
         "Minimum severity",
         "Show warnings at this severity or higher. Any severity includes every report."));
+    severityFilter.setName("timelineSeverityFilter");
     severityFilter.setPreferredSize(new Dimension(125, 34));
+    severityFilter.addActionListener(
+        event -> {
+          if (!updatingFilters) {
+            applySelectedFilters();
+          }
+        });
     filtersPanel.add(severityFilter);
     filtersPanel.add(filterLabel(
         "Time bounds",
@@ -133,9 +145,6 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     timeBoundFilter.setName("timelineTimeBoundFilter");
     timeBoundFilter.setPreferredSize(new Dimension(115, 34));
     filtersPanel.add(timeBoundFilter);
-    final JButton applyFilters = new JButton("Apply filters");
-    applyFilters.addActionListener(event -> applySelectedFilters());
-    filtersPanel.add(UiTheme.flatButton(applyFilters, Color.WHITE, UiTheme.BLUE));
     final JButton clearFilters = new JButton("Clear filters");
     clearFilters.setName("clearTimelineFilters");
     clearFilters.addActionListener(event -> clearFilters());
@@ -152,7 +161,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
           final boolean showing = !filtersPanel.isVisible();
           filtersPanel.setVisible(showing);
           toggleFilters.setText(showing ? "Hide filters" : "Show filters");
-          revalidate();
+          relayoutScrollHierarchy();
         });
 
     final JPanel header = new JPanel(new BorderLayout(GAP, 0));
@@ -162,21 +171,24 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     header.add(UiTheme.flatButton(toggleFilters, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT),
         BorderLayout.EAST);
     final JPanel top = new JPanel(new BorderLayout(GAP, GAP));
+    top.setOpaque(false);
     top.add(header, BorderLayout.NORTH);
     top.add(filtersPanel, BorderLayout.CENTER);
     add(top, BorderLayout.NORTH);
 
-    warningSections.setLayout(new BoxLayout(warningSections, BoxLayout.Y_AXIS));
+    warningSections.setLayout(new GridBagLayout());
     warningSections.setOpaque(false);
-    untimedWarnings.setLayout(new BoxLayout(untimedWarnings, BoxLayout.Y_AXIS));
+    untimedWarnings.setLayout(new GridBagLayout());
     untimedWarnings.setOpaque(false);
-    providerWarningCards.setLayout(new BoxLayout(providerWarningCards, BoxLayout.Y_AXIS));
+    providerWarningCards.setLayout(new GridBagLayout());
     providerWarningCards.setOpaque(false);
     providerWarningsBox.setName("providerWarningsBox");
     final JPanel providerHeader = new JPanel(new BorderLayout());
     providerHeader.setOpaque(false);
     providerHeader.add(sectionTitle("Additional reports"), BorderLayout.WEST);
-    providerHeader.add(new JLabel("All reports are shown here."), BorderLayout.EAST);
+    final JLabel providerHint =
+        UiTheme.label("All reports are shown here.", Font.PLAIN, 12f, UiTheme.MUTED);
+    providerHeader.add(providerHint, BorderLayout.EAST);
     providerWarningsBox.add(providerHeader, BorderLayout.NORTH);
     providerWarningsBox.add(providerWarningCards, BorderLayout.CENTER);
     final JPanel providerFooter = new JPanel(new BorderLayout());
@@ -185,6 +197,8 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     paging.setOpaque(false);
     providerPrevious.setName("providerReportsPrevious");
     providerNext.setName("providerReportsNext");
+    UiTheme.flatButton(providerPrevious, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT);
+    UiTheme.flatButton(providerNext, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT);
     providerPrevious.addActionListener(event -> changeProviderPage(-1));
     providerNext.addActionListener(event -> changeProviderPage(1));
     paging.add(providerPrevious);
@@ -193,13 +207,13 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     providerFooter.add(paging, BorderLayout.CENTER);
     providerFooter.add(providerAttributionLabel(), BorderLayout.SOUTH);
     providerWarningsBox.add(providerFooter, BorderLayout.SOUTH);
-    toggleUntimed.addActionListener(event -> {
-      untimedExpanded = !untimedExpanded;
-      untimedWarnings.setVisible(untimedExpanded);
-      toggleUntimed.setText(untimedExpanded ? "Hide untimed" : "Show untimed");
-      warningSections.revalidate();
-      warningSections.repaint();
-    });
+    toggleUntimed.addActionListener(
+        event -> {
+          untimedExpanded = !untimedExpanded;
+          untimedWarnings.setVisible(untimedExpanded);
+          toggleUntimed.setText(untimedExpanded ? "Hide untimed" : "Show untimed");
+          relayoutScrollHierarchy();
+        });
     toggleUntimed.setText("Hide untimed");
     toggleUntimed.setPreferredSize(new Dimension(132, 34));
     toggleUntimed.setMinimumSize(toggleUntimed.getPreferredSize());
@@ -351,10 +365,15 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
       }
     }
     updateCategoryFilterButton();
-    severityFilter.setSelectedItem(
-        state.getMinSeverity() == null
-            ? "Any severity"
-            : titleCase(state.getMinSeverity().name()));
+    updatingFilters = true;
+    try {
+      severityFilter.setSelectedItem(
+          state.getMinSeverity() == null
+              ? "Any severity"
+              : titleCase(state.getMinSeverity().name()));
+    } finally {
+      updatingFilters = false;
+    }
 
     final List<ConsolidatedTriggerWarning> timed = new ArrayList<>();
     final List<ConsolidatedTriggerWarning> untimed = new ArrayList<>();
@@ -369,45 +388,52 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
         Comparator.comparingLong(
             warning -> ((TimeSpanLocation) warning.getLocation()).getStartMillis()));
 
-    warningSections.add(sectionTitle("Timed triggers"));
+    int sectionRow = 0;
+    warningSections.add(sectionTitle("Timed triggers"), stackConstraints(sectionRow++, 0));
     if (timed.isEmpty()) {
-      warningSections.add(sectionMessage("No timed triggers match these warning types."));
+      warningSections.add(
+          sectionMessage("No timed triggers match these warning types."),
+          stackConstraints(sectionRow++, 0));
     } else {
-      for (int index = 0; index < timed.size(); index++) {
-        warningSections.add(
-            timedWarning(timed.get(index)));
+      for (ConsolidatedTriggerWarning warning : timed) {
+        warningSections.add(timedWarning(warning), stackConstraints(sectionRow++, 0));
       }
     }
 
-    warningSections.add(Box.createVerticalStrut(GAP));
     final JPanel untimedHeader = new JPanel(new BorderLayout(GAP, 0));
     untimedHeader.setOpaque(false);
     untimedHeader.add(sectionTitle("Untimed trigger warnings"), BorderLayout.WEST);
     toggleUntimed.setName("toggleUntimedWarnings");
     styleSectionToggle(toggleUntimed);
     untimedHeader.add(toggleUntimed, BorderLayout.EAST);
-    warningSections.add(untimedHeader);
+    warningSections.add(untimedHeader, stackConstraints(sectionRow++, GAP));
     untimedWarnings.removeAll();
+    int untimedRow = 0;
     if (untimed.isEmpty()) {
       if (providerWarnings.isEmpty()) {
-        untimedWarnings.add(sectionMessage("No untimed triggers match these warning types."));
+        untimedWarnings.add(
+            sectionMessage("No untimed triggers match these warning types."),
+            stackConstraints(untimedRow++, 0));
       }
     } else {
       for (ConsolidatedTriggerWarning warning : untimed) {
-        untimedWarnings.add(warningCard(warning));
-        untimedWarnings.add(Box.createVerticalStrut(6));
+        untimedWarnings.add(warningCard(warning), stackConstraints(untimedRow++, 6));
       }
     }
     renderProviderReports(providerWarnings);
     if (!providerWarnings.isEmpty()) {
-      untimedWarnings.add(Box.createVerticalStrut(GAP));
-      untimedWarnings.add(providerWarningsBox);
+      untimedWarnings.add(
+          providerWarningsBox, stackConstraints(untimedRow++, untimed.isEmpty() ? 0 : GAP));
     }
     untimedWarnings.setVisible(untimedExpanded);
-    warningSections.add(untimedWarnings);
-    warningSections.add(Box.createVerticalGlue());
-    warningSections.revalidate();
-    warningSections.repaint();
+    warningSections.add(untimedWarnings, stackConstraints(sectionRow++, 0));
+    final JPanel spacer = new JPanel();
+    spacer.setOpaque(false);
+    final GridBagConstraints glue = stackConstraints(sectionRow, 0);
+    glue.weighty = 1.0;
+    glue.fill = GridBagConstraints.BOTH;
+    warningSections.add(spacer, glue);
+    relayoutScrollHierarchy();
     if (movieViewport != null && previousScrollPosition != null) {
       SwingUtilities.invokeLater(
           () -> {
@@ -484,7 +510,9 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
         "A score based on report count, agreement between reports, and submitted reviews; "
             + "it is not a probability from Does the Dog Die.");
     card.add(title, BorderLayout.NORTH);
-    final JTextArea description = new JTextArea(warning.getDescription(), 0, 36);
+    final JTextArea description = new JTextArea(warning.getDescription());
+    description.setFont(UiTheme.font(Font.PLAIN, 13f));
+    description.setForeground(UiTheme.TEXT);
     description.setEditable(false);
     description.setFocusable(false);
     description.setLineWrap(true);
@@ -494,8 +522,10 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     if (!providerReport && hasUserSubmittedReport(warning)) {
       final JButton details = new JButton("Expand reports");
       details.addActionListener(event -> openDetails(warning));
-      card.add(
-          UiTheme.flatButton(details, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT), BorderLayout.SOUTH);
+      final JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 2));
+      actionRow.setOpaque(false);
+      actionRow.add(UiTheme.flatButton(details, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT));
+      card.add(actionRow, BorderLayout.SOUTH);
     }
     return card;
   }
@@ -507,9 +537,10 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     providerWarningCards.removeAll();
     final int from = providerPage * PROVIDER_REPORTS_PER_PAGE;
     final int to = Math.min(warnings.size(), from + PROVIDER_REPORTS_PER_PAGE);
+    int row = 0;
     for (int index = from; index < to; index++) {
-      providerWarningCards.add(warningCard(warnings.get(index), true));
-      providerWarningCards.add(Box.createVerticalStrut(6));
+      providerWarningCards.add(
+          warningCard(warnings.get(index), true), stackConstraints(row++, index == from ? 0 : 6));
     }
     providerPrevious.setEnabled(providerPage > 0);
     providerNext.setEnabled(providerPage + 1 < pageCount);
@@ -778,10 +809,43 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     return value.substring(0, 1) + value.substring(1).toLowerCase();
   }
 
+  private static GridBagConstraints stackConstraints(int row, int topInset) {
+    final GridBagConstraints constraints = new GridBagConstraints();
+    constraints.gridx = 0;
+    constraints.gridy = row;
+    constraints.weightx = 1.0;
+    constraints.fill = GridBagConstraints.HORIZONTAL;
+    constraints.anchor = GridBagConstraints.NORTH;
+    constraints.insets = new Insets(topInset, 0, 0, 0);
+    return constraints;
+  }
+
+  private void relayoutScrollHierarchy() {
+    warningSections.revalidate();
+    warningSections.repaint();
+    revalidate();
+    repaint();
+    SwingUtilities.invokeLater(
+        () -> {
+          warningSections.revalidate();
+          revalidate();
+          final Container parent = getParent();
+          if (parent instanceof JComponent) {
+            ((JComponent) parent).revalidate();
+            parent.repaint();
+          }
+          final Container viewport = SwingUtilities.getAncestorOfClass(JViewport.class, this);
+          if (viewport instanceof JComponent) {
+            ((JComponent) viewport).revalidate();
+            viewport.repaint();
+          }
+        });
+  }
+
   private static final class TimelineMarker extends JPanel {
     private TimelineMarker() {
       setOpaque(false);
-      setPreferredSize(new java.awt.Dimension(22, 86));
+      setPreferredSize(new java.awt.Dimension(22, 24));
     }
 
     @Override

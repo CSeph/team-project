@@ -4,22 +4,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import data_access.account.FileSavedMoviesDataAccessObject;
-import data_access.account.FileUserDataAccessObject;
-import entity.account.UserFactory;
+import data_access.account.SupabaseSavedMoviesDataAccessObject;
 import entity.movie.Movie;
 import interface_adapter.profile_overview.ProfileOverviewViewModel;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.Executor;
 import java.util.function.Function;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import support.SavedMovieCloudFixture;
 import use_case.saved_movies.SavedMoviesDataAccessInterface;
 import use_case.saved_movies.SavedMoviesInputBoundary;
 import use_case.saved_movies.SavedMoviesInteractor;
@@ -27,7 +24,7 @@ import use_case.saved_movies.SavedMoviesOutputBoundary;
 import use_case.search_movie.MovieResult;
 
 /**
- * Reproduces exact Alice-to-Bob interleavings against real temporary CSV files.
+ * Reproduces exact Alice-to-Bob interleavings against authenticated loopback cloud storage.
  *
  * <ul>
  *   <li>Given: two existing accounts, a shared movie store, and controlled executors.
@@ -40,33 +37,36 @@ import use_case.search_movie.MovieResult;
  */
 @Tag("integration")
 class SavedMovieAccountSwitchTest {
-  @TempDir Path directory;
-  private FileUserDataAccessObject accounts;
-  private FileSavedMoviesDataAccessObject movies;
+  private SavedMovieCloudFixture cloud;
+  private SupabaseSavedMoviesDataAccessObject movies;
   private final SavedMoviesViewModel model = new SavedMoviesViewModel();
   private final ProfileOverviewViewModel profile = new ProfileOverviewViewModel();
   private final Movie aliceMovie = movie("13605", "Alice's selected movie");
   private final Movie bobMovie = movie("13606", "Bob's existing movie");
 
   /**
-   * Creates independent accounts and Bob's saved baseline inside the test's temporary directory.
+   * Supplies separate Auth UUIDs and a committed Bob row before selecting Alice's profile.
    *
    * <ul>
-   *   <li>Given: a fresh JUnit temporary directory.
-   *   <li>When: the shared account and movie adapters are initialized.
-   *   <li>Then: Alice is active and Bob's existing CSV row can detect accidental changes.
+   *   <li>Input: a fresh loopback Auth/storage service and two synthetic identities.
+   *   <li>Action: save Bob's baseline, then authenticate Alice against the same service.
+   *   <li>Output: controlled worker/UI queues can detect cross-account writes and publication.
    * </ul>
    */
   @BeforeEach
-  void prepareAliceAndBob() {
-    final UserFactory users = new UserFactory();
-    accounts = new FileUserDataAccessObject(directory.resolve("users.csv").toString(), users);
-    accounts.save(users.create("Alice", "alice-test-password"));
-    accounts.save(users.create("Bob", "bob-test-password"));
-    accounts.setCurrentUsername("Alice");
-    movies = new FileSavedMoviesDataAccessObject(directory.resolve("saved_movies.csv"), accounts);
+  void prepareAliceAndBob() throws Exception {
+    cloud = new SavedMovieCloudFixture();
+    cloud.signIn(SavedMovieCloudFixture.BOB, "Bob");
+    movies = cloud.store();
     movies.saveMovie("Bob", bobMovie);
+    cloud.signIn(SavedMovieCloudFixture.ALICE, "Alice");
     profile.getState().setUsername("Alice");
+  }
+
+  /** Stops the isolated backend without touching real accounts or local CSV files. */
+  @AfterEach
+  void closeProject() {
+    cloud.close();
   }
 
   /**
@@ -75,13 +75,13 @@ class SavedMovieAccountSwitchTest {
    * <ul>
    *   <li>Given: Alice clicks Save before its worker has started.
    *   <li>When: Bob logs in and the queued task is released.
-   *   <li>Then: neither account's CSV collection changes and Bob's profile stays intact.
+   *   <li>Then: neither account's cloud collection changes and Bob's profile stays intact.
    * </ul>
    */
   @Test
   void bobLoginBeforeTheWorkerStartsRejectsAlicesQueuedSave() throws Exception {
     final QueueExecutor worker = new QueueExecutor();
-    final String before = Files.readString(movies.getSavedMoviesPath());
+    final List<String> before = cloud.savedIds(SavedMovieCloudFixture.ALICE);
     final SavedMoviesController controller = controller(movies, worker, Runnable::run);
     controller.save(aliceMovie);
     switchToBob();
@@ -100,7 +100,7 @@ class SavedMovieAccountSwitchTest {
    */
   @Test
   void bobLoginBetweenWorkerCheckAndValidationRejectsAlicesSave() throws Exception {
-    final String before = Files.readString(movies.getSavedMoviesPath());
+    final List<String> before = cloud.savedIds(SavedMovieCloudFixture.ALICE);
     switchingFactory(movies).save(aliceMovie);
     assertUnchangedAfterRejectedRequest(before);
   }
@@ -110,12 +110,13 @@ class SavedMovieAccountSwitchTest {
    *
    * <ul>
    *   <li>Given: the interactor validates the immutable owner Alice.
-   *   <li>When: the persistence hook switches to Bob immediately before the actual CSV write.
-   *   <li>Then: the allowed write remains owned by Alice and cannot alter or display Bob's data.
+   *   <li>When: the persistence hook switches to Bob immediately before the authenticated cloud
+   *       write.
+   *   <li>Then: the old-owner write is rejected and cannot alter or display Bob's data.
    * </ul>
    */
   @Test
-  void bobLoginDuringTheCsvWriteKeepsTheMovieOwnedByAlice() {
+  void bobLoginBeforeTheCloudWriteRejectsAlicesOriginalOperation() {
     final SavedMoviesDataAccessInterface switchingWrite =
         new ForwardingStore(movies) {
           @Override
@@ -125,8 +126,7 @@ class SavedMovieAccountSwitchTest {
           }
         };
     controller(switchingWrite, Runnable::run, Runnable::run).save(aliceMovie);
-    assertEquals(1, movies.getSavedMovies("Alice").size());
-    assertEquals(aliceMovie.getId(), reopened().getSavedMovies("Alice").get(0).getId());
+    assertTrue(cloud.savedIds(SavedMovieCloudFixture.ALICE).isEmpty());
     assertBobsCollectionAndProfileUnchanged();
     assertFalse(model.isLoaded());
     assertTrue(model.getErrorMessage().contains("session changed"));
@@ -136,7 +136,7 @@ class SavedMovieAccountSwitchTest {
    * Covers a completed Alice write whose UI callback is delayed until Bob is active.
    *
    * <ul>
-   *   <li>Given: Alice's CSV write finishes while its presentation update remains queued.
+   *   <li>Given: Alice's cloud write finishes while its presentation update remains queued.
    *   <li>When: Bob logs in before that UI task runs.
    *   <li>Then: Alice retains the saved row but Bob receives neither membership nor profile data.
    * </ul>
@@ -145,7 +145,7 @@ class SavedMovieAccountSwitchTest {
   void bobLoginBeforeUiPublicationHidesAlicesCompletedSave() {
     final QueueExecutor ui = new QueueExecutor();
     controller(movies, Runnable::run, ui).save(aliceMovie);
-    assertEquals(1, reopened().getSavedMovies("Alice").size());
+    assertEquals(List.of(aliceMovie.getId()), cloud.savedIds(SavedMovieCloudFixture.ALICE));
     switchToBob();
     ui.runNext();
     assertBobsCollectionAndProfileUnchanged();
@@ -159,16 +159,16 @@ class SavedMovieAccountSwitchTest {
    * <ul>
    *   <li>Given: Alice and Bob each have the selected provider identity in their own collections.
    *   <li>When: Bob becomes active between the controller check and removal validation.
-   *   <li>Then: Bob's movie and Alice's movie both remain on disk.
+   *   <li>Then: Bob's movie and Alice's movie both remain in their own cloud collections.
    * </ul>
    */
   @Test
   void bobLoginBeforeRemoveValidationCannotRemoveBobsMovie() throws Exception {
     movies.saveMovie("Alice", bobMovie);
-    final String before = Files.readString(movies.getSavedMoviesPath());
+    final List<String> before = cloud.savedIds(SavedMovieCloudFixture.ALICE);
     switchingFactory(movies).remove(bobMovie.getId());
-    assertEquals(before, Files.readString(movies.getSavedMoviesPath()));
-    assertEquals(bobMovie.getId(), reopened().getSavedMovies("Alice").get(0).getId());
+    assertEquals(before, cloud.savedIds(SavedMovieCloudFixture.ALICE));
+    assertEquals(List.of(bobMovie.getId()), cloud.savedIds(SavedMovieCloudFixture.ALICE));
     assertBobsCollectionAndProfileUnchanged();
   }
 
@@ -206,7 +206,7 @@ class SavedMovieAccountSwitchTest {
           return new SavedMoviesInteractor(store, output);
         };
     return new SavedMoviesController(
-        factory, model, profile, accounts::getCurrentUsername, Runnable::run, Runnable::run);
+        factory, model, profile, cloud.auth()::getCurrentUsername, Runnable::run, Runnable::run);
   }
 
   private SavedMoviesController controller(
@@ -215,20 +215,20 @@ class SavedMovieAccountSwitchTest {
         output -> new SavedMoviesInteractor(store, output),
         model,
         profile,
-        accounts::getCurrentUsername,
+        cloud.auth()::getCurrentUsername,
         worker,
         ui);
   }
 
   private void switchToBob() {
-    accounts.setCurrentUsername("Bob");
+    cloud.signIn(SavedMovieCloudFixture.BOB, "Bob");
     profile.getState().setUsername("Bob");
     profile.getState().setSavedMovies(List.of(new MovieResult(bobMovie)));
   }
 
-  private void assertUnchangedAfterRejectedRequest(String before) throws Exception {
-    assertEquals(before, Files.readString(movies.getSavedMoviesPath()));
-    assertTrue(reopened().getSavedMovies("Alice").isEmpty());
+  private void assertUnchangedAfterRejectedRequest(List<String> before) {
+    assertEquals(before, cloud.savedIds(SavedMovieCloudFixture.ALICE));
+    assertTrue(cloud.savedIds(SavedMovieCloudFixture.ALICE).isEmpty());
     assertBobsCollectionAndProfileUnchanged();
     assertFalse(model.isLoaded());
     assertFalse(model.isSaved());
@@ -236,14 +236,9 @@ class SavedMovieAccountSwitchTest {
   }
 
   private void assertBobsCollectionAndProfileUnchanged() {
-    assertEquals(1, reopened().getSavedMovies("Bob").size());
-    assertEquals(bobMovie.getId(), reopened().getSavedMovies("Bob").get(0).getId());
+    assertEquals(List.of(bobMovie.getId()), cloud.savedIds(SavedMovieCloudFixture.BOB));
     assertEquals(1, profile.getState().getSavedMovies().size());
     assertEquals(bobMovie.getId(), profile.getState().getSavedMovies().get(0).getId());
-  }
-
-  private FileSavedMoviesDataAccessObject reopened() {
-    return new FileSavedMoviesDataAccessObject(movies.getSavedMoviesPath(), accounts);
   }
 
   private static Movie movie(String id, String title) {

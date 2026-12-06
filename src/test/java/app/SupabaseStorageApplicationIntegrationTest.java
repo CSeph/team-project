@@ -8,9 +8,9 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import data_access.movie.InMemoryMovieDataAccessObject;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
+import entity.TriggerWarning;
 import entity.movie.Movie;
 import java.awt.Component;
 import java.awt.Container;
@@ -42,6 +42,7 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JSpinner;
+import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -52,11 +53,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import use_case.saved_movies.SavedMoviesInteractor;
+import view.AnalyzeView;
 import view.CommunityWarningsView;
+import view.EditTriggerProfileView;
 import view.LoginView;
 import view.MovieCardPanel;
+import view.MovieMetadataPanel;
 import view.ProfileOverviewView;
 import view.SearchMovieView;
+import view.SignupView;
 
 /**
  * Exercises the application controls against a persistent loopback Supabase contract.
@@ -82,8 +87,20 @@ class SupabaseStorageApplicationIntegrationTest {
   private final AtomicReference<Throwable> fixtureFailure = new AtomicReference<>();
   private final AtomicInteger savedWrites = new AtomicInteger();
   private final AtomicInteger warningWrites = new AtomicInteger();
+  private final AtomicInteger reviewWrites = new AtomicInteger();
+  private final AtomicInteger likeWrites = new AtomicInteger();
   private final AtomicInteger logouts = new AtomicInteger();
   private boolean rejectWrites;
+  private boolean rejectDeletes;
+  private int searchStatus = 200;
+  private int detailsStatus = 200;
+  private String searchResponse;
+  private final List<URI> movieRequests = new CopyOnWriteArrayList<>();
+  private final AtomicInteger savedDeletes = new AtomicInteger();
+  private final AtomicInteger profileCreates = new AtomicInteger();
+  private final AtomicInteger preferenceReads = new AtomicInteger();
+  private boolean serveAnalyzePreferences;
+  private boolean rejectPreferenceReads;
   @TempDir Path directory;
 
   /** Starts a synthetic cloud service; actual account files and credentials are never accessed. */
@@ -131,6 +148,8 @@ class SupabaseStorageApplicationIntegrationTest {
     assertTrue(logouts.get() >= 1, "Sign Out must revoke the active cloud session.");
     assertEquals(2, savedWrites.get());
     assertEquals(1, warningWrites.get());
+    assertEquals(2, reviewWrites.get());
+    assertEquals(1, likeWrites.get());
   }
 
   /**
@@ -153,7 +172,54 @@ class SupabaseStorageApplicationIntegrationTest {
     assertEquals(1, warningWrites.get());
   }
 
-  private void runScenario(String name) throws Exception {
+  /** Scenario: guest search and rejected login recover without exposing account-owned data. */
+  @Test
+  void guestSearchAndFailedLoginRecoverWithoutLeakingAccountState() throws Exception {
+    runScenario("guest-login-recovery");
+    assertNullFixtureFailure();
+    assertEquals(1, logouts.get());
+  }
+
+  /** Scenario: signed-in subtitle analysis uses Supabase selections after account CSV deletion. */
+  @Test
+  void signedInAnalysisUsesCloudPreferencesWithoutRecreatingAccountCsvFiles() throws Exception {
+    serveAnalyzePreferences = true;
+    runScenario("api-analyze-cloud-preferences");
+    assertTrue(preferenceReads.get() >= 1, "Analyze must retrieve the authenticated preferences.");
+    assertEquals(0, savedWrites.get());
+    assertTrue(movieRequests.isEmpty());
+  }
+
+  /**
+   * Scenario: guests can analyze subtitles without an account CSV or authenticated profile read.
+   */
+  @Test
+  void guestAnalysisWorksWithoutAccountCsvFilesOrCloudPreferenceRequests() throws Exception {
+    runScenario("api-guest-analyze");
+    assertEquals(0, preferenceReads.get());
+    assertEquals(0, savedWrites.get());
+    assertTrue(movieRequests.isEmpty());
+  }
+
+  /**
+   * Scenario: unavailable cloud preferences use default analysis settings without a CSV fallback.
+   */
+  @Test
+  void unavailableCloudPreferencesUseDefaultAnalysisWithoutCsvFallback() throws Exception {
+    rejectPreferenceReads = true;
+    runScenario("api-analyze-preference-fallback");
+    assertTrue(preferenceReads.get() >= 1);
+    assertEquals(0, savedWrites.get());
+    assertTrue(movieRequests.isEmpty());
+  }
+
+  /**
+   * Runs a named application workflow for this fixture or the related API composition tests.
+   *
+   * @param name scenario selected by the parent JUnit test
+   * @throws Exception if a child application fails or times out
+   */
+  void runScenario(String name) throws Exception {
     final Path work = Files.createDirectory(directory.resolve(name));
     final Path home = Files.createDirectory(work.resolve("home"));
     final Path log = work.resolve("application.log");
@@ -180,6 +246,7 @@ class SupabaseStorageApplicationIntegrationTest {
       command.environment().remove(value);
     }
     command.environment().put("SUPABASE_URL", project.toString());
+    command.environment().put("SUPABASE_MOVIE_FUNCTION", "movie-api");
     command.environment().put("SUPABASE_KEY", "sb_publishable_fixture");
     command.environment().put("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_fixture");
     final Process child = command.start();
@@ -188,6 +255,10 @@ class SupabaseStorageApplicationIntegrationTest {
           child.waitFor(45, TimeUnit.SECONDS), "Cloud application scenario timed out: " + name);
       assertNullFixtureFailure();
       assertEquals(0, child.exitValue(), () -> readLog(log));
+      assertFalse(Files.exists(work.resolve("users.csv")), "Account CSV must not be recreated.");
+      assertFalse(
+          Files.exists(work.resolve("trigger_preferences.csv")),
+          "Trigger preferences must remain in Supabase.");
       assertFalse(Files.exists(work.resolve("saved_movies.csv")));
       assertFalse(Files.exists(home.resolve(".trigger-warnings/community.tsv")));
     } finally {
@@ -225,31 +296,35 @@ class SupabaseStorageApplicationIntegrationTest {
               : text.isBlank() ? new JSONObject() : new JSONObject(text);
       final Map<String, String> query = query(exchange.getRequestURI());
       if ("/functions/v1/movie-api".equals(path)) {
-        assertEquals("GET", exchange.getRequestMethod());
-        assertEquals(MOVIE_ID, query.get("id"));
-        if ("details".equals(query.get("action"))) {
-          respond(
-              exchange,
-              200,
-              new JSONObject()
-                  .put("id", MOVIE_ID)
-                  .put("name", "Cloud Fixture")
-                  .put("itemTypeName", "Movie")
-                  .put("releaseYear", 2024)
-                  .put("genres", new JSONArray().put("Drama"))
-                  .toString());
-        } else {
-          assertEquals("ratings", query.get("action"));
-          respond(exchange, 200, "[]");
-        }
+        movieRequest(exchange, query);
       } else if ("/rest/v1/rpc/get_login_email".equals(path)) {
         final String username = body.getString("p_username");
-        assertTrue(List.of("Alice", "Bob").contains(username));
-        respond(exchange, 200, JSONObject.quote(username.toLowerCase() + "@users.invalid"));
+        assertTrue(List.of("Alice", "Bob", "Charlie").contains(username));
+        respond(
+            exchange,
+            200,
+            "Charlie".equals(username)
+                ? "null"
+                : JSONObject.quote(username.toLowerCase() + "@users.invalid"));
+      } else if ("/auth/v1/signup".equals(path)) {
+        assertEquals("fixture-password", body.getString("password"));
+        assertTrue(body.getString("email").endsWith("@users.triggerwarning.app"));
+        respond(exchange, 200, session(ALICE).toString());
+      } else if ("/rest/v1/profiles".equals(path)) {
+        assertEquals("POST", exchange.getRequestMethod());
+        assertEquals(ALICE, owner(exchange));
+        assertEquals(ALICE, body.getString("id"));
+        assertEquals("Charlie", body.getString("username"));
+        profileCreates.incrementAndGet();
+        respond(exchange, 201, "");
       } else if ("/auth/v1/token".equals(path)) {
         assertEquals("password", query.get("grant_type"));
         final boolean alice = "alice@users.invalid".equals(body.getString("email"));
         assertTrue(alice || "bob@users.invalid".equals(body.getString("email")));
+        if ("wrong-password".equals(body.getString("password"))) {
+          respond(exchange, 400, "{\"error_description\":\"Invalid login credentials\"}");
+          return;
+        }
         assertEquals("fixture-password", body.getString("password"));
         respond(exchange, 200, session(alice ? ALICE : BOB).toString());
       } else if ("/auth/v1/logout".equals(path)) {
@@ -257,8 +332,24 @@ class SupabaseStorageApplicationIntegrationTest {
         logouts.incrementAndGet();
         respond(exchange, 204, "");
       } else if ("/rest/v1/trigger_preferences".equals(path)) {
-        assertEquals("eq." + owner(exchange), query.get("user_id"));
-        respond(exchange, 200, "[]");
+        final String account = owner(exchange);
+        assertEquals("eq." + account, query.get("user_id"));
+        preferenceReads.incrementAndGet();
+        final JSONArray preferences = new JSONArray();
+        if (serveAnalyzePreferences && ALICE.equals(account)) {
+          preferences.put(
+              new JSONObject()
+                  .put("category", "spiders")
+                  .put("severity_threshold", 2)
+                  .put("warning_response", "SHOW_WARNING")
+                  .put("is_selected", true));
+        }
+        respond(
+            exchange,
+            rejectPreferenceReads ? 503 : 200,
+            rejectPreferenceReads
+                ? "{\"code\":\"preferences_unavailable\"}"
+                : preferences.toString());
       } else if ("/rest/v1/movie_saved_items".equals(path)) {
         savedRequest(exchange, body, query);
       } else if ("/rest/v1/community_trigger_categories".equals(path)) {
@@ -272,7 +363,30 @@ class SupabaseStorageApplicationIntegrationTest {
                   .put("description", JSONObject.NULL));
         }
         respond(exchange, 200, categories.put(category()).toString());
-      } else if ("/rest/v1/community_trigger_warnings".equals(path)) {
+      } else if ("/rest/v1/rpc/community_owns_warning".equals(path)) {
+        assertEquals("POST", exchange.getRequestMethod());
+        assertEquals(warnings.get(0).getString("id"), body.getString("report_id"));
+        respond(exchange, 200, Boolean.toString(ALICE.equals(owner(exchange))));
+      } else if ("/rest/v1/community_warning_reviews".equals(path)) {
+        assertEquals(BOB, owner(exchange));
+        assertEquals("POST", exchange.getRequestMethod());
+        assertEquals(warnings.get(0).getString("id"), body.getString("warning_id"));
+        assertEquals("INACCURATE", body.getString("severity_review"));
+        assertFalse(body.has("reviewer_id"));
+        if (reviewWrites.incrementAndGet() == 1) {
+          respond(exchange, 201, "");
+        } else {
+          respond(exchange, 409, "{\"code\":\"23505\"}");
+        }
+      } else if ("/rest/v1/community_warning_likes".equals(path)) {
+        assertEquals(BOB, owner(exchange));
+        assertEquals("POST", exchange.getRequestMethod());
+        assertEquals(warnings.get(0).getString("id"), body.getString("warning_id"));
+        assertFalse(body.has("liker_id"));
+        likeWrites.incrementAndGet();
+        respond(exchange, 201, "");
+      } else if ("/rest/v1/community_trigger_warnings".equals(path)
+          || "/rest/v1/community_warning_display".equals(path)) {
         warningRequest(exchange, body, query);
       } else if ("/rest/v1/media_timelines".equals(path)) {
         owner(exchange);
@@ -337,11 +451,94 @@ class SupabaseStorageApplicationIntegrationTest {
       case "DELETE":
         assertEquals("eq." + owner, query.get("user_id"));
         assertEquals("eq." + MOVIE_ID, query.get("movie_id"));
-        rows.remove(MOVIE_ID);
-        respond(exchange, 204, "");
+        savedDeletes.incrementAndGet();
+        if (rejectDeletes) {
+          respond(exchange, 503, "{\"code\":\"storage_unavailable\"}");
+        } else {
+          rows.remove(MOVIE_ID);
+          respond(exchange, 204, "");
+        }
         break;
       default:
         throw new AssertionError("Unexpected saved-movie operation.");
+    }
+  }
+
+  /** Configures a provider failure or empty response before a child starts. */
+  void configureMovieResponse(int searchCode, String searchBody, int detailsCode) {
+    searchStatus = searchCode;
+    searchResponse = searchBody;
+    detailsStatus = detailsCode;
+  }
+
+  /** Configures a rejected cloud removal without changing the fixture's stored movie. */
+  void rejectMovieRemovals() {
+    rejectDeletes = true;
+  }
+
+  /** Returns the ordered provider calls made by the real movie HTTP adapter. */
+  List<URI> movieRequests() {
+    return List.copyOf(movieRequests);
+  }
+
+  /** Returns confirmed fixture save requests for assertions in related composition tests. */
+  int movieWrites() {
+    return savedWrites.get();
+  }
+
+  /** Returns fixture removal requests, including explicitly rejected requests. */
+  int movieDeletes() {
+    return savedDeletes.get();
+  }
+
+  /** Returns the number of records belonging to Alice, not another account's collection. */
+  int aliceSavedCount() {
+    return saved.getOrDefault(ALICE, Map.of()).size();
+  }
+
+  /** Returns profile creations confirmed by the synthetic Supabase endpoint. */
+  int profileCreates() {
+    return profileCreates.get();
+  }
+
+  private static JSONObject movieJson() {
+    return new JSONObject()
+        .put("id", Long.parseLong(MOVIE_ID))
+        .put("name", "Cloud Fixture")
+        .put("releaseYear", 2024)
+        .put("itemTypeName", "Movie")
+        .put("itemTypeId", 15)
+        .put("genres", new JSONArray().put("Drama"))
+        .put("posterImage", JSONObject.NULL)
+        .put("overview", "Fixture metadata already loaded by the movie use case.")
+        .put("topicItemStats", new JSONArray());
+  }
+
+  private void movieRequest(HttpExchange exchange, Map<String, String> query) throws IOException {
+    movieRequests.add(exchange.getRequestURI());
+    assertEquals("GET", exchange.getRequestMethod());
+    assertEquals("sb_publishable_fixture", exchange.getRequestHeaders().getFirst("apikey"));
+    final String action = query.get("action");
+    if ("search".equals(action)) {
+      if ("Missing movie".equals(query.get("query"))) {
+        respond(exchange, 200, "[]");
+        return;
+      }
+      assertEquals("Cloud Fixture", query.get("query"));
+      respond(
+          exchange,
+          searchStatus,
+          searchResponse == null ? new JSONArray().put(movieJson()).toString() : searchResponse);
+    } else if ("ratings".equals(action)) {
+      assertEquals(MOVIE_ID, query.get("id"));
+      respond(exchange, 200, "[]");
+    } else {
+      assertEquals("details", action);
+      assertEquals(MOVIE_ID, query.get("id"));
+      respond(
+          exchange,
+          detailsStatus,
+          detailsStatus == 200 ? movieJson().toString() : "{\"error\":\"not_found\"}");
     }
   }
 
@@ -438,40 +635,75 @@ class SupabaseStorageApplicationIntegrationTest {
         final AtomicReference<JPanel> panel = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> panel.set(buildApplication()));
         final JPanel application = panel.get();
-        final boolean bob = "bob-view-warning".equals(args[0]);
-        login(application, bob ? "Bob" : "Alice");
-        if ("alice-restart-remove".equals(args[0])) {
-          openProfile(application);
-          await(
-              () ->
-                  all(first(application, ProfileOverviewView.class), MovieCardPanel.class).size()
-                      == 1);
-          SwingUtilities.invokeAndWait(
-              () -> button(first(application, ProfileOverviewView.class), "Remove").doClick());
-          await(
-              () ->
-                  all(first(application, ProfileOverviewView.class), MovieCardPanel.class)
-                      .isEmpty());
-          signOut(application);
+        final String scenario = args[0];
+        final boolean bob = "bob-view-warning".equals(scenario);
+        if ("guest-login-recovery".equals(scenario)) {
+          guestLoginRecovery(application);
+        } else if (scenario.startsWith("api-")) {
+          runApiScenario(application, scenario);
         } else {
-          if (bob) {
+          login(application, bob ? "Bob" : "Alice");
+          if ("alice-restart-remove".equals(args[0])) {
             openProfile(application);
-            assertProfileSavedCount(application, 0);
-            SwingUtilities.invokeAndWait(
+            await(
                 () ->
-                    button(first(application, ProfileOverviewView.class), "← Back to search")
-                        .doClick());
-          }
-          openDetails(application);
-          saveMovie(application, "write-failures".equals(args[0]));
-          if (bob) {
+                    all(first(application, ProfileOverviewView.class), MovieCardPanel.class).size()
+                        == 1);
             SwingUtilities.invokeAndWait(
-                () -> named(application, "addTriggerWarningButton", JButton.class).doClick());
-            final CommunityWarningsView community = first(application, CommunityWarningsView.class);
-            assertTrue(all(community, JList.class).isEmpty());
-            assertFalse(texts(community).stream().anyMatch(value -> value.contains(DESCRIPTION)));
+                () -> button(first(application, ProfileOverviewView.class), "Remove").doClick());
+            await(
+                () ->
+                    all(first(application, ProfileOverviewView.class), MovieCardPanel.class)
+                        .isEmpty());
+            signOut(application);
           } else {
-            submitWarning(application, "write-failures".equals(args[0]));
+            if (bob) {
+              openProfile(application);
+              assertProfileSavedCount(application, 0);
+              SwingUtilities.invokeAndWait(
+                  () ->
+                      button(first(application, ProfileOverviewView.class), "← Back to search")
+                          .doClick());
+            }
+            openDetails(application);
+            saveMovie(application, "write-failures".equals(args[0]));
+            if (bob) {
+              SwingUtilities.invokeAndWait(
+                  () -> named(application, "communityWarningsButton", JButton.class).doClick());
+              final CommunityWarningsView community =
+                  first(application, CommunityWarningsView.class);
+              assertTrue(all(community, JList.class).get(0).getModel().getSize() == 1);
+              assertTrue(texts(community).stream().anyMatch(value -> value.contains(DESCRIPTION)));
+              SwingUtilities.invokeAndWait(
+                  () -> {
+                    button(community, "View warning details").doClick(0);
+                    final JButton submit = button(community, "Submit review");
+                    final javax.swing.JRadioButton severity =
+                        all(community, javax.swing.JRadioButton.class).stream()
+                            .filter(
+                                option ->
+                                    "Severity: Inaccurate"
+                                        .equals(option.getAccessibleContext().getAccessibleName()))
+                            .findFirst()
+                            .orElseThrow();
+                    assertFalse(submit.isEnabled());
+                    severity.doClick(0);
+                    assertTrue(submit.isEnabled());
+                    submit.doClick(0);
+                    assertTrue(
+                        labels(community).contains("Review submitted. Severity: Inaccurate"));
+                    severity.doClick(0);
+                    submit.doClick(0);
+                    assertTrue(
+                        labels(community).contains("You have already reviewed this warning."));
+                    final JButton like = button(community, "Like warning");
+                    like.doClick(0);
+                    assertFalse(like.isEnabled());
+                    assertTrue(labels(community).contains("Liked."));
+                  });
+            } else {
+              submitWarning(application, "write-failures".equals(args[0]));
+            }
           }
         }
         assertFalse(Files.exists(Path.of("saved_movies.csv")));
@@ -486,19 +718,197 @@ class SupabaseStorageApplicationIntegrationTest {
       }
     }
 
+    private static void runApiScenario(JPanel app, String scenario) throws Exception {
+      if ("api-signup".equals(scenario)) {
+        SwingUtilities.invokeAndWait(
+            () -> {
+              button(first(app, LoginView.class), "Sign Up").doClick();
+              final SignupView signup = first(app, SignupView.class);
+              first(signup, JTextField.class).setText("Charlie");
+              for (JPasswordField field : all(signup, JPasswordField.class)) {
+                field.setText("fixture-password");
+              }
+              button(signup, "Sign up").doClick();
+            });
+        await(() -> first(app, ProfileOverviewView.class).isVisible());
+        return;
+      }
+      final boolean guest = scenario.startsWith("api-guest");
+      if (guest) {
+        SwingUtilities.invokeAndWait(
+            () -> button(first(app, LoginView.class), "Explore").doClick());
+      } else {
+        login(app, "Alice");
+      }
+      if ("api-analyze-cloud-preferences".equals(scenario)
+          || "api-guest-analyze".equals(scenario)
+          || "api-analyze-preference-fallback".equals(scenario)) {
+        analyzeSubtitles(app, guest, "api-analyze-preference-fallback".equals(scenario));
+        return;
+      }
+      if ("api-search-error".equals(scenario) || "api-search-empty".equals(scenario)) {
+        search(app, "Cloud Fixture");
+        final String expected =
+            "api-search-error".equals(scenario)
+                ? "The movie provider credential configured on the server is missing or rejected."
+                : String.format(
+                    use_case.search_movie.SearchMovieInteractor.NO_RESULTS_MESSAGE,
+                    "Cloud Fixture");
+        await(() -> labels(first(app, SearchMovieView.class)).contains(expected));
+        assertTrue(all(first(app, SearchMovieView.class), MovieCardPanel.class).isEmpty());
+        return;
+      }
+      if ("api-details-missing".equals(scenario)) {
+        search(app, "Cloud Fixture");
+        await(() -> all(first(app, SearchMovieView.class), MovieCardPanel.class).size() == 1);
+        SwingUtilities.invokeAndWait(
+            () -> button(first(app, SearchMovieView.class), "View details").doClick());
+        await(
+            () ->
+                named(app, "movieStatus", JLabel.class)
+                    .getText()
+                    .toLowerCase()
+                    .contains("movienotfound"));
+        assertFalse(named(app, "saveMovieButton", JButton.class).isEnabled());
+        assertEquals("", named(app, "description", JTextArea.class).getText());
+        return;
+      }
+      openDetails(app);
+      SwingUtilities.invokeAndWait(
+          () -> {
+            assertTrue(named(app, "movieTitle", JLabel.class).getText().contains("Cloud Fixture"));
+            assertEquals(
+                "Fixture metadata already loaded by the movie use case.",
+                named(app, "description", JTextArea.class).getText());
+          });
+      if (guest) {
+        await(
+            () ->
+                named(app, "savedMovieStatus", JLabel.class)
+                    .getText()
+                    .contains(SavedMoviesInteractor.NOT_LOGGED_IN_MESSAGE));
+        assertFalse(named(app, "saveMovieButton", JButton.class).isEnabled());
+        SwingUtilities.invokeAndWait(
+            () -> button(first(app, MovieMetadataPanel.class), "Back to search").doClick());
+        SwingUtilities.invokeAndWait(
+            () -> button(first(app, SearchMovieView.class), "My Profile").doClick());
+        assertTrue(first(app, LoginView.class).isVisible());
+        if ("api-guest-login-reset".equals(scenario)) {
+          login(app, "Alice");
+          assertResetSearch(app);
+        }
+        return;
+      }
+      if ("api-account-reset".equals(scenario)) {
+        SwingUtilities.invokeAndWait(
+            () -> button(first(app, MovieMetadataPanel.class), "Back to search").doClick());
+        openProfile(app);
+        signOut(app);
+        login(app, "Bob");
+        assertResetSearch(app);
+        return;
+      }
+      if ("api-save-remove-details".equals(scenario) || "api-remove-failure".equals(scenario)) {
+        saveMovie(app, false);
+        SwingUtilities.invokeAndWait(() -> named(app, "saveMovieButton", JButton.class).doClick());
+        if ("api-remove-failure".equals(scenario)) {
+          await(
+              () ->
+                  named(app, "savedMovieStatus", JLabel.class)
+                      .getText()
+                      .contains(SavedMoviesInteractor.STORAGE_FAILED_MESSAGE));
+          assertEquals("Remove from saved", named(app, "saveMovieButton", JButton.class).getText());
+        } else {
+          await(
+              () ->
+                  "Save this movie".equals(named(app, "saveMovieButton", JButton.class).getText())
+                      && named(app, "saveMovieButton", JButton.class).isEnabled());
+        }
+        return;
+      }
+      if ("api-save-remove-profile".equals(scenario)) {
+        saveMovie(app, false);
+        SwingUtilities.invokeAndWait(
+            () -> button(first(app, MovieMetadataPanel.class), "Back to search").doClick());
+        openProfile(app);
+        await(() -> all(first(app, ProfileOverviewView.class), MovieCardPanel.class).size() == 1);
+        SwingUtilities.invokeAndWait(
+            () -> button(first(app, ProfileOverviewView.class), "Remove").doClick());
+        await(() -> all(first(app, ProfileOverviewView.class), MovieCardPanel.class).isEmpty());
+        return;
+      }
+      SwingUtilities.invokeAndWait(
+          () -> button(first(app, MovieMetadataPanel.class), "Back to search").doClick());
+      openProfile(app);
+      SwingUtilities.invokeAndWait(
+          () -> button(first(app, ProfileOverviewView.class), "Manage Preferences").doClick());
+      await(() -> first(app, EditTriggerProfileView.class).isVisible());
+      SwingUtilities.invokeAndWait(
+          () -> button(first(app, EditTriggerProfileView.class), "Cancel").doClick());
+      await(() -> first(app, ProfileOverviewView.class).isVisible());
+      signOut(app);
+      SwingUtilities.invokeAndWait(
+          () -> {
+            final LoginView login = first(app, LoginView.class);
+            assertEquals("", first(login, JTextField.class).getText());
+            assertEquals(0, first(login, JPasswordField.class).getPassword().length);
+          });
+    }
+
+    private static void analyzeSubtitles(JPanel app, boolean guest, boolean preferenceFallback)
+        throws Exception {
+      final Path subtitles = Path.of("analysis-fixture.srt");
+      Files.writeString(subtitles, "1\n00:00:01,000 --> 00:00:02,000\nSpiders and blood.\n\n");
+      SwingUtilities.invokeAndWait(
+          () -> button(first(app, SearchMovieView.class), "+ Upload Media").doClick());
+      final AnalyzeView analyze = first(app, AnalyzeView.class);
+      assertTrue(analyze.isVisible());
+      // Substitute only the native file chooser; the composed Analyze action remains unchanged.
+      final java.lang.reflect.Field chosenFile = AnalyzeView.class.getDeclaredField("chosenFile");
+      chosenFile.setAccessible(true);
+      chosenFile.set(analyze, subtitles.toFile());
+      SwingUtilities.invokeAndWait(
+          () -> {
+            final JButton submit = button(analyze, "Analyze");
+            submit.setEnabled(true);
+            submit.doClick();
+          });
+      SwingUtilities.invokeAndWait(
+          () -> {
+            final JTable table = first(analyze, JTable.class);
+            if (guest || preferenceFallback) {
+              assertEquals(2, table.getRowCount());
+              for (int row = 0; row < table.getRowCount(); row++) {
+                assertEquals(Boolean.TRUE, table.getValueAt(row, 0));
+                assertEquals("Not set", table.getValueAt(row, 7));
+              }
+            } else {
+              assertEquals(1, table.getRowCount());
+              assertEquals(Boolean.TRUE, table.getValueAt(0, 0));
+              assertEquals("Spiders", table.getValueAt(0, 3));
+              assertEquals("Show warning", table.getValueAt(0, 7));
+            }
+          });
+    }
+
+    private static void search(JPanel app, String query) throws Exception {
+      SwingUtilities.invokeAndWait(
+          () -> {
+            named(app, "movieSearchQuery", JTextField.class).setText(query);
+            named(app, "movieSearchButton", JButton.class).doClick();
+          });
+    }
+
+    private static void assertResetSearch(JPanel app) throws Exception {
+      SwingUtilities.invokeAndWait(
+          () -> {
+            assertEquals("", named(app, "movieSearchQuery", JTextField.class).getText());
+            assertTrue(all(first(app, SearchMovieView.class), MovieCardPanel.class).isEmpty());
+          });
+    }
+
     private static JPanel buildApplication() {
-      final Movie movie =
-          new Movie(
-              MOVIE_ID,
-              "Cloud Fixture",
-              2024,
-              null,
-              List.of("Drama"),
-              7.5,
-              "Fixture metadata already loaded by the movie use case.");
-      final MovieApiFactory provider =
-          new MovieApiFactory(new InMemoryMovieDataAccessObject(List.of(movie)), id -> movie);
-      return new AppBuilder(provider)
+      return new AppBuilder()
           .addLoginView()
           .addSignupView()
           .addLoggedInView()
@@ -515,6 +925,48 @@ class SupabaseStorageApplicationIntegrationTest {
           .addSearchMovieUseCase()
           .addAnalyzeUseCase()
           .buildContent();
+    }
+
+    private static void guestLoginRecovery(JPanel application) throws Exception {
+      final LoginView loginView = first(application, LoginView.class);
+      final SearchMovieView searchView = first(application, SearchMovieView.class);
+      SwingUtilities.invokeAndWait(() -> button(loginView, "Explore").doClick());
+      await(searchView::isVisible);
+      SwingUtilities.invokeAndWait(
+          () -> {
+            named(application, "movieSearchQuery", JTextField.class).setText("Missing movie");
+            named(application, "movieSearchButton", JButton.class).doClick();
+          });
+      await(
+          () ->
+              all(searchView, JLabel.class).stream()
+                  .anyMatch(
+                      label ->
+                          "No movies were found for \"Missing movie\".".equals(label.getText())));
+      SwingUtilities.invokeAndWait(
+          () -> {
+            named(application, "movieSearchQuery", JTextField.class).setText("Cloud Fixture");
+            named(application, "movieSearchButton", JButton.class).doClick();
+          });
+      await(() -> all(searchView, MovieCardPanel.class).size() == 1);
+      SwingUtilities.invokeAndWait(() -> button(searchView, "My Profile").doClick());
+      await(loginView::isVisible);
+      SwingUtilities.invokeAndWait(
+          () -> {
+            first(loginView, JTextField.class).setText("Alice");
+            first(loginView, JPasswordField.class).setText("wrong-password");
+            button(loginView, "Log In").doClick();
+          });
+      await(
+          () ->
+              all(loginView, JLabel.class).stream()
+                  .anyMatch(label -> "Invalid login credentials".equals(label.getText())));
+      assertTrue(loginView.isVisible());
+      assertFalse(searchView.isVisible());
+      login(application, "Alice");
+      openProfile(application);
+      assertProfileSavedCount(application, 0);
+      signOut(application);
     }
 
     private static void login(JPanel application, String username) throws Exception {
@@ -551,10 +1003,12 @@ class SupabaseStorageApplicationIntegrationTest {
       await(() -> all(first(application, SearchMovieView.class), MovieCardPanel.class).size() == 1);
       SwingUtilities.invokeAndWait(
           () -> button(first(application, SearchMovieView.class), "View details").doClick());
-      await(() -> named(application, "saveMovieButton", JButton.class).isEnabled());
+      await(
+          () -> named(application, "movieTitle", JLabel.class).getText().contains("Cloud Fixture"));
     }
 
     private static void saveMovie(JPanel application, boolean failWrite) throws Exception {
+      await(() -> named(application, "saveMovieButton", JButton.class).isEnabled());
       SwingUtilities.invokeAndWait(
           () -> named(application, "saveMovieButton", JButton.class).doClick());
       if (failWrite) {

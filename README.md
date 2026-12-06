@@ -418,92 +418,86 @@ with their categories, timestamps, confidence score, and the ability to accept o
 
 ## 6) Wenxiao — Community Trigger Warnings
 
-This section follows the Community numbering in the updated use-case draft. Catherine owns viewing consolidated warnings and reviewing their contributing individual reports. Opening a consolidated warning reveals its reports; review controls appear on user-submitted reports there. Consolidated warnings themselves cannot be reviewed. Reviews are separate from the UC15 text comment.
+This section follows the Community numbering in the updated use-case draft. Catherine owns viewing consolidated warnings and reviewing their contributing individual reports (UC10 and UC11 in that draft, titled “View and Review Consolidated Trigger Warnings” and “Submit Trigger Warning Feedback” above). Viewing warning details requires no feedback or comment. Accuracy feedback is optional and separate from Text comments (UC14).
 
-The shared Supabase database has tables for categories, warnings, comments, and individual warning reviews. The Supabase data access adapter uses the current app user's Supabase Auth access token. The movie page shows consolidated warnings separately from metadata. Individual community reports and their review controls appear only after opening a consolidated warning. UC15 has a separate comment interactor and storage support, with the comment screen pending.
+The shared Supabase database has tables for categories, warnings, comments, likes, and individual warning reviews. The Supabase data access adapter uses the current app user’s Supabase Auth access token. Drafts are saved locally. Returning from Community reloads the movie's consolidated timeline so new reports appear. Authors can choose Post anonymously and mark Contains spoilers; named reports display username and reviewer stats, while anonymous reports hide them. Authors can delete their own reports and signed-in users can like reports once. When opening a consolidated warning on the movie page, its contributing individual reports appear in the details dialog, where signed-in users can submit at most one accuracy review per user-submitted report. Answers are stored in Supabase; the UI shows confirmation or retry/duplicate feedback.
 
 ### Use Case 12: Submit Trigger Warning
 
-**Primary actor:** User submitting a trigger warning
+**Primary actor:** A signed-in user who wants to warn others about triggering content.
 
 **Preconditions:**
 
-- The user is signed in through the app.
-- The user has opened a movie’s details.
-- The system has a list of available trigger categories.
+- The user is signed in.
+- The user is viewing a movie’s details.
 
-**Trigger:** The user chooses to submit a trigger warning for the selected media.
+**Trigger:** The user selects “Add Trigger Warning” from the movie’s details.
 
-**Success outcome:** The user's trigger warning is successfully recorded and associated with the selected media, so another signed-in user can find it on the same movie.
+**Success outcome:** The system records the warning for the selected movie under the signed-in user’s account and confirms submission.
 
 **Main success scenario:**
 
-1. From the selected movie’s details, the user selects “Add Trigger Warning.”
-2. The system displays a trigger warning submission form.
-3. The system displays the available trigger categories.
-4. The user selects a trigger category.
-5. The user enters or selects the required start and end times in HH:mm:ss, adds a description, and chooses a severity level (Low, Medium, or High).
-6. The user submits the trigger warning.
-7. The system validates the submission, including that the start time is strictly earlier than the end time.
-8. The system saves the trigger warning with the selected movie’s ID and the signed-in user as its author.
-9. The system confirms that the trigger warning was successfully submitted.
+1. The system displays the warning form, including the fixed list of trigger categories.
+2. The user selects a category and severity, enters a start time and end time in HH:mm:ss, and describes the triggering content. The user can post anonymously and can mark the description as containing spoilers.
+3. The user submits the warning.
+4. The system validates the required fields and checks that the start time is earlier than the end time.
+5. The system saves the warning for the selected movie and records the signed-in user as its author.
+6. The system confirms the submission. When the user returns to Movie Details, the Community timeline reloads the movie’s reports.
 
 **Extensions:**
 
-- **4a.** No listed category fits the triggering content.
-  1. The user selects Other.
-  2. The user explains the trigger in the warning description and continues with the same submission form.
-- **4a.** No existing trigger category accurately describes the content.
-  1. The user chooses to create a new community trigger category.
-  2. The system initiates the Create Community Trigger Category use case (Use Case 13).
-  3. After successfully creating the category, the user returns to the submission form and selects the new category.
-
-- **7a.** The submitted information is incomplete or invalid.
-  1. The system informs the user which information is missing or invalid.
-  2. The user corrects the information and resubmits the form.
-
-- **8a.** The system cannot save the trigger warning.
-  1. The system informs the user that the submission was unsuccessful.
-  2. The user may retry or cancel.
-  3. If the user cancels, the use case ends without recording the warning.
-
-- **6a.** The user cancels before submitting.
-  1. If a saved draft exists, the system asks whether to keep editing, keep the saved version, or delete it.
+- **1a.** The user has a saved draft for this movie.
+  1. The system offers to restore the saved draft or start fresh.
+  2. The user restores the saved fields, including the spoiler setting, or starts with an empty form.
+  3. The use case resumes at step 2.
+- **2a.** No listed category fits.
+  1. The user selects Other and explains the trigger in the description.
+  2. The use case resumes at step 3.
+- **3a.** The user cancels before submitting.
+  1. If there is a saved draft, the user can keep editing, keep the saved version, or delete it.
   2. If the user leaves the form, the system discards unsaved edits and returns to the warning list.
+- **3b.** The user returns to the movie details or closes the app with unsaved edits.
+  1. The system offers to keep editing, save a draft, or discard unsaved changes.
+  2. If the user saves, the draft remains on this device for the same account and movie, including after a restart. If the user discards unsaved edits, the last saved draft is kept.
+- **4a.** The form is incomplete or invalid.
+  1. The system identifies the missing or invalid input and keeps the entered values.
+  2. The user corrects the input and returns to step 3.
+- **5a.** The system cannot save the warning.
+  1. The system reports the failure and keeps the entered values.
+  2. The user can retry from step 3 or cancel.
 
-- **6b.** The user returns to movie details or closes the app with unsaved edits.
-  1. The system offers to keep editing, save the draft, or discard it.
-  2. If saved, the draft stays on this computer for the same account and movie, including after the application restarts.
-  3. When the user opens the warning submission form again, the system offers to restore the saved draft or start fresh.
+**Viewing a spoiler-marked warning:** Readers can see the category, severity, and timestamps. The description stays hidden in the list preview and when the details first open. In the details, the reader can select “Reveal spoiler” to read it.
 
 ### Use Case 14: Comment on a Trigger Warning
 
-**Primary actor:** User writing a comment about a trigger warning
+**Implementation status:** The comment use case and storage support are implemented. The comment form and display are pending.
+
+**Primary actor:** A signed-in user who wants to add context to a warning.
 
 **Preconditions:**
-- The user is logged into their account.
-- The user is viewing an existing trigger warning.
 
-**Trigger:** The user selects "Add Comment" for a trigger warning.
+- The user is signed in.
+- The user is viewing an existing warning.
 
-**Success outcome:** The user's comment is saved and displayed under the selected trigger warning.
+**Trigger:** The user selects “Add Comment” for the warning.
+
+**Success outcome:** The system saves and displays the comment under the selected warning.
 
 **Main success scenario:**
-1. From the selected warning, the user chooses to add a text comment.
-2. The system displays the comment form.
-3. The user writes their comment.
-4. The user submits the comment.
-5. The system checks that the comment contains text and has at most 1,000 characters.
-6. The system saves the comment with the selected warning’s ID and the signed-in user as its author.
-7. The system displays the comment under the trigger warning.
+
+1. The system displays the comment form.
+2. The user writes and submits a comment.
+3. The system checks that the comment contains text and has at most 1,000 characters.
+4. The system saves the comment under the selected warning and records the signed-in user as its author.
+5. The system displays the comment under the warning.
 
 **Extensions:**
-- **5a.** The comment is empty or too long.
-  1. The system informs the user what needs to be fixed.
-  2. The user edits the comment and resubmits it.
-- **6a.** The system cannot save the comment.
-  1. The system informs the user that the comment could not be submitted.
-  2. The system keeps the written comment so the user can retry or cancel.
+
+- **3a.** The comment is empty or too long.
+  1. The system identifies the validation issue.
+  2. The user edits the comment and returns to step 2.
+- **4a.** The system cannot save the comment.
+  1. The system reports the failure and keeps the comment text so the user can retry or cancel.
 
 ---
 ## Minimal Viable Product (MVP)
@@ -521,7 +515,7 @@ The shared Supabase database has tables for categories, warnings, comments, and 
 | Catherine | Submit Trigger Warning Feedback |
 | Emirhan | Analyze Uploaded Subtitles |
 | Wenxiao | Submit Trigger Warning |
-| Wenxiao | Comment on a Trigger Warning |
+| Wenxiao | Comment on a Trigger Warning (comment interface pending) |
 ---
 ## Entities
 ### Entity 1
@@ -533,22 +527,16 @@ The shared Supabase database has tables for categories, warnings, comments, and 
 **Documentation:** [Link]
 **How it is used in the program:**
 ---
-## Design Diagrams
-### UML Class Diagram
-### Sequence Diagrams
+## All graphics including Design Diagrams, UML Class Diagrams and Sequence Diagrams are in the folder 'Project Visuals'
 ---
 ## How to Run
 
 Open `pom.xml` as a Maven project in IntelliJ and select a Java SDK version 11 or newer.
-Select **Main (Supabase)** from the run configuration dropdown and click Run. The shared
-configuration is `.run/Main_Supabase.run.xml`; it uses the bundled public project settings.
-Build the production classes first using the package command below. The run configuration skips
-IntelliJ's automatic Make step because it compiles the unrelated legacy account/profile tests,
-which currently use outdated interfaces.
+Open `src/main/java/app/Main.java` and click the Run arrow beside `main` to start the application.
 
-Running `app.Main` directly also works without manually entering environment variables:
-`SupabaseConfig` loads the existing `movie-supabase.properties` resource. Deployment overrides
-remain available through `SUPABASE_URL` and `SUPABASE_KEY` (or `SUPABASE_PUBLISHABLE_KEY`).
+`SupabaseConfig` loads the existing `movie-supabase.properties` resource without manually entering
+environment variables. Deployment overrides remain available through `SUPABASE_URL` and
+`SUPABASE_KEY` (or `SUPABASE_PUBLISHABLE_KEY`).
 Users need an account in this application for private account features; they do not need a
 Supabase dashboard account, an IntelliJ database connection, or the provider's private API key.
 
@@ -595,168 +583,8 @@ Link to Slides: https://docs.google.com/presentation/d/17c_46VmWSpbKd_MX34flg0v0
 
 Link to Figma: https://www.figma.com/design/lfOflhqLBI4IXYdahOSp75/CSC207?node-id=0-1&t=gU9uKzAxIxzfKBMN-1
 
-[Any additional project information.]
+## Additional Project Information
 
-
-## Movie API integration on twang
-
-Run `app.Main` for the existing login, signup, guest Explore, profile, logout, and settings
-flows together with live movie search and selected details. `AppBuilder.addSearchMovieUseCase()`
-installs the movie feature through its separate composition facade. Teammates can use
-`MovieJsonOutput` for native-field JSON or embed `MovieMetadataPanel` for Swing details.
-
-Application users need no API key file, IntelliJ settings, or dependency downloads. The maintainer
-builds once with `mvn clean verify`, then distributes `target/TeamProject-1.0-SNAPSHOT.jar`.
-Recipients with Java 11 or newer run `java -jar TeamProject-1.0-SNAPSHOT.jar`. This opens the
-existing Swing application; internet access is required for live movie searches.
-
-Source checkouts and packaged applications use the Supabase movie proxy configured in
-`src/main/resources/movie-supabase.properties`. That file contains public connection settings;
-the provider key stays in the server's Edge secret. Recipients receive one application file
-and do not create or download configuration files.
-
-The legacy direct development path is available only without Supabase settings. Its optional
-maintainer overrides are `DDD_API_KEY` in the environment, the JVM property
-`ddd.api.key`, `src/main/resources/movie-api.properties` under the working directory, then
-`~/.trigger-warning/api.properties`. When none provides a key, the bundled resource is used.
-Blank file keys fall through. Direct builds may bundle a provider key, which recipients could
-extract; the configured Supabase build excludes that resource. No webpage is implemented here.
-
-`PackagedMovieApplicationIntegrationTest` checks the distribution after packaging. Set `DDD_LIVE_TEST=true`
-when running `mvn verify` to include live API checks from an isolated recipient environment.
-
-Run `mvn clean verify spotless:check` for
-project-wide Checkstyle, the tests, and scoped movie formatting. Protected main code
-retains its existing formatting through an explicit Checkstyle legacy baseline.
-
-## Supabase movie backend
-
-The default application connects movie search/details, Saved Movies, and community warning
-submissions to the existing Supabase project. Account/password/preference implementations and
-teammates' Swing layouts are retained. Save/Remove uses the existing cloud saved-movie adapter;
-community warning forms use the existing cloud community adapter. Rejected writes use existing
-failure views. A confirmed warning whose list refresh fails reports that it was submitted and
-asks the user to reopen the page rather than suggesting that the write failed.
-
-New records appear in `movie_saved_items` and `community_trigger_warnings`. Local `saved_movies.csv`
-and `~/.trigger-warnings/community.tsv` files are preserved without automatic upload. Warning
-JSON drafts remain under `~/.trigger-warnings/drafts/`. Comment submission is outside this change.
-
-The deployment sources are `supabase/functions/movie-api/` and
-`supabase/migrations/20261203011900_movie_backend.sql`. That migration creates only
-`movie_saved_items`, owner policies, and a private movie-proxy quota counter. The timeline cache
-schema is in `supabase/migrations/20261205130000_trigger_timeline_cache.sql`. The movie migration and
-`movie-api` function are deployed to `grjgaxbhxhbtgburzosu`, which this checkout now targets.
-The former project `hzkgqsgrrcqqrbwzbuil` retains its separate deployment and migration history.
-The function reads the lowercase Edge secret `dtdd`, accepts the project's default publishable
-key, and allowlists search, details, and ratings. The secret name and function name are separate.
-It never accepts an arbitrary upstream URL or returns the provider key. Guest movie searching
-remains available; private saved rows require an authenticated user token and owner RLS.
-
-The proxy reserves a project-wide request budget transactionally before calling the provider.
-Defaults are 30 upstream requests per minute and 5,000 per month; the maintainer can set
-`MOVIE_PROXY_MINUTE_LIMIT` and `MOVIE_PROXY_MONTH_LIMIT` in Edge secrets for the subscribed tier.
-Quota-service failure stops the upstream request. Provider failures use sanitized error codes and
-numeric Retry-After; failed community reports remain explicitly unavailable in the Java output.
-
-The committed `src/main/resources/movie-supabase.properties` selects the deployed project
-automatically. `movie-supabase.properties.example` provides its public-settings template. When
-changing projects, replace the URL and matching default publishable key together after deployment.
-A public key alone cannot install database objects or deploy a function. Never place `dtdd`,
-a Supabase secret key, or a service-role key in that file. Runtime overrides are `SUPABASE_URL`,
-`SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_MOVIE_FUNCTION`; JVM equivalents are
-`movie.supabase.url`, `movie.supabase.key`, and `movie.supabase.function`.
-
-`MovieApiFactory.fromConfiguration()` selects the proxy whenever those public settings are
-configured. A proxy failure does not fall back to direct DTDD requests. Without Supabase settings,
-the existing direct development setup above remains available. Supplying the actual public settings
-file automatically activates the Maven `supabase` profile, which excludes `movie-api.properties`
-from the distributable JAR, including stale compiler output. `mvn -Psupabase clean verify` also
-selects that packaging profile explicitly; provide the public settings before distributing it.
-
-`AppBuilder` adapts the existing Supabase login session to `MovieSessionSource` and shares the
-cloud saved-movie port with movie details and the profile decorator. The snapshot contains the
-username, Auth UUID, bearer token, and actual expiration from `expires_at` or `expires_in`.
-Missing, expired, or mismatched sessions fail before saved-movie HTTP requests. No token lifetime
-is invented for older sessions; users with expired credentials must sign in again.
-
-Each community screen captures the signed-in Auth UUID as its author. Its token callback rejects
-sign-out, account changes, and expiry, so an old screen cannot submit using another account's
-token. Existing category and warning lists come from Supabase. Logout clears the cloud session
-as well as the existing local session, even if remote session revocation is unavailable.
-
-Saved rows reference `auth.users.id` with `ON DELETE CASCADE`, and owner policies compare that
-UUID with `auth.uid()`. Deleting an Auth user removes its saved movies; a replacement account
-cannot inherit them by reusing a username. Editing a local CSV does not delete a hosted account.
-
-`AppBuilder.withSavedMovies(store)` remains available for an alternate persistence port supplied
-before installing movie/profile use cases. The default already selects Supabase. Native metadata
-JSON remains available through `MovieJsonOutput`, and `MovieMetadataPanel` remains embeddable.
-
-In connected mode, a provider's missing-movie exception prepares the saved-movie failure view;
-storage, wrapped I/O, and invalid-response failures prepare the safe storage failure view. A
-save/remove result must confirm the requested membership before success is shown. The profile
-decorator translates collection failures into the existing overview failure view. An unsaved movie
-is a normal membership result, and removing an already-absent saved entry remains idempotent.
-
-Java tests under `src/test/java/data_access/supabase/`,
-`src/test/java/data_access/account/SupabaseSavedMoviesDataAccessObjectTest.java`,
-`src/test/java/interface_adapter/movie_api/MovieSessionSourceTest.java`, and
-`src/test/java/app/MovieSupabaseBackendTest.java` exercise transport, proxy, session, and saved-row
-contracts using local HTTP fixtures. No project account files or real credentials are used.
-
-Feature regression tests include `SupabaseSavedMovieHttpIntegrationTest`,
-`SupabaseSessionExpiryTest`, `SupabaseCommunityPersistenceIntegrationTest`,
-`CommunityCloudFailureViewTest`, and `SupabaseStorageApplicationIntegrationTest`. The last fixture
-uses the actual Swing controls and isolated child applications against a loopback Supabase contract,
-covering cloud save/read/remove, cross-account isolation, restart, warning submission, and rejected
-writes. It does not create hosted test accounts or modify real account files.
-
-Run the focused storage regression suite with:
-
-```sh
-mvn -Pcloud-storage-tests -Dcheckstyle.skip test
-```
-
-The explicit profile limits test compilation/execution to these feature checks and their existing
-regressions. Default builds retain the full test suite and Checkstyle enforcement. The starting
-branch already has legacy account/CSV test constructor/interface mismatches and project-wide
-Checkstyle failures; this change preserves teammates' formatting rather than rewriting their files.
-
-
-Backend tests use Node 24+, a development-only PostgreSQL/WASM engine, and the pinned Edge SDK:
-
-```sh
-npm --prefix supabase/tests ci --ignore-scripts
-npm --prefix supabase/tests test
-```
-
-They execute the migration and owner policies in PostgreSQL, validate quota permissions and
-constraints, and test Edge Function HTTP behavior and the actual SDK wrapper with synthetic
-credentials. Hosted smoke checks also verify live search, details, reports, and anonymous denial
-of saved-movie access. Owner CRUD is verified against local HTTP and PostgreSQL fixtures until
-the account team supplies a real Supabase session; no hosted test accounts are created.
-These tests do not prove hosted multi-instance concurrency.
-
-For future deployment or maintenance by an authorized teammate:
-
-1. The migration `supabase/migrations/20261203011900_movie_backend.sql` is already applied to the
-   configured project. For a new project, review and apply it once using your migration workflow.
-   Check for existing movie objects first; do not reapply an already-applied migration or overwrite
-   a teammate's table/function with the same name. No Auth settings need changing.
-2. In that project's Edge Function Secrets, confirm the provider key is stored as `dtdd` (case
-   sensitive). Keep it there; never send it through chat or commit it.
-3. From this project directory, deploy only this function:
-
-   ```sh
-   supabase functions deploy movie-api --project-ref grjgaxbhxhbtgburzosu --no-verify-jwt
-   ```
-
-   The function itself validates the public publishable key. The gateway JWT check is disabled
-   because a modern publishable key is not a JWT; the owner-only saved table still uses Auth/RLS.
-4. Use the target project's **default public publishable key** (`sb_publishable_...`) in the public
-   application settings. Never use an admin key, a service-role key, a database password, or any
-   Supabase dashboard login credentials there.
-5. After a project change, replace the public URL and matching key together, then
-   run `DDD_LIVE_TEST=true mvn clean verify spotless:check` to verify the configured API, panel,
-   temporary local persistence, and credential-free packaged application against that deployment.
+- **Movie API integration on twang:** `AppBuilder.addSearchMovieUseCase()` installs live movie search and selected details. [MovieJsonOutput](src/main/java/interface_adapter/movie_api/MovieJsonOutput.java) provides movie search and details as JSON using API field names. [MovieMetadataPanel](src/main/java/view/MovieMetadataPanel.java) is a reusable Swing details panel.
+- **API credential:** The DTDD key is stored in the Supabase `movie-api` Edge Function secret named `dtdd`. The application contains public connection settings (`src/main/resources/movie-supabase.properties`).
+- **Profile pictures:** Pictures are stored locally in `profile_pictures/` and do not synchronize across devices.

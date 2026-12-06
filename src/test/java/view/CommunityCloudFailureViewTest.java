@@ -121,7 +121,7 @@ class CommunityCloudFailureViewTest {
           assertEquals("Keep these edits", store.saved.get(0).getDescription());
           view.openSubmitForm();
           assertEquals("", text(view).getText());
-          assertFalse(button(view, "Undo").isEnabled());
+          assertFalse(((WarningDescriptionEditor) text(view)).undoAction().isEnabled());
         });
   }
 
