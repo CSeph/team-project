@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import data_access.supabase.SupabaseAuthDataAccessObject;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import data_access.movie.InMemoryMovieDataAccessObject;
@@ -553,7 +554,8 @@ class SupabaseStorageApplicationIntegrationTest {
         button(loginView, "Log In").doClick();
       });
       await(() -> all(loginView, JLabel.class).stream()
-          .anyMatch(label -> "Invalid login credentials".equals(label.getText())));
+          .anyMatch(label -> SupabaseAuthDataAccessObject.INCORRECT_CREDENTIALS
+              .equals(label.getText())));
       assertTrue(loginView.isVisible());
       assertFalse(searchView.isVisible());
       login(application, "Alice");
