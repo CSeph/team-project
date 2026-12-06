@@ -1,0 +1,251 @@
+@startuml
+!pragma layout smetana
+title Use Case 6 - View Movie Details (Selected Members)
+left to right direction
+scale max 3800 width
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam classBackgroundColor #FFFFFF
+skinparam classBorderColor #52616B
+skinparam ArrowColor #52616B
+hide empty members
+
+' Editable PlantUML class source; the installed IntelliJ PlantUML plugin renders it.
+' Selected members are copied from current Java declarations; unrelated use cases
+' and Swing layout helpers are intentionally omitted. No protected members are
+' declared in the selected classes. Interface methods are public in Java.
+
+package "Frameworks & Drivers" as Frameworks #E8F4FA {
+  class "javax.swing.JPanel" as JPanel <<Swing>>
+
+  class "view.MovieMetadataPanel" as Panel <<final; OUTPUT 2>> {
+    - viewModel: MovieMetadataViewModel
+    - input: MovieDetailsInputBoundary
+    + MovieMetadataPanel(viewModel: MovieMetadataViewModel, input: MovieDetailsInputBoundary)
+    + showMovie(id: String): void
+    + setBackAction(action: Runnable): void
+    + setCommunityActions(addWarning: Consumer<String>, viewWarnings: Consumer<String>): void
+    - refresh(): void
+    {static} - metadataText(movie: Movie): String
+  }
+
+  class "data_access.supabase.SupabaseHttpClient" as Http <<final>> {
+    - httpClient: HttpClient
+    - baseUrl: String
+    - apiKey: String
+    + request(method: String, relativePath: String, accessToken: String, body: String, prefer: String): HttpResponse<String>
+  }
+}
+
+package "Interface Adapters" as Adapters #E8F5E9 {
+  class "interface_adapter.movie_details.MovieMetadataController" as Controller <<final; Decorator>> {
+    - useCases: Function<MovieDetailsOutputBoundary, MovieDetailsInputBoundary>
+    - viewModel: MovieMetadataViewModel
+    - worker: Executor
+    - ui: Executor
+    - revision: AtomicLong
+    + execute(id: String): void
+    - publish(request: long, update: Runnable): void
+  }
+
+  class "interface_adapter.movie_details.MovieMetadataPresenter" as Presenter <<final>> {
+    - viewModel: MovieMetadataViewModel
+    + prepareSuccessView(output: MovieDetailsOutputData): void
+    + prepareFailView(message: String): void
+  }
+
+  class "interface_adapter.movie_details.MovieMetadataViewModel" as Model <<final; Observer subject>> {
+    - listeners: List<Runnable>
+    - movie: Movie
+    - errorMessage: String
+    - loading: boolean
+    + addListener(listener: Runnable): void
+    + getMovie(): Movie
+    + getErrorMessage(): String
+    + isLoading(): boolean
+    + beginLoading(): void
+    + showMovie(value: Movie): void
+    + showError(message: String): void
+    - notifyListeners(): void
+  }
+
+  class "data_access.movie.SupabaseMovieDataAccessObject" as Movies <<final; Adapter>> {
+    - http: SupabaseHttpClient
+    - endpoint: String
+    + getMovie(id: String): Movie
+    - request(action: String, parameter: String, value: String): String
+  }
+
+  class "data_access.movie.MovieJsonMapper" as Mapper <<final>> {
+    - MovieJsonMapper()
+    {static} + fromApi(item: JSONObject, ratings: JSONArray, warningFailure: String): Movie
+    {static} + fromSearchApi(item: JSONObject): Movie
+  }
+
+  interface "interface_adapter.movie_api.MovieJsonOutput" as JsonOutput <<OUTPUT 1>> {
+    + search(query: String): JSONObject
+    + details(id: String): JSONObject
+  }
+
+  class "interface_adapter.movie_api.MovieJsonService" as JsonService <<final; Facade>> {
+    - details: Function<MovieDetailsOutputBoundary, MovieDetailsInputBoundary>
+    + search(query: String): JSONObject
+    + details(id: String): JSONObject
+    {static} - jsonValue(value: Object): Object
+  }
+
+  class "MovieJsonService.Capture" as Capture <<private static nested>> {
+    - value: JSONObject
+    - error: String
+    - code: String
+    + prepareSuccessView(output: MovieDetailsOutputData): void
+    + prepareFailView(message: String): void
+    + prepareFailure(failureCode: String, message: String): void
+    - result(): JSONObject
+  }
+}
+
+package "Application Business Rules - use_case.movie_details" as Application #FFF0DA {
+  interface "MovieDetailsInputBoundary" as Input {
+    + execute(id: String): void
+  }
+
+  interface "MovieDetailsOutputBoundary" as Output {
+    + prepareSuccessView(output: MovieDetailsOutputData): void
+    + prepareFailView(message: String): void
+    + prepareFailure(code: String, message: String): void
+  }
+
+  interface "MovieDetailsDataAccessInterface" as Data {
+    + getMovie(id: String): Movie
+  }
+
+  class "MovieDetailsInteractor" as Interactor <<final>> {
+    - movies: MovieDetailsDataAccessInterface
+    - output: MovieDetailsOutputBoundary
+    + MovieDetailsInteractor(movies: MovieDetailsDataAccessInterface, output: MovieDetailsOutputBoundary)
+    + execute(id: String): void
+  }
+
+  class "MovieDetailsOutputData" as Dto <<final; DTO>> {
+    - movie: Movie
+    + MovieDetailsOutputData(movie: Movie)
+    + getMovie(): Movie
+  }
+}
+
+package "Enterprise Business Rules - entity.movie" as Enterprise #FFF8D5 {
+  class Movie {
+    - id: String
+    - title: String
+    - releaseYear: int
+    - posterUrl: String
+    - genres: List<String>
+    - overview: String
+    - apiData: Map<String, Object>
+    - warnings: List<MovieWarning>
+    - warningFetchMessage: String
+    + getId(): String
+    + getTitle(): String
+    + getReleaseYear(): int
+    + getPosterUrl(): String
+    + getGenres(): List<String>
+    + getOverview(): String
+    + getApiData(): Map<String, Object>
+    + getWarnings(): List<MovieWarning>
+    + getWarningFetchStatus(): String
+    + getWarningFetchMessage(): String
+  }
+
+  class MovieWarning <<final>> {
+    - topicName: String
+    - description: String
+    - startMillis: Long
+    - endMillis: Long
+    - severity: Integer
+    + getTopicName(): String
+    + getDescription(): String
+    + getStartMillis(): Long
+    + getEndMillis(): Long
+    + getSeverity(): Integer
+  }
+}
+
+Panel --|> JPanel : extends
+Panel --> Input : input / execute(String id)
+Panel --> Model : viewModel / addListener(this::refresh)
+Controller ..|> Input : implements
+Interactor ..|> Input : implements
+Controller --> Model : viewModel / guarded UI updates
+Controller ..> Presenter : creates; forwards latest result
+Controller ..> Output : creates anonymous request callback
+Presenter ..|> Output : implements
+Presenter --> Model : viewModel / showMovie or showError
+Model --> "0..1" Movie : movie / current selection
+Interactor --> Data : movies / getMovie(id)
+Interactor --> Output : output / success DTO or failure
+Interactor ..> Dto : creates on success
+Dto --> "1" Movie : movie / getMovie()
+Movies ..|> Data : implements
+Movies --> Http : http / request(GET, ...)
+Movies ..> Mapper : fromApi(JSONObject, JSONArray, failure)
+Mapper ..> Movie : constructs immutable metadata
+Mapper ..> MovieWarning : constructs validated reports
+Movie --> "0..*" MovieWarning : warnings
+JsonService ..|> JsonOutput : implements
+JsonService ..> Input : details factory / execute(id)
+JsonService ..> Capture : creates one per call; result(): JSONObject
+Capture ..|> Output : implements
+Capture ..> Dto : reads getMovie().getApiData()
+
+note bottom of Panel
+  OUTPUT 2: embeddable JPanel. MovieFeature installs search/profile
+  selection callbacks, switches the card and calls showMovie(id).
+  Constructor injection accepts the application input interface.
+end note
+
+note bottom of Controller
+  app.MovieApiFactory.details(output) supplies a fresh interactor.
+  A request-specific anonymous output callback checks revision
+  before calling the presenter on the UI executor; older results
+  cannot replace the latest selection. Callback is not a field.
+end note
+
+note bottom of JsonService
+  OUTPUT 1: MovieApiFactory.jsonOutput() returns MovieJsonOutput.
+  details(id) returns a fresh JSONObject of native provider fields
+  captured through the same application ports; business entities
+  and interactors have no dependency on org.json or Swing.
+  Capture also implements the search output port (not shown).
+end note
+
+note bottom of Movies
+  HTTP JSON: movie-api?action=details&id=..., then action=ratings.
+  The Edge Function reads secret dtdd server-side and calls DTDD;
+  the desktop receives JSON, never the private DTDD credential.
+  HTTP/IO failures become application exceptions. Optional report
+  failure retains metadata with report-unavailable status.
+  The DAO also implements the search data port (not shown).
+end note
+
+note bottom of Output
+  prepareFailure(code, message) has a default body forwarding
+  to prepareFailView(message). JSON Capture overrides it to retain
+  typed failure codes; the Swing callback displays the message.
+end note
+
+legend bottom left
+  |= Notation |= Meaning |
+  | + / - | Public / private Java member |
+  | # / ~ | Protected / package member (none selected here) |
+  | {static} | Static member |
+  | solid line + hollow triangle | Extends a superclass |
+  | dashed line + hollow triangle | Implements an interface |
+  | solid arrow | Navigable field association |
+  | dashed arrow | Uses/calls/creates dependency |
+  | 0..1 / 0..* / 1 | Optional / many / exactly one referenced value |
+  Class members are selected, not exhaustive. No ownership diamonds
+  are inferred from injected fields. Colors identify Clean Architecture.
+endlegend
+@enduml

@@ -1,74 +1,76 @@
 # Movie use-case diagrams
 
-These diagrams describe the current implementation of Toby's three use cases in
-the project README. They document existing code; they do not add application
-behavior.
+Each use case has a **class diagram** and a separate **sequence diagram**. All six
+files are editable PlantUML (`.puml`) sources for the PlantUML Integration plugin
+installed in IntelliJ. The previous native XML `.uml` files have been replaced.
 
-| Use case | IntelliJ native class diagram (XML source) | Sequence diagram (PlantUML source) |
+| Use case | Class diagram: boxes, members and relationships | Sequence diagram: ordered runtime calls |
 | --- | --- | --- |
-| 6. View Movie Details | [06-view-movie-details.uml](06-view-movie-details.uml) | [06-view-movie-details-sequence.puml](06-view-movie-details-sequence.puml) |
-| 7. Add Movie to Saved Movies | [07-add-saved-movie.uml](07-add-saved-movie.uml) | [07-add-saved-movie-sequence.puml](07-add-saved-movie-sequence.puml) |
-| 8. Remove Saved Movie from Profile | [08-remove-saved-movie.uml](08-remove-saved-movie.uml) | [08-remove-saved-movie-sequence.puml](08-remove-saved-movie-sequence.puml) |
+| 6. View Movie Details | [06-view-movie-details-class.puml](06-view-movie-details-class.puml) | [06-view-movie-details-sequence.puml](06-view-movie-details-sequence.puml) |
+| 7. Add Movie to Saved Movies | [07-add-saved-movie-class.puml](07-add-saved-movie-class.puml) | [07-add-saved-movie-sequence.puml](07-add-saved-movie-sequence.puml) |
+| 8. Remove Saved Movie from Profile | [08-remove-saved-movie-class.puml](08-remove-saved-movie-class.puml) | [08-remove-saved-movie-sequence.puml](08-remove-saved-movie-sequence.puml) |
 
 ## Open in IntelliJ IDEA
 
-Open the project and let Java indexing finish, then open a `.uml` file from the
-Project tool window. It uses IntelliJ's bundled **Diagrams** plugin and Java
-diagram provider (`<ID>JAVA</ID>`), not PlantUML. The XML lists existing Java
-class/interface names, positions, attached notes, and display settings. IntelliJ
-derives members and relationships from the project's Java source; the empty
-`<edges />` element supplies no custom edge routes and does not hide relationships.
-Public members are selected initially to keep the diagrams readable. Use the
-diagram's member controls to show more, and **Fit Content** to see all nodes.
-See [IntelliJ's class diagram documentation](https://www.jetbrains.com/help/idea/class-diagram.html).
+Open a **`-class.puml`** file and display the PlantUML preview to see the class
+boxes, attributes and operations. Open its **`-sequence.puml`** companion to see
+lifelines and messages. PlantUML supports both diagram types; their declarations
+determine what is drawn.
 
-The bundled Java diagram provider does not supply sequence diagrams. Open each
-`.puml` file with the **PlantUML Integration** plugin already installed on this
-laptop to see its preview. These three files are explicitly a plugin fallback,
-not native IntelliJ diagram XML. All six artifacts remain editable source files;
-no generated pictures are included.
+The class sources specify `!pragma layout smetana`, PlantUML's Java layout engine.
+They render locally without installing Graphviz or registering XML schemas. This
+matters on this laptop because the standalone default renderer reports that the
+`dot` executable is missing. These files use the PlantUML plugin rather than
+IntelliJ's native Java diagram XML viewer.
 
-## Layers and relationships
+## Reading the class diagrams
 
-Each native class has an attached note identifying its Clean Architecture layer
-and the methods/data involved. The inspected native Java `.uml` format does not
-persist custom layer backgrounds or custom relationship captions. Its arrows
-show source dependencies and interface realizations, rather than runtime order.
-Anonymous request-output adapters and method-reference callbacks are explained
-in notes; they are not invented as named Java classes. Ordered method calls,
-payloads, asynchronous execution and failure paths appear in the sequence files.
+Classes and interfaces contain the fields and operations relevant to that use
+case, with names, parameter/return types and declared visibility checked against
+the Java source. Unrelated Swing layout helpers and other features are omitted
+to keep the diagrams readable. No protected members are invented where the Java
+classes declare none.
 
-The sequence diagrams use these layer colors:
+| Notation | Meaning |
+| --- | --- |
+| `+` | Public; interface operations are public implicitly in Java |
+| `-` | Private |
+| `#` | Protected |
+| `~` | Package visibility |
+| `Child --\|> Parent` | Extends: solid line, hollow triangle |
+| `Implementation ..\|> Interface` | Implements: dashed line, hollow triangle |
+| `Owner --> Dependency` | Association through a stored reference |
+| `Caller ..> Dependency` | Uses/calls/creates: dashed dependency arrow |
 
-| Layer | Color | Responsibilities shown |
-| --- | --- | --- |
-| Frameworks & Drivers | Blue `#E8F4FA` | Swing views, composition, HTTP transport, hosted services/database |
-| Interface Adapters | Green `#E8F5E9` | Controllers, presenters, view models, JSON mapping, Supabase data adapters, session port |
-| Application Business Rules | Orange `#FFF0DA` | Interactors, input/output/data-access interfaces and response DTOs |
-| Enterprise Business Rules | Yellow `#FFF8D5` payload notes | Immutable `entity.movie.Movie` values exchanged between layers |
+Arrow captions name the relationship and, where useful, the interface method or
+data exchanged (`String`, `Movie`, response DTOs, `List<Movie>`, `JSONObject`, or
+HTTP JSON). Callback wiring is distinguished from stored controller references.
+Anonymous request-specific output adapters are described in notes.
 
-UC6 identifies both reusable outputs: **OUTPUT 1** is
-`MovieApiFactory.jsonOutput()` -> `MovieJsonOutput.details(String)` -> a fresh
-`JSONObject` with native provider fields; **OUTPUT 2** is the existing
-`MovieMetadataPanel` (`JPanel`). The JSON facade is an alternative consumer of the
-same details use case, not a required step inside the Swing flow. The Edge
-function reads `dtdd` server-side; it returns movie JSON, never the API key.
+Both diagram types identify the Clean Architecture layers with these colors:
 
-UC7 and UC8 share `SavedMoviesInputBoundary`, `SavedMoviesInteractor`,
-`SavedMoviesDataAccessInterface` and `SavedMoviesOutputBoundary`. Their sequence
-diagrams distinguish the save POST from the owner-filtered removal DELETE,
-followed by a GET confirming membership before updating the views. Account and
-request guards prevent results being displayed under a different active account.
-Mutation and readback are separate requests: a readback failure reports an error
-and retains the last confirmed UI collection; it does not roll back a successful
-write. Both existing profile callbacks and the details-page button are shown.
+| Layer | Background |
+| --- | --- |
+| Frameworks & Drivers | Blue `#E8F4FA` |
+| Interface Adapters | Green `#E8F5E9` |
+| Application Business Rules | Orange `#FFF0DA` |
+| Enterprise Business Rules | Yellow `#FFF8D5` |
+
+UC6 labels the two reusable outputs: `MovieJsonOutput.details(String)` returns a
+fresh native-field `JSONObject`, and `MovieMetadataPanel` is the embeddable Swing
+`JPanel`. The JSON facade invokes the same details use case as an alternative
+consumer. The Supabase Edge function uses the DTDD secret server-side and returns
+movie data.
+
+UC7 and UC8 use the shared saved-movie input, output and persistence interfaces.
+The sequences show captured account/session guards, save POST or removal DELETE,
+verification GET, confirmed UI updates and failures. Mutation and verification
+are separate requests; a failed readback does not roll back a successful write.
 
 ## Verification
 
-- Each native XML document is parsed and its class/interface names and note
-  targets checked against the current Java source. Its format/settings were
-  checked against the installed IntelliJ Java diagram serializer. Visual opening
-  in the IDE has not been verified in this task.
-- All three sequence sources pass the installed PlantUML syntax check.
-- `mvn validate` reports **0 Checkstyle violations**. No Java, test, build or
-  Checkstyle configuration files were changed for these diagrams.
+All six PlantUML sources are syntax-checked and locally rendered with the
+installed PlantUML engine. Class-diagram renders are also visually reviewed.
+Temporary rendered previews are kept outside the repository; this folder stores
+source files only. No application Java, tests, or build configuration are changed
+by this diagram correction.
