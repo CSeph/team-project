@@ -213,6 +213,8 @@
                                 <include>**/data_access/account/*SavedMovies*Test.java</include>
                                 <include>**/data_access/profile/SavedMovies*Test.java</include>
                                 <include>**/data_access/supabase/SupabaseMovie*Test.java</include>
+                                <include>**/data_access/supabase/SupabaseHttpClientTest.java</include>
+                                <include>**/data_access/supabase/BoundedResponseBodySubscriberTest.java</include>
                                 <include>**/data_access/supabase/SupabaseSavedMovieHttpIntegrationTest.java</include>
                                 <include>**/data_access/supabase/SupabaseSessionExpiryTest.java</include>
                                 <include>**/data_access/supabase/SupabaseConfigTest.java</include>

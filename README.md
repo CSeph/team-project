@@ -568,6 +568,21 @@ with `DDD_LIVE_TEST=true` and only read movie data. Test Javadocs describe each 
 
 For the read-only live search/metadata check alone, run
 `DDD_LIVE_TEST=true mvn -Dcheckstyle.skip -Dtest=MovieApiLiveEndToEndTest test`.
+
+In IntelliJ, select **Movie API Live Tests** in the run dropdown and click **Run**. The shared
+configuration is `.run/Movie_API_Live_Tests.run.xml`; it sets `DDD_LIVE_TEST=true` and runs Maven
+`verify` for the live movie test and packaged-application checks. Maven creates the application JAR
+before those packaging checks execute. This configuration uses the project's SDK and bundled public
+Supabase settings, requires internet access, and performs read-only hosted movie requests.
+
+JUnit reports the live tests as **aborted/skipped** when `DDD_LIVE_TEST=true` is absent: their
+`assumeTrue` guard deliberately avoids external requests during ordinary local tests. This is not a
+failed assertion or evidence that the API is disconnected. For an existing JUnit run configuration,
+open **Run → Edit Configurations → Environment variables**, add `DDD_LIVE_TEST=true`, then rerun.
+The packaged-application test should be run through the Maven configuration above, because it also
+needs the built JAR and the `movie.application.jar` property supplied by Maven Failsafe. Setting
+`-DDDD_LIVE_TEST=true` as a VM option does not set the environment variable these tests read.
+
 The existing database/Edge Function tests under `supabase/tests/` additionally execute the saved-movie
 schema, ownership policies, duplicate handling, and cascading account deletion in an isolated local
 PostgreSQL engine. They do not modify the hosted database.
@@ -576,10 +591,11 @@ The focused profile selects which tests execute; all test sources still compile.
 the default full suite or project Checkstyle configuration. `-Dcheckstyle.skip` allows functional
 checks to run independently of existing project-wide style violations.
 
-The default full suite also runs `SupabaseHttpClientTest`. Its transport hardening assertions remain
-enabled: the current shared client does not satisfy all credential/header validation, response-size,
-and port-range checks. These production issues are reported by those tests rather than hidden by
-changing their expected security outcomes; the movie profile covers the feature adapters separately.
+The movie profile and default full suite both run `SupabaseHttpClientTest` and
+`BoundedResponseBodySubscriberTest`. The shared client validates credentials, header characters,
+and port ranges before HTTP. It cancels responses larger than eight MiB with an `IOException`,
+which existing data-access adapters handle through their failure paths. No regression tests were
+removed to resolve the former transport failures.
 The current `SupabaseMovieDataAccessObject` also prints raw proxy responses to the console; the
 exception-sanitization tests do not establish that application logs are sanitized.
 
@@ -712,9 +728,8 @@ mvn -Pcloud-storage-tests -Dcheckstyle.skip test
 
 The explicit profile limits test compilation/execution to these feature checks and their existing
 regressions. Default builds retain the full test suite and Checkstyle enforcement. All test sources
-now compile against the current interfaces. The default full suite still reports the shared-client
-hardening failures described above, and project-wide Checkstyle violations remain outside the
-updated movie tests.
+now compile against the current interfaces, including the shared-client hardening regressions.
+Project-wide Checkstyle violations remain outside the updated movie tests and transport files.
 
 
 Backend tests use Node 24+, a development-only PostgreSQL/WASM engine, and the pinned Edge SDK:

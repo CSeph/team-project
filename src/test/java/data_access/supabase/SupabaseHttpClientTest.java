@@ -1,5 +1,6 @@
 package data_access.supabase;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -455,6 +456,113 @@ class SupabaseHttpClientTest {
     } finally {
       Thread.interrupted();
     }
+  }
+
+  /**
+   * Scenario: nonempty whitespace or controls must not be mistaken for an omitted credential.
+   *
+   * <ul>
+   *   <li>Input: a credential consisting of spaces, controls, DEL, or an embedded space.
+   *   <li>Action: supplies it as a user token and as the configured public client key.
+   *   <li>Output: validation rejects it before HTTP without reflecting the supplied text.
+   * </ul>
+   *
+   * @param invalid malformed credential supplied by the fixture
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {" ", "\t", "\n", "\r", "\u0000", "\u007f", "token space"})
+  void nonemptyInvalidCredentialsCannotBecomePublicFallbackRequests(String invalid) {
+    final IllegalArgumentException failure =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> transport().request("GET", "rest/v1/movie_saved_items", invalid, null, null));
+    assertFalse(failure.getMessage().chars().anyMatch(value -> value < 32 || value > 126));
+    if (invalid.length() > 1) {
+      assertFalse(failure.getMessage().contains(invalid));
+    }
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new SupabaseHttpClient(HttpClient.newHttpClient(), project, invalid));
+    assertEquals(0, requests.get());
+  }
+
+  /**
+   * Scenario: valid Prefer syntax retains its ASCII spacing when header validation is tightened.
+   *
+   * <ul>
+   *   <li>Input: a public client key, opaque fixture token, and two comma-separated preferences.
+   *   <li>Action: sends a JSON write with a space after the preference separator.
+   *   <li>Output: the exact header and captured user token reach the selected project.
+   * </ul>
+   */
+  @Test
+  void validPreferenceSpacingAndOpaqueUserTokensRemainUsable() throws Exception {
+    final String preference = "resolution=merge-duplicates, return=minimal";
+    transport().request("POST", "rest/v1/movie_saved_items", "alice-test-token", "{}", preference);
+    assertEquals(preference, prefer.get());
+    assertEquals("Bearer alice-test-token", authorization.get());
+    assertEquals(1, requests.get());
+  }
+
+  /**
+   * Scenario: a public opaque key can coincidentally contain a word used in secret-key names.
+   *
+   * <ul>
+   *   <li>Input: a publishable key whose opaque suffix contains the substring secret.
+   *   <li>Action: constructs the client and issues a public request.
+   *   <li>Output: prefix/role screening preserves the public credential without a false rejection.
+   * </ul>
+   */
+  @Test
+  void publishableOpaqueKeySuffixDoesNotDetermineItsPrivilege() throws Exception {
+    final String publishable = "sb_publishable_secret_is_only_an_opaque_fixture_suffix";
+    new SupabaseHttpClient(HttpClient.newHttpClient(), project, publishable)
+        .request("GET", "rest/v1/movie_saved_items", null, null, null);
+    assertEquals(publishable, key.get());
+    assertEquals("Bearer " + publishable, authorization.get());
+    assertEquals(1, requests.get());
+  }
+
+  /**
+   * Scenario: URI parsing fails before origin validation when configuration contains unsafe text.
+   *
+   * <ul>
+   *   <li>Input: malformed string URLs containing user-information or an invalid escape.
+   *   <li>Action: invokes the existing string-based constructor.
+   *   <li>Output: a generic configuration error omits the URL and no request is sent.
+   * </ul>
+   *
+   * @param invalid malformed project URL supplied by the fixture
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"https://user:credential@bad host", "https://example.com/%private"})
+  void malformedStringOriginsDoNotExposeConfigurationInParserErrors(String invalid) {
+    final IllegalArgumentException failure =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> new SupabaseHttpClient(invalid, "sb_publishable_test-only"));
+    assertFalse(failure.getMessage().contains(invalid));
+    assertNull(failure.getCause());
+    assertEquals(0, requests.get());
+  }
+
+  /**
+   * Scenario: rejecting invalid port ranges must retain valid explicit port boundaries.
+   *
+   * <ul>
+   *   <li>Input: secure project origins with the lowest or highest valid explicit port.
+   *   <li>Action: validates configuration without making a request.
+   *   <li>Output: both origins remain usable and the fixture receives no network traffic.
+   * </ul>
+   *
+   * @param port valid inclusive port boundary
+   */
+  @ParameterizedTest
+  @ValueSource(ints = {1, 65535})
+  void validExplicitPortBoundariesRemainConfigurable(int port) {
+    assertDoesNotThrow(
+        () -> new SupabaseHttpClient("https://example.com:" + port, "sb_publishable_test-only"));
+    assertEquals(0, requests.get());
   }
 
   private SupabaseHttpClient transport() {
