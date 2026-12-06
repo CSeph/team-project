@@ -529,12 +529,11 @@ The shared Supabase database has tables for categories, warnings, and comments. 
 ## How to Run
 
 Open `pom.xml` as a Maven project in IntelliJ and select a Java SDK version 11 or newer.
-Select **Main (Supabase)** from the run configuration dropdown and click Run. The shared
-configuration is `.run/Main_Supabase.run.xml`; it uses the bundled public project settings.
+Open `src/main/java/app/Main.java` and click the Run arrow beside `main` to start the application.
 
-Running `app.Main` directly also works without manually entering environment variables:
-`SupabaseConfig` loads the existing `movie-supabase.properties` resource. Deployment overrides
-remain available through `SUPABASE_URL` and `SUPABASE_KEY` (or `SUPABASE_PUBLISHABLE_KEY`).
+`SupabaseConfig` loads the existing `movie-supabase.properties` resource without manually entering
+environment variables. Deployment overrides remain available through `SUPABASE_URL` and
+`SUPABASE_KEY` (or `SUPABASE_PUBLISHABLE_KEY`).
 Users need an account in this application for private account features; they do not need a
 Supabase dashboard account, an IntelliJ database connection, or the provider's private API key.
 

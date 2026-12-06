@@ -3,8 +3,9 @@
 Maven checks every Java source under `src/main/java` and `src/test/java` during `validate`.
 The project pins Checkstyle **10.26.1**, Google rules, and Google Java Format **1.17.0**.
 Checkstyle warnings fail the build. Spotless checks both production and test sources; a normal
-build never rewrites files. `checkstyle-suppressions.xml` is intentionally empty: there is no
-per-file legacy baseline or blanket source exclusion.
+build never rewrites files. `checkstyle-suppressions.xml` contains one narrow `SummaryJavadoc`
+exception for tags-only method documentation in the movie-details and saved-movies use cases.
+There is no per-file legacy baseline or blanket source exclusion.
 
 The documented naming adaptation allows the team's established package underscores
 (`data_access`, `interface_adapter`, and `use_case`). This avoids breaking existing Java package
@@ -16,20 +17,15 @@ rules**, rather than claiming an entirely unmodified Google configuration.
 `google_checks.xml` references Checkstyle's configuration DTD. An IntelliJ “URI is not registered”
 message concerns XML schema resolution; it is separate from Java style violations.
 
-The project now includes exact DTD copies from the pinned Checkstyle JAR under `dtds/`. The
-project's `.idea/misc.xml` maps their HTTPS, HTTP, and public identifiers to these local files.
-The mappings keep XML validation enabled and work without downloading a schema. Reload or reopen
-the project if IntelliJ still displays a cached warning.
+The pinned Checkstyle dependency already bundles and resolves these DTDs during Maven checks,
+so the repository does not need separate copies or project-level schema mappings. IntelliJ may
+still ask to resolve an external XML resource; use its **Fetch external resource** action when
+needed. This editor warning does not indicate that the application or Maven checks are broken.
 
 In IntelliJ **Settings → Tools → Checkstyle**, confirm engine **10.26.1**, **All sources including
 tests**, and the single active **CSC207 Project Google Checks** configuration. The portable
 `.idea/checkstyle-idea.xml` uses the same repository rules as Maven. Each teammate installs the
 CheckStyle-IDEA plugin on their own computer; Maven enforcement does not depend on that plugin.
-
-If necessary, inspect **Settings → Languages & Frameworks → Schemas and DTDs**. The Checkstyle
-configuration URI should resolve to `code/checkstyle/dtds/configuration_1_3.dtd`, and the suppression
-URI to `code/checkstyle/dtds/suppressions_1_2.dtd`. Register the local file rather than ignoring the URI
-or disabling XML inspections. Existing project SDK and Maven settings are preserved by the mapping.
 
 ## Run the quality gate
 
@@ -66,8 +62,8 @@ constraints, and account-deletion behavior using an isolated local PostgreSQL en
 
 1. Record the commit with `git rev-parse HEAD` and show `git status --short` so the tested revision
    and any uncommitted changes are clear.
-2. Show the pinned configuration in `pom.xml`, the empty suppression file, and the fact that both
-   Java source roots are checked. Run the complete quality-gate command without skip flags.
+2. Show the pinned configuration in `pom.xml`, the narrow documented suppression, and the fact that
+   both Java source roots are checked. Run the complete quality-gate command without skip flags.
 3. Show **BUILD SUCCESS**, **zero Checkstyle violations**, the actual test totals, and any skipped
    tests. Save the terminal output with the commit ID and JDK/Maven versions.
 4. Open the machine-readable reports:
@@ -96,7 +92,7 @@ reports even when the build fails. In a demo, open the run for the demonstrated 
 `java-quality-evidence-<commit>` artifact. A workflow file committed locally is not evidence of a
 remote CI run: show an actual completed run after the team chooses to push the branch.
 
-The mapping approach follows [IntelliJ's Schemas and DTDs documentation](https://www.jetbrains.com/help/idea/settings-languages-schemas-and-dtds.html).
+IntelliJ documents XML resource resolution under [Schemas and DTDs](https://www.jetbrains.com/help/idea/settings-languages-schemas-and-dtds.html).
 The rule format follows [Checkstyle configuration documentation](https://checkstyle.org/config.html).
 The action repositories document [checkout](https://github.com/actions/checkout),
 [Java setup](https://github.com/actions/setup-java), and
