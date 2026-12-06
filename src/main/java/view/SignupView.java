@@ -123,11 +123,8 @@ public class SignupView extends JPanel implements SignupViewModelListener {
     buttons.setLayout(new BoxLayout(buttons, BoxLayout.Y_AXIS));
     buttons.setBackground(Color.WHITE);
 
-    signUp = new JButton(SignupViewModel.SIGNUP_BUTTON_LABEL);
-    signUp.setBackground(blue);
-    signUp.setForeground(Color.WHITE);
+    signUp = UiTheme.flatButton(new JButton(SignupViewModel.SIGNUP_BUTTON_LABEL), Color.WHITE, blue);
     signUp.setFont(new Font("Arial", Font.BOLD, 15));
-    signUp.setFocusPainted(false);
     signUp.setAlignmentX(Component.CENTER_ALIGNMENT);
     signUp.setMaximumSize(new Dimension(420, 42));
 
