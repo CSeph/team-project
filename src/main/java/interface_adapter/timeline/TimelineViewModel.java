@@ -4,9 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Observable presentation state for UC 7 (View Consolidated Trigger Timeline).
- */
+/** Observable presentation state for UC 7 (View Consolidated Trigger Timeline). */
 public class TimelineViewModel {
   public static final String VIEW_NAME = "trigger timeline";
 
@@ -40,9 +38,7 @@ public class TimelineViewModel {
     this.state = Objects.requireNonNull(state, "state must not be null");
   }
 
-  /**
-   * Notifies all registered listeners of the latest state.
-   */
+  /** Notifies all registered listeners of the latest state. */
   public void notifyStateChanged() {
     for (Runnable listener : List.copyOf(listeners)) {
       listener.run();

@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import data_access.supabase.SupabaseHttpClient;
-import entity.SeverityThreshold;
 import entity.TriggerCategory;
 import entity.location.TimeSpanLocation;
 import entity.media.MediaTimelineState;
@@ -38,7 +37,9 @@ class SupabaseTimelineDataAccessTest {
   private static final TriggerCategory VIOLENCE = new TriggerCategory("violence", "Violence");
   private static final String COMMUNITY_WARNING_ID = "de45ab23-7db7-47d1-80b5-6a8c499d521c";
   private static final String COMMUNITY_WARNING =
-      "[{\"id\":\"" + COMMUNITY_WARNING_ID + "\",\"media_id\":\"m-1\",\"author_id\":\"alice\","
+      "[{\"id\":\""
+          + COMMUNITY_WARNING_ID
+          + "\",\"media_id\":\"m-1\",\"author_id\":\"alice\","
           + "\"description\":\"Fight in hallway\",\"severity\":\"MEDIUM\","
           + "\"start_seconds\":60,\"end_seconds\":90,"
           + "\"community_trigger_categories\":{\"name\":\"violence\","
@@ -130,8 +131,7 @@ class SupabaseTimelineDataAccessTest {
     assertNotNull(warning);
     assertEquals(COMMUNITY_WARNING_ID, warning.getContributingWarningIds().get(0));
     assertEquals("Fight in hallway", warning.getDescription());
-    assertEquals(
-        warning.getId(), dao.getConsolidatedWarning(COMMUNITY_WARNING_ID).getId());
+    assertEquals(warning.getId(), dao.getConsolidatedWarning(COMMUNITY_WARNING_ID).getId());
     final List<TriggerWarningEntry> entries =
         dao.getEntriesByIds(warning.getMediaId(), warning.getContributingWarningIds());
     assertEquals(1, entries.size());
@@ -217,10 +217,7 @@ class SupabaseTimelineDataAccessTest {
 
   private void timelineRows(HttpExchange exchange) throws IOException {
     if ("GET".equals(exchange.getRequestMethod())) {
-      respond(
-          exchange,
-          200,
-          timelineExists ? "[{\"out_of_date\":" + outOfDate + "}]" : "[]");
+      respond(exchange, 200, timelineExists ? "[{\"out_of_date\":" + outOfDate + "}]" : "[]");
       return;
     }
     final String body =

@@ -124,8 +124,9 @@ public final class MovieReportsPanel extends JPanel {
     heading.setLayout(new BoxLayout(heading, BoxLayout.Y_AXIS));
     heading.setOpaque(false);
     final JLabel title = UiTheme.label("Does the Dog Die? Reports", Font.BOLD, 19f, UiTheme.NAVY);
-    final JLabel subtitle = UiTheme.label(
-        "External trigger reports from Does the Dog Die", Font.PLAIN, 13f, UiTheme.MUTED);
+    final JLabel subtitle =
+        UiTheme.label(
+            "External trigger reports from Does the Dog Die", Font.PLAIN, 13f, UiTheme.MUTED);
     title.setAlignmentX(LEFT_ALIGNMENT);
     subtitle.setAlignmentX(LEFT_ALIGNMENT);
     heading.add(title);
@@ -142,9 +143,10 @@ public final class MovieReportsPanel extends JPanel {
     reports.getTableHeader().setFont(UiTheme.font(Font.BOLD, 12f));
     reports.setGridColor(new java.awt.Color(232, 236, 243));
     setBackground(UiTheme.CARD);
-    setBorder(BorderFactory.createCompoundBorder(
-        BorderFactory.createLineBorder(new java.awt.Color(220, 226, 236)),
-        BorderFactory.createEmptyBorder(UiTheme.PAD, UiTheme.PAD, UiTheme.PAD, UiTheme.PAD)));
+    setBorder(
+        BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new java.awt.Color(220, 226, 236)),
+            BorderFactory.createEmptyBorder(UiTheme.PAD, UiTheme.PAD, UiTheme.PAD, UiTheme.PAD)));
     add(new JScrollPane(reports), BorderLayout.CENTER);
   }
 

@@ -66,8 +66,7 @@ class SmartWarningConsolidatorTest {
             "u1",
             "community",
             List.of(
-                new WarningReview(
-                    "r1", "e1", "reviewer", TimingReview.GOOD, null, null, null)));
+                new WarningReview("r1", "e1", "reviewer", TimingReview.GOOD, null, null, null)));
     final TriggerWarningEntry unreviewed =
         new TriggerWarningEntry(
             "e2",
@@ -135,8 +134,7 @@ class SmartWarningConsolidatorTest {
 
   @Test
   void keepsDifferentWarningTypesSeparateEvenAtTheSameTime() {
-    final TriggerCategory substanceUse =
-        new TriggerCategory("substance_use", "Substance use");
+    final TriggerCategory substanceUse = new TriggerCategory("substance_use", "Substance use");
     final TriggerWarningEntry substance =
         new TriggerWarningEntry(
             "substance",

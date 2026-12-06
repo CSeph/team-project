@@ -41,35 +41,6 @@ import javax.swing.JScrollPane;
 import javax.swing.JSeparator;
 import javax.swing.JTextArea;
 import javax.swing.ScrollPaneConstants;
-import view.CommunityWarningsView.AccuracyReview;
-import view.CommunityWarningsView.AccuracyReviewAction;
-import view.CommunityWarningsView.TimingReview;
-import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.GridLayout;
-import java.awt.Insets;
-import java.awt.Point;
-import java.util.List;
-import java.util.OptionalInt;
-import java.util.function.Function;
-import java.util.function.Predicate;
-import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
-import javax.swing.ButtonGroup;
-import javax.swing.ButtonModel;
-import javax.swing.JButton;
-import javax.swing.JComponent;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JRadioButton;
-import javax.swing.JScrollPane;
-import javax.swing.JSeparator;
-import javax.swing.JTextArea;
-import javax.swing.ScrollPaneConstants;
 import javax.swing.UIManager;
 import view.CommunityWarningsView.AccuracyReview;
 import view.CommunityWarningsView.AccuracyReviewAction;
@@ -342,9 +313,7 @@ final class WarningDetailsView extends JPanel {
         break;
     }
     final String source =
-        "doesthedogdie".equalsIgnoreCase(warning.getSource())
-            ? "Does the Dog Die"
-            : "A viewer";
+        "doesthedogdie".equalsIgnoreCase(warning.getSource()) ? "Does the Dog Die" : "A viewer";
     metadata.setText(warning.getLocation().formatLocation() + "   ·   " + source);
     metadata.setToolTipText(metadata.getText());
     confidenceScore = ignored -> score;
@@ -356,15 +325,6 @@ final class WarningDetailsView extends JPanel {
     scene.setCaretPosition(0);
     resetReview();
     page.getViewport().setViewPosition(new Point());
-  }
-
-  private void resetReview() {
-    reviewStatus.setText(" ");
-    startTime.clearSelection();
-    endTime.clearSelection();
-    description.clearSelection();
-    severity.clearSelection();
-    submitReview.setEnabled(false);
   }
 
   void display(TriggerWarning warning, String range, Function<String, OptionalInt> score) {
@@ -422,6 +382,15 @@ final class WarningDetailsView extends JPanel {
     }
     resetReview();
     page.getViewport().setViewPosition(new Point());
+  }
+
+  private void resetReview() {
+    reviewStatus.setText(" ");
+    startTime.clearSelection();
+    endTime.clearSelection();
+    description.clearSelection();
+    severity.clearSelection();
+    submitReview.setEnabled(false);
   }
 
   void setDeleteActions(Predicate<String> ownsWarning, Predicate<String> deleteAction) {

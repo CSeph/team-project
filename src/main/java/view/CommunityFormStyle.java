@@ -25,7 +25,8 @@ final class CommunityFormStyle {
     button.setFont(UiTheme.font(Font.BOLD, 14));
     button.setFocusPainted(false);
     button.setBorderPainted(true);
-    button.setBorder(BorderFactory.createCompoundBorder(
+    button.setBorder(
+        BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(primary ? PRIMARY : SECONDARY, 1, true),
             BorderFactory.createEmptyBorder(8, 14, 8, 14)));
     button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));

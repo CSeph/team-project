@@ -6,9 +6,7 @@ import java.util.Objects;
 import java.util.Set;
 import use_case.timeline.ViewTimelineInputBoundary;
 
-/**
- * Controller mediating user timeline actions into UC 7 interactor calls.
- */
+/** Controller mediating user timeline actions into UC 7 interactor calls. */
 public class TimelineController {
   private final ViewTimelineInputBoundary viewTimelineInteractor;
 

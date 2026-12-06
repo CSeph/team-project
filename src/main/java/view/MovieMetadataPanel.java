@@ -12,7 +12,6 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Rectangle;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -133,7 +132,8 @@ public final class MovieMetadataPanel extends JPanel {
     final JButton back = new JButton("Back to search");
     back.addActionListener(event -> backAction.run());
     add(
-        new TopBar("Trigger Warning", UiTheme.flatButton(back, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT)),
+        new TopBar(
+            "Trigger Warning", UiTheme.flatButton(back, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT)),
         BorderLayout.NORTH);
     final JPanel text = new JPanel();
     text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
@@ -314,9 +314,7 @@ public final class MovieMetadataPanel extends JPanel {
       return;
     }
     final Movie movie = viewModel.getMovie();
-    if (movie != null
-        && !viewModel.isLoading()
-        && !movie.getId().equals(lastDisplayedMovieId)) {
+    if (movie != null && !viewModel.isLoading() && !movie.getId().equals(lastDisplayedMovieId)) {
       lastDisplayedMovieId = movie.getId();
       pageBody.getViewport().setViewPosition(new java.awt.Point(0, 0));
     }
@@ -486,13 +484,12 @@ public final class MovieMetadataPanel extends JPanel {
     final Movie movie = viewModel.getMovie();
     if (movie == null || viewModel.isLoading()) {
       lastTimelineMediaId = null;
-    } else if (triggerTimelinePanel != null
-        && !movie.getId().equals(lastTimelineMediaId)) {
+    } else if (triggerTimelinePanel != null && !movie.getId().equals(lastTimelineMediaId)) {
       lastTimelineMediaId = movie.getId();
       final String mediaId = movie.getId();
       final String username = timelineUsername.get();
-      ForkJoinPool.commonPool().execute(
-          () -> triggerTimelinePanel.showTimeline(mediaId, username));
+      pageBody.getViewport().setViewPosition(new java.awt.Point(0, 0));
+      ForkJoinPool.commonPool().execute(() -> triggerTimelinePanel.showTimeline(mediaId, username));
     }
     final boolean canOpenMovie = movie != null && !viewModel.isLoading();
     addWarningButton.setEnabled(canOpenMovie);
@@ -509,11 +506,13 @@ public final class MovieMetadataPanel extends JPanel {
     } else if (viewModel.getErrorMessage() != null) {
       status.setText(plainLabel(viewModel.getErrorMessage()));
     } else if (movie != null && "unavailable".equals(movie.getWarningFetchStatus())) {
-      status.setText(plainLabel(
-          movie.getWarnings().isEmpty()
-              ? "Movie loaded; detailed trigger reports are unavailable. "
-                  + movie.getWarningFetchMessage()
-              : "Detailed trigger reports are unavailable; provider category totals are shown."));
+      status.setText(
+          plainLabel(
+              movie.getWarnings().isEmpty()
+                  ? "Movie loaded; detailed trigger reports are unavailable. "
+                      + movie.getWarningFetchMessage()
+                  : "Detailed trigger reports are unavailable; provider category totals are "
+                      + "shown."));
     } else if (movie != null && "not_requested".equals(movie.getWarningFetchStatus())) {
       status.setText("Reports have not been requested for this movie.");
     } else {

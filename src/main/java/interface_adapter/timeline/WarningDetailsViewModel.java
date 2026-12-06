@@ -4,9 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Observable presentation state for UC 8 (View Consolidated Trigger Warning Details).
- */
+/** Observable presentation state for UC 8 (View Consolidated Trigger Warning Details). */
 public class WarningDetailsViewModel {
   public static final String VIEW_NAME = "warning details";
 
@@ -45,9 +43,7 @@ public class WarningDetailsViewModel {
     this.state = Objects.requireNonNull(state, "state must not be null");
   }
 
-  /**
-   * Notifies all registered listeners of the latest state.
-   */
+  /** Notifies all registered listeners of the latest state. */
   public void notifyStateChanged() {
     for (Runnable listener : List.copyOf(listeners)) {
       listener.run();

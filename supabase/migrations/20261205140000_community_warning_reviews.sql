@@ -1,4 +1,8 @@
 -- Reviews belong to individual community reports; consolidated warnings are never review targets.
+-- Earlier migrations created this table with review-column names and no id. Replace it so the
+-- application can store one review per user and warning with the current schema.
+drop table if exists public.community_warning_reviews cascade;
+
 create table public.community_warning_reviews (
     id uuid primary key default gen_random_uuid(),
     warning_id uuid not null
@@ -55,3 +59,5 @@ revoke all on function public.mark_warning_timeline_stale_after_review()
 create trigger community_warning_review_invalidates_timeline
     after insert or update on public.community_warning_reviews
     for each row execute function public.mark_warning_timeline_stale_after_review();
+
+notify pgrst, 'reload schema';

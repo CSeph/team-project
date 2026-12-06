@@ -10,9 +10,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Represents an individual user- or API-submitted trigger warning report with attached reviews.
- */
+/** Represents an individual user- or API-submitted trigger warning report with attached reviews. */
 public class TriggerWarningEntry implements TriggerWarning {
   private final String id;
   private final String mediaId;

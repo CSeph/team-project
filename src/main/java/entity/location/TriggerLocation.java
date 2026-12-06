@@ -3,10 +3,10 @@ package entity.location;
 /**
  * Represents where a trigger occurs within a piece of media.
  *
- * <p>Implementations cover timed video spans ({@link TimeSpanLocation})
- * and untimed or whole-media warnings ({@link UnspecifiedLocation}).
+ * <p>Implementations cover timed video spans ({@link TimeSpanLocation}) and untimed or whole-media
+ * warnings ({@link UnspecifiedLocation}).
  */
-public interface TriggerLocation extends Comparable<TriggerLocation>{
+public interface TriggerLocation extends Comparable<TriggerLocation> {
   /**
    * Indicates whether this location identifies a concrete span inside the media.
    *

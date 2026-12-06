@@ -121,8 +121,7 @@ public class SupabaseTimelineDataAccess
       Supplier<String> accessToken,
       Supplier<String> userId) {
     this.http = Objects.requireNonNull(http, "http must not be null");
-    this.categoryMapper =
-        Objects.requireNonNull(categoryMapper, "categoryMapper must not be null");
+    this.categoryMapper = Objects.requireNonNull(categoryMapper, "categoryMapper must not be null");
     this.movieDataAccess =
         Objects.requireNonNull(movieDataAccess, "movieDataAccess must not be null");
     this.accessToken = Objects.requireNonNull(accessToken, "accessToken must not be null");
@@ -165,11 +164,7 @@ public class SupabaseTimelineDataAccess
     writeTimelineState(mediaId, ownerId, true);
     request(
         "DELETE",
-        WARNINGS
-            + "?media_id=eq."
-            + encode(mediaId)
-            + "&owner_id=eq."
-            + encode(ownerId),
+        WARNINGS + "?media_id=eq." + encode(mediaId) + "&owner_id=eq." + encode(ownerId),
         null,
         "return=minimal");
     if (!safeWarnings.isEmpty()) {
@@ -177,11 +172,7 @@ public class SupabaseTimelineDataAccess
       for (ConsolidatedTriggerWarning warning : safeWarnings) {
         rows.put(toRow(mediaId, ownerId, warning));
       }
-      request(
-          "POST",
-          WARNINGS,
-          rows.toString(),
-          "return=minimal");
+      request("POST", WARNINGS, rows.toString(), "return=minimal");
     }
     writeTimelineState(mediaId, ownerId, false);
   }
@@ -201,17 +192,22 @@ public class SupabaseTimelineDataAccess
     JSONArray rows;
     try {
       // Newer database migrations expose a display view so reports remain readable with RLS.
-      rows = getRows(
-          COMMUNITY_WARNING_DISPLAY
-              + "?select=id,media_id,author_id,description,severity,start_seconds,end_seconds,"
-              + "community_trigger_categories" + orderAndFilter);
+      rows =
+          getRows(
+              COMMUNITY_WARNING_DISPLAY
+                  + "?select=id,media_id,author_id,description,severity,start_seconds,end_seconds,"
+                  + "community_trigger_categories"
+                  + orderAndFilter);
     } catch (RuntimeException viewUnavailable) {
       // Keep compatibility with databases that have not created the display view yet.
-      rows = getRows(
-          COMMUNITY_WARNINGS
-              + "?select=id,media_id,author_id,category_name,description,severity,start_seconds,"
-              + "end_seconds,"
-              + "community_trigger_categories(name,display_name,description)" + orderAndFilter);
+      rows =
+          getRows(
+              COMMUNITY_WARNINGS
+                  + "?select=id,media_id,author_id,category_name,description,severity,"
+                  + "start_seconds,"
+                  + "end_seconds,"
+                  + "community_trigger_categories(name,display_name,description)"
+                  + orderAndFilter);
     }
     if (rows.isEmpty()) {
       try {
@@ -222,7 +218,8 @@ public class SupabaseTimelineDataAccess
                 COMMUNITY_WARNINGS
                     + "?select=id,media_id,author_id,category_name,description,"
                     + "severity,start_seconds,end_seconds,"
-                    + "community_trigger_categories(name,display_name,description)" + orderAndFilter);
+                    + "community_trigger_categories(name,display_name,description)"
+                    + orderAndFilter);
         if (!baseRows.isEmpty()) {
           rows = baseRows;
         }
@@ -283,11 +280,7 @@ public class SupabaseTimelineDataAccess
     }
     final JSONArray rows =
         getRows(
-            WARNINGS
-                + "?select=*&id=eq."
-                + encode(warningId)
-                + "&owner_id=eq."
-                + encode(ownerId));
+            WARNINGS + "?select=*&id=eq." + encode(warningId) + "&owner_id=eq." + encode(ownerId));
     if (!rows.isEmpty()) {
       return fromRow(rows.getJSONObject(0));
     }
@@ -297,15 +290,11 @@ public class SupabaseTimelineDataAccess
   private ConsolidatedTriggerWarning rebuildCommunityWarning(String warningId) {
     final String prefix = "consolidated-";
     final boolean consolidatedId = warningId.startsWith(prefix);
-    final String reportId =
-        consolidatedId ? warningId.substring(prefix.length()) : warningId;
+    final String reportId = consolidatedId ? warningId.substring(prefix.length()) : warningId;
     JSONArray sourceRows;
     try {
       sourceRows =
-          getRows(
-              COMMUNITY_WARNING_DISPLAY
-                  + "?select=id,media_id&id=eq."
-                  + encode(reportId));
+          getRows(COMMUNITY_WARNING_DISPLAY + "?select=id,media_id&id=eq." + encode(reportId));
     } catch (RuntimeException viewUnavailable) {
       sourceRows = communityReportIdentity(reportId);
     }
@@ -316,21 +305,19 @@ public class SupabaseTimelineDataAccess
       return null;
     }
     final String mediaId = sourceRows.getJSONObject(0).getString("media_id");
-    return new SmartWarningConsolidator().consolidate(getRawWarnings(mediaId)).stream()
-        .filter(
-            warning ->
-                consolidatedId
-                    ? warningId.equals(warning.getId())
-                    : warning.getContributingWarningIds().contains(reportId))
-        .findFirst()
-        .orElse(null);
+    return new SmartWarningConsolidator()
+        .consolidate(getRawWarnings(mediaId)).stream()
+            .filter(
+                warning ->
+                    consolidatedId
+                        ? warningId.equals(warning.getId())
+                        : warning.getContributingWarningIds().contains(reportId))
+            .findFirst()
+            .orElse(null);
   }
 
   private JSONArray communityReportIdentity(String reportId) {
-    return getRows(
-        COMMUNITY_WARNINGS
-            + "?select=media_id&id=eq."
-            + encode(reportId));
+    return getRows(COMMUNITY_WARNINGS + "?select=media_id&id=eq." + encode(reportId));
   }
 
   @Override
@@ -352,8 +339,7 @@ public class SupabaseTimelineDataAccess
     return List.copyOf(result);
   }
 
-  private ReadTimelineWarnings readConsolidatedWarnings(
-      String mediaId, String ownerId) {
+  private ReadTimelineWarnings readConsolidatedWarnings(String mediaId, String ownerId) {
     final JSONArray rows =
         getRows(
             WARNINGS
@@ -404,8 +390,7 @@ public class SupabaseTimelineDataAccess
         "resolution=merge-duplicates,return=minimal");
   }
 
-  private JSONObject toRow(
-      String mediaId, String ownerId, ConsolidatedTriggerWarning warning) {
+  private JSONObject toRow(String mediaId, String ownerId, ConsolidatedTriggerWarning warning) {
     final JSONObject row =
         new JSONObject()
             .put("id", warning.getId())
@@ -434,9 +419,7 @@ public class SupabaseTimelineDataAccess
           .put("start_millis", span.getStartMillis())
           .put("end_millis", span.getEndMillis());
     }
-    return new JSONObject()
-        .put("type", "unspecified")
-        .put("label", location.formatLocation());
+    return new JSONObject().put("type", "unspecified").put("label", location.formatLocation());
   }
 
   private ConsolidatedTriggerWarning fromRow(JSONObject row) {
@@ -471,8 +454,7 @@ public class SupabaseTimelineDataAccess
     return new UnspecifiedLocation(row.optString("label"));
   }
 
-  private TriggerWarningEntry fromCommunityRow(
-      JSONObject row, List<WarningReview> reviews) {
+  private TriggerWarningEntry fromCommunityRow(JSONObject row, List<WarningReview> reviews) {
     final JSONObject categoryRow = row.optJSONObject("community_trigger_categories");
     final String categoryName =
         categoryRow == null ? row.getString("category_name") : categoryRow.getString("name");
@@ -510,20 +492,23 @@ public class SupabaseTimelineDataAccess
     }
     final String warningFilter = "&warning_id=in.(" + String.join(",", warningIds) + ")";
     JSONArray rows;
-    boolean currentReviewSchema = true;
     try {
-      rows = getRows(
-          COMMUNITY_REVIEWS
-              + "?select=warning_id,reviewer_id,start_review,end_review,description_review,"
-              + "severity_review&order=created_at" + warningFilter);
+      rows =
+          getRows(
+              COMMUNITY_REVIEWS
+                  + "?select=id,warning_id,reviewer_id,start_timing,end_timing,"
+                  + "description_accuracy,"
+                  + "severity_accuracy&order=created_at,id"
+                  + warningFilter);
     } catch (RuntimeException unavailable) {
-      // Older local databases used timing/accuracy column names and an id column.
-      currentReviewSchema = false;
+      // A database created before the review-schema migration still uses the legacy columns.
       try {
-        rows = getRows(
-            COMMUNITY_REVIEWS
-                + "?select=id,warning_id,reviewer_id,start_timing,end_timing,description_accuracy,"
-                + "severity_accuracy&order=created_at,id" + warningFilter);
+        rows =
+            getRows(
+                COMMUNITY_REVIEWS
+                    + "?select=warning_id,reviewer_id,start_review,end_review,description_review,"
+                    + "severity_review&order=created_at"
+                    + warningFilter);
       } catch (RuntimeException reviewsUnavailable) {
         // Review access is optional: a permissions/schema mismatch must never hide reports.
         return Map.of();
@@ -534,14 +519,16 @@ public class SupabaseTimelineDataAccess
       final JSONObject row = rows.getJSONObject(index);
       final String warningId = row.getString("warning_id");
       final String reviewerId = row.optString("reviewer_id", "");
-      final boolean rowUsesCurrentSchema =
-          currentReviewSchema && (row.has("start_review") || row.has("end_review")
-              || row.has("description_review") || row.has("severity_review"));
-      final String startKey = rowUsesCurrentSchema ? "start_review" : "start_timing";
-      final String endKey = rowUsesCurrentSchema ? "end_review" : "end_timing";
+      final boolean rowUsesLegacySchema =
+          row.has("start_review")
+              || row.has("end_review")
+              || row.has("description_review")
+              || row.has("severity_review");
+      final String startKey = rowUsesLegacySchema ? "start_review" : "start_timing";
+      final String endKey = rowUsesLegacySchema ? "end_review" : "end_timing";
       final String descriptionKey =
-          rowUsesCurrentSchema ? "description_review" : "description_accuracy";
-      final String severityKey = rowUsesCurrentSchema ? "severity_review" : "severity_accuracy";
+          rowUsesLegacySchema ? "description_review" : "description_accuracy";
+      final String severityKey = rowUsesLegacySchema ? "severity_review" : "severity_accuracy";
       result
           .computeIfAbsent(warningId, unused -> new ArrayList<>())
           .add(

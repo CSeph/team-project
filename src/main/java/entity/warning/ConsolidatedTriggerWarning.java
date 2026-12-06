@@ -8,8 +8,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Represents an algorithm-generated trigger warning combining one or more
- * {@link TriggerWarningEntry} reports.
+ * Represents an algorithm-generated trigger warning combining one or more {@link
+ * TriggerWarningEntry} reports.
  */
 public class ConsolidatedTriggerWarning implements TriggerWarning {
   private static final int MIN_CONFIDENCE = 0;
@@ -92,8 +92,7 @@ public class ConsolidatedTriggerWarning implements TriggerWarning {
     this.mediaId = Objects.requireNonNull(mediaId, "mediaId must not be null");
     this.category = Objects.requireNonNull(category, "category must not be null");
     this.severity = Objects.requireNonNull(severity, "severity must not be null");
-    this.tightestLocation =
-        tightestLocation == null ? new UnspecifiedLocation() : tightestLocation;
+    this.tightestLocation = tightestLocation == null ? new UnspecifiedLocation() : tightestLocation;
     this.widestLocation = widestLocation == null ? new UnspecifiedLocation() : widestLocation;
     this.averageLocation = averageLocation == null ? new UnspecifiedLocation() : averageLocation;
     this.location = this.averageLocation;

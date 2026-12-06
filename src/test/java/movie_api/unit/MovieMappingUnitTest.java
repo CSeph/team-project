@@ -154,8 +154,15 @@ class MovieMappingUnitTest {
                             .put("topicItemId", 901)
                             .put("topicName", "Spiders")
                             .put("yesSum", 12)
-                            .put("severity", new JSONObject().put("counts", new JSONArray().put(1).put(4).put(2))))
-                    .put(new JSONObject().put("topicId", 902).put("topicName", "Snakes").put("yesSum", 0)));
+                            .put(
+                                "severity",
+                                new JSONObject()
+                                    .put("counts", new JSONArray().put(1).put(4).put(2))))
+                    .put(
+                        new JSONObject()
+                            .put("topicId", 902)
+                            .put("topicName", "Snakes")
+                            .put("yesSum", 0)));
 
     final Movie movie = MovieJsonMapper.fromApi(item, new JSONArray(), null);
 
@@ -176,10 +183,19 @@ class MovieMappingUnitTest {
             .put(
                 "topicItemStats",
                 new JSONArray()
-                    .put(new JSONObject().put("topicId", 153).put("topicName", "Detailed").put("yesSum", 8))
-                    .put(new JSONObject().put("topicId", 154).put("topicName", "Aggregate").put("yesSum", 3)));
+                    .put(
+                        new JSONObject()
+                            .put("topicId", 153)
+                            .put("topicName", "Detailed")
+                            .put("yesSum", 8))
+                    .put(
+                        new JSONObject()
+                            .put("topicId", 154)
+                            .put("topicName", "Aggregate")
+                            .put("yesSum", 3)));
     final Movie movie =
-        MovieJsonMapper.fromApi(item, new JSONArray().put(report(5).put("triggerDescription", "A scene")), null);
+        MovieJsonMapper.fromApi(
+            item, new JSONArray().put(report(5).put("triggerDescription", "A scene")), null);
 
     assertEquals(2, movie.getWarnings().size());
     assertEquals("5", movie.getWarnings().get(0).getId());

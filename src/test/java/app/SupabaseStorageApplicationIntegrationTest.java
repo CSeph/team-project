@@ -11,8 +11,6 @@ import com.sun.net.httpserver.HttpServer;
 import data_access.supabase.SupabaseAuthDataAccessObject;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
-import entity.TriggerWarning;
-import entity.movie.Movie;
 import java.awt.Component;
 import java.awt.Container;
 import java.io.File;
@@ -1077,14 +1075,17 @@ class SupabaseStorageApplicationIntegrationTest {
             () -> {
               assertTrue(labels(community).contains("Trigger warning submitted successfully."));
               assertTrue(all(community, JList.class).isEmpty());
-              assertTrue(all(community, JButton.class).stream()
-                  .noneMatch(value -> value.getText().contains("Review")));
+              assertTrue(
+                  all(community, JButton.class).stream()
+                      .noneMatch(value -> value.getText().contains("Review")));
               button(community.getParent().getParent(), "Back to movie details").doClick();
               named(application, "communityWarningsButton", JButton.class).doClick();
-              final CommunityWarningsView reopened = first(application, CommunityWarningsView.class);
+              final CommunityWarningsView reopened =
+                  first(application, CommunityWarningsView.class);
               assertTrue(all(reopened, JList.class).isEmpty());
-              assertTrue(all(reopened, JButton.class).stream()
-                  .noneMatch(value -> value.getText().contains("Review")));
+              assertTrue(
+                  all(reopened, JButton.class).stream()
+                      .noneMatch(value -> value.getText().contains("Review")));
             });
       }
     }

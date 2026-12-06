@@ -1,12 +1,12 @@
 package entity;
 
-import java.util.Comparator;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /** Canonical trigger categories shared by profiles, reports, and movie timelines. */
@@ -47,8 +47,9 @@ public final class TriggerCategoryCatalog {
         uniqueByName.put(category.getName().toLowerCase(java.util.Locale.ROOT), category);
       }
     }
-    categories = List.copyOf(
-        uniqueByName.values().stream().sorted(displayOrder()).collect(Collectors.toList()));
+    categories =
+        List.copyOf(
+            uniqueByName.values().stream().sorted(displayOrder()).collect(Collectors.toList()));
     return categories;
   }
 
@@ -57,7 +58,9 @@ public final class TriggerCategoryCatalog {
     if (name == null) {
       return Optional.empty();
     }
-    return categories.stream().filter(category -> category.getName().equalsIgnoreCase(name)).findFirst();
+    return categories.stream()
+        .filter(category -> category.getName().equalsIgnoreCase(name))
+        .findFirst();
   }
 
   /** Sorts categories alphabetically while keeping Other at the top. */

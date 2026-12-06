@@ -50,13 +50,28 @@ class ViewTimelineInteractorTest {
             90,
             List.of("e2"));
     dao.timelines.put("m1", new MediaTimelineState("m1", List.of(bloodLow), false));
-    dao.rawWarnings = List.of(
-        new TriggerWarningEntry(
-            "e1", "m1", BLOOD, SeverityThreshold.LOW,
-            new TimeSpanLocation(10_000L, 20_000L), "Minor cut", "alice", "report", List.of()),
-        new TriggerWarningEntry(
-            "e2", "m1", BLOOD, SeverityThreshold.HIGH,
-            new TimeSpanLocation(50_000L, 70_000L), "Major injury", "bob", "report", List.of()));
+    dao.rawWarnings =
+        List.of(
+            new TriggerWarningEntry(
+                "e1",
+                "m1",
+                BLOOD,
+                SeverityThreshold.LOW,
+                new TimeSpanLocation(10_000L, 20_000L),
+                "Minor cut",
+                "alice",
+                "report",
+                List.of()),
+            new TriggerWarningEntry(
+                "e2",
+                "m1",
+                BLOOD,
+                SeverityThreshold.HIGH,
+                new TimeSpanLocation(50_000L, 70_000L),
+                "Major injury",
+                "bob",
+                "report",
+                List.of()));
     dao.failSaveTimeline = true;
 
     final FakePreferencesDao prefs = new FakePreferencesDao();
@@ -83,10 +98,18 @@ class ViewTimelineInteractorTest {
   void recomputesAndSavesWhenStoredTimelineIsOutOfDate() {
     final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
     dao.timelines.put("m1", new MediaTimelineState("m1", List.of(), true));
-    dao.rawWarnings = List.of(
-        new TriggerWarningEntry(
-            "e1", "m1", LOUD_NOISE, SeverityThreshold.HIGH,
-            new TimeSpanLocation(30_000L, 45_000L), "Explosion", "alice", "report", List.of()));
+    dao.rawWarnings =
+        List.of(
+            new TriggerWarningEntry(
+                "e1",
+                "m1",
+                LOUD_NOISE,
+                SeverityThreshold.HIGH,
+                new TimeSpanLocation(30_000L, 45_000L),
+                "Explosion",
+                "alice",
+                "report",
+                List.of()));
     final ConsolidatedTriggerWarning recomputed =
         new ConsolidatedTriggerWarning(
             "c-new",
@@ -113,18 +136,25 @@ class ViewTimelineInteractorTest {
   @Test
   void applyFilterUsesCategoryAndSeverityAndCanClearFilters() {
     final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
-    final ConsolidatedTriggerWarning bloodLow =
-        warning("blood-low", BLOOD, SeverityThreshold.LOW);
+    final ConsolidatedTriggerWarning bloodLow = warning("blood-low", BLOOD, SeverityThreshold.LOW);
     final ConsolidatedTriggerWarning bloodHigh =
         warning("blood-high", BLOOD, SeverityThreshold.HIGH);
     final ConsolidatedTriggerWarning noiseHigh =
         warning("noise-high", LOUD_NOISE, SeverityThreshold.HIGH);
     dao.timelines.put(
         "m1", new MediaTimelineState("m1", List.of(bloodLow, bloodHigh, noiseHigh), false));
-    dao.rawWarnings = List.of(
-        new TriggerWarningEntry(
-            "e1", "m1", BLOOD, SeverityThreshold.LOW,
-            new TimeSpanLocation(1_000L, 2_000L), "blood low", "alice", "report", List.of()));
+    dao.rawWarnings =
+        List.of(
+            new TriggerWarningEntry(
+                "e1",
+                "m1",
+                BLOOD,
+                SeverityThreshold.LOW,
+                new TimeSpanLocation(1_000L, 2_000L),
+                "blood low",
+                "alice",
+                "report",
+                List.of()));
     final CapturingTimelinePresenter presenter = new CapturingTimelinePresenter();
     final ViewTimelineInteractor interactor =
         new ViewTimelineInteractor(
@@ -153,13 +183,28 @@ class ViewTimelineInteractorTest {
   @Test
   void providerReportsRemainVisibleOutsideCategoryAndSeverityFilters() {
     final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
-    dao.rawWarnings = List.of(
-        new TriggerWarningEntry(
-            "user-report", "m1", BLOOD, SeverityThreshold.LOW,
-            new entity.location.UnspecifiedLocation(), "User report", "alice", "community", List.of()),
-        new TriggerWarningEntry(
-            "external-movie-topic", "m1", LOUD_NOISE, SeverityThreshold.LOW,
-            new entity.location.UnspecifiedLocation(), "Provider report", "provider", "doesthedogdie", List.of()));
+    dao.rawWarnings =
+        List.of(
+            new TriggerWarningEntry(
+                "user-report",
+                "m1",
+                BLOOD,
+                SeverityThreshold.LOW,
+                new entity.location.UnspecifiedLocation(),
+                "User report",
+                "alice",
+                "community",
+                List.of()),
+            new TriggerWarningEntry(
+                "external-movie-topic",
+                "m1",
+                LOUD_NOISE,
+                SeverityThreshold.LOW,
+                new entity.location.UnspecifiedLocation(),
+                "Provider report",
+                "provider",
+                "doesthedogdie",
+                List.of()));
     final CapturingTimelinePresenter presenter = new CapturingTimelinePresenter();
     final ViewTimelineInteractor interactor =
         new ViewTimelineInteractor(
@@ -205,10 +250,18 @@ class ViewTimelineInteractorTest {
             90,
             List.of("e1", "e2"));
     dao.timelines.put("m1", new MediaTimelineState("m1", List.of(warning), false));
-    dao.rawWarnings = List.of(
-        new TriggerWarningEntry(
-            "e1", "m1", BLOOD, SeverityThreshold.HIGH,
-            new TimeSpanLocation(10_000L, 90_000L), "Major injury", "alice", "report", List.of()));
+    dao.rawWarnings =
+        List.of(
+            new TriggerWarningEntry(
+                "e1",
+                "m1",
+                BLOOD,
+                SeverityThreshold.HIGH,
+                new TimeSpanLocation(10_000L, 90_000L),
+                "Major injury",
+                "alice",
+                "report",
+                List.of()));
     final FakePreferencesDao prefs = new FakePreferencesDao();
     final TriggerPreference preference =
         new TriggerPreference(BLOOD, SeverityThreshold.HIGH, WarningResponse.SHOW_WARNING);
@@ -244,7 +297,9 @@ class ViewTimelineInteractorTest {
     final CapturingTimelinePresenter presenter = new CapturingTimelinePresenter();
     final ViewTimelineInteractor interactor =
         new ViewTimelineInteractor(
-            new InMemoryTimelineDataAccess(), new FakePreferencesDao(), entries -> List.of(),
+            new InMemoryTimelineDataAccess(),
+            new FakePreferencesDao(),
+            entries -> List.of(),
             presenter);
 
     interactor.loadTimeline("  ", null);
@@ -255,14 +310,7 @@ class ViewTimelineInteractorTest {
   private static ConsolidatedTriggerWarning warning(
       String id, TriggerCategory category, SeverityThreshold severity) {
     return new ConsolidatedTriggerWarning(
-        id,
-        "m1",
-        category,
-        severity,
-        new TimeSpanLocation(1_000L, 2_000L),
-        id,
-        80,
-        List.of(id));
+        id, "m1", category, severity, new TimeSpanLocation(1_000L, 2_000L), id, 80, List.of(id));
   }
 
   private static final class InMemoryTimelineDataAccess implements TimelineDataAccess {

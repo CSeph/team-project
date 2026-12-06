@@ -8,9 +8,7 @@ import java.util.Objects;
 import java.util.Set;
 import use_case.timeline.TimelineOutputBoundary;
 
-/**
- * Presenter for UC 7 that writes formatted timeline updates into {@link TimelineViewModel}.
- */
+/** Presenter for UC 7 that writes formatted timeline updates into {@link TimelineViewModel}. */
 public class TimelinePresenter implements TimelineOutputBoundary {
   private final TimelineViewModel timelineViewModel;
 

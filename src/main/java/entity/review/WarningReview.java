@@ -2,9 +2,7 @@ package entity.review;
 
 import java.util.Objects;
 
-/**
- * Stores one user's review of a trigger warning entry's timing, description, and severity.
- */
+/** Stores one user's review of a trigger warning entry's timing, description, and severity. */
 public class WarningReview {
   private final String id;
   private final String warningEntryId;
@@ -34,8 +32,7 @@ public class WarningReview {
       AccuracyReview descriptionAccuracy,
       AccuracyReview severityAccuracy) {
     this.id = Objects.requireNonNull(id, "id must not be null");
-    this.warningEntryId =
-        Objects.requireNonNull(warningEntryId, "warningEntryId must not be null");
+    this.warningEntryId = Objects.requireNonNull(warningEntryId, "warningEntryId must not be null");
     this.reviewerId = reviewerId == null ? "" : reviewerId;
     this.startTiming = startTiming;
     this.endTiming = endTiming;

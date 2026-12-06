@@ -2,9 +2,7 @@ package entity.location;
 
 import java.util.Objects;
 
-/**
- * Represents a page range inside a written work such as a book.
- */
+/** Represents a page range inside a written work such as a book. */
 public final class PageSpanLocation implements TriggerLocation {
   private final int startPage;
   private final int endPage;
@@ -17,8 +15,7 @@ public final class PageSpanLocation implements TriggerLocation {
    */
   public PageSpanLocation(int startPage, int endPage) {
     if (startPage < 1 || endPage < startPage) {
-      throw new IllegalArgumentException(
-          "PageSpanLocation requires 1 <= startPage <= endPage.");
+      throw new IllegalArgumentException("PageSpanLocation requires 1 <= startPage <= endPage.");
     }
     this.startPage = startPage;
     this.endPage = endPage;
@@ -45,6 +42,21 @@ public final class PageSpanLocation implements TriggerLocation {
   @Override
   public boolean isSpecified() {
     return true;
+  }
+
+  @Override
+  public int compareTo(TriggerLocation other) {
+    Objects.requireNonNull(other, "other must not be null");
+    if (!other.isSpecified()) {
+      return -1; // specific locations always sort before untimed ones
+    }
+    if (!(other instanceof PageSpanLocation)) {
+      throw new IllegalArgumentException(
+          "Cannot compare PageSpanLocation with " + other.getClass().getSimpleName());
+    }
+    final PageSpanLocation that = (PageSpanLocation) other;
+    final int byStart = Integer.compare(startPage, that.startPage);
+    return byStart != 0 ? byStart : Integer.compare(endPage, that.endPage);
   }
 
   @Override

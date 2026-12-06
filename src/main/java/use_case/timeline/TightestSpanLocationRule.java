@@ -10,20 +10,20 @@ import java.util.List;
  * common time, falls back to the weighted mean.
  */
 public final class TightestSpanLocationRule implements LocationMergeRule {
-    private final LocationMergeRule fallback = new WeightedMeanLocationRule();
+  private final LocationMergeRule fallback = new WeightedMeanLocationRule();
 
-    @Override
-    public TriggerLocation merge(List<TriggerWarningEntry> cluster, double[] weights) {
-        long start = Long.MIN_VALUE;
-        long end = Long.MAX_VALUE;
-        for (TriggerWarningEntry entry : cluster) {
-            final TimeSpanLocation span = ConsolidationHelpers.asSpan(entry);
-            start = Math.max(start, span.getStartMillis());
-            end = Math.min(end, span.getEndMillis());
-        }
-        if (start < end) {
-            return new TimeSpanLocation(start, end);
-        }
-        return fallback.merge(cluster, weights);
+  @Override
+  public TriggerLocation merge(List<TriggerWarningEntry> cluster, double[] weights) {
+    long start = Long.MIN_VALUE;
+    long end = Long.MAX_VALUE;
+    for (TriggerWarningEntry entry : cluster) {
+      final TimeSpanLocation span = ConsolidationHelpers.asSpan(entry);
+      start = Math.max(start, span.getStartMillis());
+      end = Math.min(end, span.getEndMillis());
     }
+    if (start < end) {
+      return new TimeSpanLocation(start, end);
+    }
+    return fallback.merge(cluster, weights);
+  }
 }

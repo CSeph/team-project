@@ -185,7 +185,9 @@ public final class SupabaseMovieDataAccessObject
         return MovieJsonMapper.fromApi(item, ratings, warningFailure);
       } catch (JSONException | IllegalArgumentException | ArithmeticException exception) {
         return MovieJsonMapper.fromApi(
-            item, new JSONArray(), "Does the Dog Die reports were invalid and could not be displayed.");
+            item,
+            new JSONArray(),
+            "Does the Dog Die reports were invalid and could not be displayed.");
       }
     } catch (JSONException | IllegalArgumentException | ArithmeticException exception) {
       throw invalidResponse();

@@ -2,9 +2,7 @@ package entity.location;
 
 import java.util.Objects;
 
-/**
- * Represents a timestamp interval inside a time-based media item such as a movie.
- */
+/** Represents a timestamp interval inside a time-based media item such as a movie. */
 public final class TimeSpanLocation implements TriggerLocation {
   private final long startMillis;
   private final long endMillis;
@@ -55,7 +53,7 @@ public final class TimeSpanLocation implements TriggerLocation {
     }
     if (!(other instanceof TimeSpanLocation)) {
       throw new IllegalArgumentException(
-              "Cannot compare TimeSpanLocation with " + other.getClass().getSimpleName());
+          "Cannot compare TimeSpanLocation with " + other.getClass().getSimpleName());
     }
     final TimeSpanLocation that = (TimeSpanLocation) other;
     final int byStart = Long.compare(startMillis, that.startMillis);

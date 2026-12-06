@@ -15,9 +15,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import use_case.account.TriggerPreferencesDataAccessInterface;
 
-/**
- * Interactor for UC 7 (View Consolidated Trigger Timeline).
- */
+/** Interactor for UC 7 (View Consolidated Trigger Timeline). */
 public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
   private final TimelineDataAccess timelineDataAccess;
   private final TriggerPreferencesDataAccessInterface preferencesDataAccess;
@@ -91,18 +89,12 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
         final SeverityThreshold threshold = thresholds.get(warning.getCategory());
         warning.setLocationBound(boundFor(threshold));
         if ((categories.isEmpty() || categories.contains(warning.getCategory()))
-            && (threshold == null
-                || warning.getSeverity().ordinal() >= threshold.ordinal())) {
+            && (threshold == null || warning.getSeverity().ordinal() >= threshold.ordinal())) {
           filtered.add(warning);
         }
       }
       timelinePresenter.presentTimeline(
-          mediaId,
-          filtered,
-          categories,
-          null,
-          warnings.size(),
-          warningTypeCount(warnings));
+          mediaId, filtered, categories, null, warnings.size(), warningTypeCount(warnings));
     } catch (RuntimeException exception) {
       timelinePresenter.presentError(loadErrorMessage(exception));
     }
@@ -128,8 +120,8 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
         warning.setLocationBound(boundFor(activeSensitivity.get(warning.getCategory())));
         if (isProviderWarning(warning)
             || (categories == null || activeCategories.contains(warning.getCategory()))
-            && (minSeverity == null
-                || warning.getSeverity().ordinal() >= minSeverity.ordinal())) {
+                && (minSeverity == null
+                    || warning.getSeverity().ordinal() >= minSeverity.ordinal())) {
           filtered.add(warning);
         }
       }
@@ -190,10 +182,7 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
   }
 
   private static int warningTypeCount(List<ConsolidatedTriggerWarning> warnings) {
-    return (int) warnings.stream()
-        .map(ConsolidatedTriggerWarning::getCategory)
-        .distinct()
-        .count();
+    return (int) warnings.stream().map(ConsolidatedTriggerWarning::getCategory).distinct().count();
   }
 
   private static String loadErrorMessage(RuntimeException exception) {

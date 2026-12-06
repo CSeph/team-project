@@ -4,18 +4,14 @@ import entity.warning.ConsolidatedTriggerWarning;
 import entity.warning.TriggerWarningEntry;
 import java.util.List;
 
-/**
- * Presentation state snapshot for UC 8 (View Consolidated Trigger Warning Details).
- */
+/** Presentation state snapshot for UC 8 (View Consolidated Trigger Warning Details). */
 public class WarningDetailsState {
   private ConsolidatedTriggerWarning warning;
   private List<TriggerWarningEntry> contributingEntries = List.of();
   private String errorMessage;
   private boolean loading;
 
-  /**
-   * Creates an empty warning details state.
-   */
+  /** Creates an empty warning details state. */
   public WarningDetailsState() {}
 
   /**

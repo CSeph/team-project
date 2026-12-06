@@ -91,17 +91,18 @@ import use_case.account.signup.SignupInteractor;
 import use_case.account.signup.SignupOutputBoundary;
 import use_case.analyze.AnalyzeInteractor;
 import use_case.mainpage_overview.OverviewInteractor;
-import use_case.save_detections.SaveDetectionsInteractor;
-import use_case.saved_movies.SavedMoviesDataAccessInterface;
-import use_case.submit_warning.SubmitWarningInteractor;
 import use_case.review_warning.ReviewWarningInputData;
 import use_case.review_warning.ReviewWarningInteractor;
 import use_case.review_warning.ReviewWarningOutputBoundary;
+import use_case.save_detections.SaveDetectionsInteractor;
+import use_case.saved_movies.SavedMoviesDataAccessInterface;
+import use_case.submit_warning.SubmitWarningInteractor;
 import use_case.timeline.SmartWarningConsolidator;
 import use_case.timeline.ViewTimelineInteractor;
 import use_case.timeline.ViewWarningDetailsInteractor;
 import view.AnalyzeView;
 import view.CommunityWarningsView;
+import view.CommunityWarningsView.AccuracyReviewAction;
 import view.EditTriggerProfileView;
 import view.LoggedInView;
 import view.LoginView;
@@ -111,6 +112,7 @@ import view.SearchMovieView;
 import view.SignupView;
 import view.TriggerTimelinePanel;
 import view.ViewManager;
+import view.WarningDetailsPage;
 
 /** Assembles the account, movie, profile, community, and Analyze Swing features. */
 public class AppBuilder {
@@ -497,8 +499,7 @@ public class AppBuilder {
         new SupabaseTimelineDataAccess(
             SupabaseConfig.SUPABASE_URL,
             SupabaseConfig.SUPABASE_KEY,
-            new RuleBasedTriggerCategoryMapper(
-                triggerProfiles.getAvailableTriggerCategories()),
+            new RuleBasedTriggerCategoryMapper(triggerProfiles.getAvailableTriggerCategories()),
             this::timelineAccessToken,
             supabaseAuthDataAccessObject::getCurrentUserId);
     final ViewTimelineInteractor timelineInteractor =
@@ -508,13 +509,11 @@ public class AppBuilder {
             new SmartWarningConsolidator(),
             timelinePresenter);
     final WarningDetailsViewModel detailsViewModel = new WarningDetailsViewModel();
-    final WarningDetailsPresenter detailsPresenter =
-        new WarningDetailsPresenter(detailsViewModel);
+    final WarningDetailsPresenter detailsPresenter = new WarningDetailsPresenter(detailsViewModel);
     final ViewWarningDetailsInteractor detailsInteractor =
         new ViewWarningDetailsInteractor(timelineDataAccess, detailsPresenter);
     final TriggerTimelinePanel timelinePanel =
-        new TriggerTimelinePanel(
-            timelineViewModel, new TimelineController(timelineInteractor));
+        new TriggerTimelinePanel(timelineViewModel, new TimelineController(timelineInteractor));
     final ReviewWarningInteractor reviewInteractor =
         new ReviewWarningInteractor(
             timelineDataAccess,
@@ -540,27 +539,35 @@ public class AppBuilder {
                 throw new IllegalArgumentException(message);
               }
             });
-    timelinePanel.setWarningDetailsController(
-        new WarningDetailsController(detailsInteractor), detailsViewModel);
-    timelinePanel.setIndividualReportReview(
-        () -> supabaseAuthDataAccessObject.getCurrentUserId() != null,
+    final AccuracyReviewAction submitReview =
         (warningId, startTime, endTime, description, severity) ->
             reviewInteractor.review(
                 new ReviewWarningInputData(
                     warningId,
                     supabaseAuthDataAccessObject.getCurrentUserId(),
-                    startTime == null
-                        ? null
-                        : entity.review.TimingReview.valueOf(startTime.name()),
-                    endTime == null
-                        ? null
-                        : entity.review.TimingReview.valueOf(endTime.name()),
+                    startTime == null ? null : entity.review.TimingReview.valueOf(startTime.name()),
+                    endTime == null ? null : entity.review.TimingReview.valueOf(endTime.name()),
                     description == null
                         ? null
                         : entity.review.AccuracyReview.valueOf(description.name()),
                     severity == null
                         ? null
-                        : entity.review.AccuracyReview.valueOf(severity.name()))));
+                        : entity.review.AccuracyReview.valueOf(severity.name())));
+    final WarningDetailsPage detailsPage =
+        new WarningDetailsPage(
+            detailsViewModel,
+            () -> supabaseAuthDataAccessObject.getCurrentUserId() != null,
+            supabaseAuthDataAccessObject::getCurrentUserId,
+            submitReview,
+            () -> viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME));
+    cardPanel.add(detailsPage, WarningDetailsViewModel.VIEW_NAME);
+    timelinePanel.setWarningDetailsController(
+        new WarningDetailsController(detailsInteractor),
+        detailsViewModel,
+        () -> {
+          detailsPage.showDetails();
+          viewSwitcher.switchTo(WarningDetailsViewModel.VIEW_NAME);
+        });
     movieDetails.setTriggerTimelinePanel(
         timelinePanel, supabaseAuthDataAccessObject::getCurrentUsername);
     timelineSubmissionRefresh =

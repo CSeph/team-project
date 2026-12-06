@@ -6,9 +6,7 @@ import entity.warning.ConsolidatedTriggerWarning;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Output boundary for UC 7 (View Consolidated Trigger Timeline).
- */
+/** Output boundary for UC 7 (View Consolidated Trigger Timeline). */
 public interface TimelineOutputBoundary {
   /**
    * Presents the filtered consolidated warnings and active filter state.

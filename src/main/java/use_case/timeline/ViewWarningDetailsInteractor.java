@@ -5,9 +5,7 @@ import entity.warning.TriggerWarningEntry;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Interactor for UC 8 (View Consolidated Trigger Warning Details).
- */
+/** Interactor for UC 8 (View Consolidated Trigger Warning Details). */
 public class ViewWarningDetailsInteractor implements ViewWarningDetailsInputBoundary {
   private final TimelineDataAccess timelineDataAccess;
   private final WarningDetailsOutputBoundary detailsPresenter;

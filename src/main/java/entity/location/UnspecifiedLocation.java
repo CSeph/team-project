@@ -2,16 +2,12 @@ package entity.location;
 
 import java.util.Objects;
 
-/**
- * Represents an untimed or whole-media trigger warning without start or end bounds.
- */
+/** Represents an untimed or whole-media trigger warning without start or end bounds. */
 public final class UnspecifiedLocation implements TriggerLocation {
   private static final String DEFAULT_LABEL = "Throughout media (no timestamp)";
   private final String label;
 
-  /**
-   * Creates an unspecified location with the default display label.
-   */
+  /** Creates an unspecified location with the default display label. */
   public UnspecifiedLocation() {
     this(DEFAULT_LABEL);
   }

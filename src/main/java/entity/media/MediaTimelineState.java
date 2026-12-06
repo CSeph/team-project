@@ -4,9 +4,7 @@ import entity.warning.ConsolidatedTriggerWarning;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Holds a media item's cached consolidated warnings along with whether the timeline is stale.
- */
+/** Holds a media item's cached consolidated warnings along with whether the timeline is stale. */
 public class MediaTimelineState {
   private final String mediaId;
   private List<ConsolidatedTriggerWarning> warnings;

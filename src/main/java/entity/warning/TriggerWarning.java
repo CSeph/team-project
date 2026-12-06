@@ -6,8 +6,8 @@ import entity.location.TriggerLocation;
 
 /**
  * Unified contract for all trigger warnings in the application, covering both individual entries
- * ({@link TriggerWarningEntry}) and algorithm-generated warnings
- * ({@link ConsolidatedTriggerWarning}).
+ * ({@link TriggerWarningEntry}) and algorithm-generated warnings ({@link
+ * ConsolidatedTriggerWarning}).
  */
 public interface TriggerWarning {
   /**

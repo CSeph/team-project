@@ -6,9 +6,7 @@ import entity.warning.ConsolidatedTriggerWarning;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Immutable snapshot of consolidated timeline display and filter state.
- */
+/** Immutable snapshot of consolidated timeline display and filter state. */
 public class TimelineState {
   private String mediaId = "";
   private List<ConsolidatedTriggerWarning> warnings = List.of();
@@ -19,9 +17,7 @@ public class TimelineState {
   private boolean loading;
   private String errorMessage;
 
-  /**
-   * Creates an empty default timeline state.
-   */
+  /** Creates an empty default timeline state. */
   public TimelineState() {}
 
   /**

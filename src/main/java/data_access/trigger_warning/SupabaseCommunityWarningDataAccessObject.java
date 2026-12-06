@@ -2,8 +2,8 @@ package data_access.trigger_warning;
 
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
-import entity.TriggerWarning;
 import entity.TriggerCategoryCatalog;
+import entity.TriggerWarning;
 import entity.WarningComment;
 import java.io.IOException;
 import java.io.UncheckedIOException;

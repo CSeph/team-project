@@ -84,8 +84,16 @@ public class RuleBasedTriggerCategoryMapper implements TriggerCategoryMapper {
       return Set.of("snake", "snakes", "serpent", "serpents", "rattlesnake", "cobra", "python");
     }
     if (name.contains("animal") || label.contains("animal")) {
-      return Set.of("animal harm", "animal cruelty", "animal injury", "animal death", "animal hurt",
-          "dog die", "dog dies", "pet dies", "pet injury");
+      return Set.of(
+          "animal harm",
+          "animal cruelty",
+          "animal injury",
+          "animal death",
+          "animal hurt",
+          "dog die",
+          "dog dies",
+          "pet dies",
+          "pet injury");
     }
     if (name.contains("self harm") || label.contains("self harm")) {
       return Set.of("self harm", "self injury", "suicide", "suicidal");

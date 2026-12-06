@@ -4,9 +4,7 @@ import entity.warning.ConsolidatedTriggerWarning;
 import java.util.Objects;
 import use_case.timeline.ViewWarningDetailsInputBoundary;
 
-/**
- * Controller forwarding consolidated warning selection into UC 8.
- */
+/** Controller forwarding consolidated warning selection into UC 8. */
 public class WarningDetailsController {
   private final ViewWarningDetailsInputBoundary viewWarningDetailsInteractor;
 

@@ -6,9 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import use_case.timeline.WarningDetailsOutputBoundary;
 
-/**
- * Presenter for UC 8 updating {@link WarningDetailsViewModel}.
- */
+/** Presenter for UC 8 updating {@link WarningDetailsViewModel}. */
 public class WarningDetailsPresenter implements WarningDetailsOutputBoundary {
   private final WarningDetailsViewModel warningDetailsViewModel;
 
@@ -19,8 +17,7 @@ public class WarningDetailsPresenter implements WarningDetailsOutputBoundary {
    */
   public WarningDetailsPresenter(WarningDetailsViewModel warningDetailsViewModel) {
     this.warningDetailsViewModel =
-        Objects.requireNonNull(
-            warningDetailsViewModel, "warningDetailsViewModel must not be null");
+        Objects.requireNonNull(warningDetailsViewModel, "warningDetailsViewModel must not be null");
   }
 
   @Override

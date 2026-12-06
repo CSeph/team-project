@@ -58,16 +58,12 @@ public final class DefaultLexicon {
               "animal_harm",
               List.of("animal", "dog", "puppy", "cat", "horse", "pet", "wounded", "injured")),
           Map.entry(
-              "sexual_violence",
-              List.of("sexual assault", "rape", "molest", "nonconsensual")),
+              "sexual_violence", List.of("sexual assault", "rape", "molest", "nonconsensual")),
           Map.entry(
-              "flashing_lights",
-              List.of("flashing lights", "strobe", "strobing", "rapid flashes")),
+              "flashing_lights", List.of("flashing lights", "strobe", "strobing", "rapid flashes")),
+          Map.entry("loud_noises", List.of("loud noise", "screaming", "explosion", "sudden bang")),
           Map.entry(
-              "loud_noises", List.of("loud noise", "screaming", "explosion", "sudden bang")),
-          Map.entry(
-              "medical_procedures",
-              List.of("surgery", "injection", "needle", "medical procedure")),
+              "medical_procedures", List.of("surgery", "injection", "needle", "medical procedure")),
           Map.entry("clowns", List.of("clown", "clowns", "circus")));
 
   private DefaultLexicon() {}

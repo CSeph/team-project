@@ -214,7 +214,9 @@ public final class DoesTheDogDieMovieDataAccessObject
       } catch (JSONException | IllegalArgumentException | ArithmeticException exception) {
         // Metadata remains usable if only the optional reports are malformed.
         return MovieJsonMapper.fromApi(
-            item, new JSONArray(), "Does the Dog Die reports were invalid and could not be displayed.");
+            item,
+            new JSONArray(),
+            "Does the Dog Die reports were invalid and could not be displayed.");
       }
     } catch (JSONException | IllegalArgumentException | ArithmeticException exception) {
       throw invalidResponse(exception);

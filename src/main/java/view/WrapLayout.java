@@ -25,9 +25,10 @@ final class WrapLayout extends FlowLayout {
   private Dimension layoutSize(Container target, boolean preferred) {
     synchronized (target.getTreeLock()) {
       final Insets insets = target.getInsets();
-      final int availableWidth = target.getWidth() > 0
-          ? target.getWidth() - insets.left - insets.right
-          : Integer.MAX_VALUE;
+      final int availableWidth =
+          target.getWidth() > 0
+              ? target.getWidth() - insets.left - insets.right
+              : Integer.MAX_VALUE;
       int width = 0;
       int height = 0;
       int rowWidth = 0;
@@ -36,7 +37,8 @@ final class WrapLayout extends FlowLayout {
         if (!component.isVisible()) {
           continue;
         }
-        final Dimension size = preferred ? component.getPreferredSize() : component.getMinimumSize();
+        final Dimension size =
+            preferred ? component.getPreferredSize() : component.getMinimumSize();
         final int nextWidth = rowWidth == 0 ? size.width : rowWidth + getHgap() + size.width;
         if (rowWidth > 0 && nextWidth > availableWidth) {
           width = Math.max(width, rowWidth);
