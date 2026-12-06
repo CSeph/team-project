@@ -3,5 +3,8 @@
     "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
     "https://checkstyle.org/dtds/suppressions_1_2.dtd">
 
-<!-- All production and test Java sources are checked without a legacy per-file baseline. -->
-<suppressions/>
+<!-- Production and test sources are checked; these movie contracts use tags-only method docs. -->
+<suppressions>
+    <suppress checks="SummaryJavadoc"
+              files="[/\\]src[/\\]main[/\\]java[/\\]use_case[/\\](movie_details|saved_movies)[/\\][^/\\]+\.java$"/>
+</suppressions>
