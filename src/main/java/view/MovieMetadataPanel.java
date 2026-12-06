@@ -54,7 +54,7 @@ public final class MovieMetadataPanel extends JPanel {
   private final JLabel status = new JLabel(" ");
   private final JLabel savedMovieStatus = new JLabel(" ");
   private final JButton addWarningButton = new JButton("＋  Add trigger warning");
-  private final JButton reportsButton = new JButton("View all reports");
+  private final JPanel reportActions = new JPanel(new FlowLayout(FlowLayout.CENTER, GAP, 4));
   private final JButton saveMovieButton = new JButton("Save this movie");
   private final JTextArea description = textArea("description");
   private final JTextArea metadata = textArea("metadata");
@@ -158,19 +158,17 @@ public final class MovieMetadataPanel extends JPanel {
     summary.setAlignmentX(LEFT_ALIGNMENT);
     summary.add(poster, BorderLayout.WEST);
     summary.add(text, BorderLayout.CENTER);
-    final JPanel reportActions = new JPanel(new FlowLayout(FlowLayout.LEADING, GAP, 4));
     addWarningButton.setName("addTriggerWarningButton");
-    reportsButton.setName("reportsButton");
     addWarningButton.setVisible(false);
-    reportsButton.setVisible(false);
     reportActions.add(CommunityFormStyle.action(addWarningButton, true));
-    reportActions.add(CommunityFormStyle.action(reportsButton, false));
     reportActions.setOpaque(false);
-    summary.add(reportActions, BorderLayout.SOUTH);
+    reportActions.setAlignmentX(CENTER_ALIGNMENT);
     pageContent.setLayout(new BoxLayout(pageContent, BoxLayout.Y_AXIS));
     pageContent.setBackground(UiTheme.PAGE);
     pageContent.setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP));
     pageContent.add(summary);
+    pageContent.add(Box.createVerticalStrut(GAP));
+    pageContent.add(reportActions);
     pageContent.add(Box.createVerticalStrut(GAP));
     pageBody = new JScrollPane(pageContent);
     pageBody.setName("moviePageBody");
@@ -397,7 +395,6 @@ public final class MovieMetadataPanel extends JPanel {
   /** Connects report actions to the currently displayed movie. */
   public void setReportActions(Consumer<String> addReport, Consumer<String> viewReports) {
     connectReportAction(addWarningButton, addReport);
-    connectReportAction(reportsButton, viewReports);
     refresh();
   }
 
@@ -413,7 +410,7 @@ public final class MovieMetadataPanel extends JPanel {
     triggerTimelinePanel = Objects.requireNonNull(panel);
     timelineUsername = Objects.requireNonNull(currentUsername);
     panel.setAlignmentX(LEFT_ALIGNMENT);
-    pageContent.add(panel, 1);
+    pageContent.add(panel, 4);
     pageContent.revalidate();
     pageContent.repaint();
     refresh();
@@ -466,7 +463,6 @@ public final class MovieMetadataPanel extends JPanel {
     }
     final boolean canOpenMovie = movie != null && !viewModel.isLoading();
     addWarningButton.setEnabled(canOpenMovie);
-    reportsButton.setEnabled(canOpenMovie);
     title.setText(movie == null ? "Select a movie" : plainLabel(movie.getTitle()));
     description.setText(movie == null ? "" : movie.getOverview());
     metadata.setText(movie == null ? "" : metadataText(movie));
@@ -479,9 +475,11 @@ public final class MovieMetadataPanel extends JPanel {
     } else if (viewModel.getErrorMessage() != null) {
       status.setText(plainLabel(viewModel.getErrorMessage()));
     } else if (movie != null && "unavailable".equals(movie.getWarningFetchStatus())) {
-      status.setText(
-          plainLabel(
-              "Movie loaded; trigger reports unavailable. " + movie.getWarningFetchMessage()));
+      status.setText(plainLabel(
+          movie.getWarnings().isEmpty()
+              ? "Movie loaded; detailed trigger reports are unavailable. "
+                  + movie.getWarningFetchMessage()
+              : "Detailed trigger reports are unavailable; provider category totals are shown."));
     } else if (movie != null && "not_requested".equals(movie.getWarningFetchStatus())) {
       status.setText("Reports have not been requested for this movie.");
     } else {

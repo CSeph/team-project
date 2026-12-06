@@ -40,6 +40,7 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
@@ -64,7 +65,6 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
   private AccuracyReviewAction submitIndividualReview;
   private final JLabel statusLabel = new JLabel(" ");
   private final JButton categoryFilterButton = new JButton();
-  private final JButton allTriggersButton = new JButton("All triggers");
   private final Set<TriggerCategory> selectedCategories = new LinkedHashSet<>();
   private final JPanel filtersPanel = new JPanel();
   private final JComboBox<String> severityFilter =
@@ -103,18 +103,13 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     filtersPanel.add(
         filterLabel(
             "Trigger warning types",
-            "Your saved trigger types are checked by default. Open the list to check or "
-                + "uncheck types, or choose All triggers to show every type."));
+            "Your saved trigger types are checked by default. Open the list to choose one or more."));
     categoryFilterButton.setName("timelineWarningTypeFilter");
     categoryFilterButton.setFont(UiTheme.font(Font.PLAIN, 13f));
-    categoryFilterButton.setPreferredSize(new Dimension(240, 34));
+    categoryFilterButton.setPreferredSize(new Dimension(132, 34));
     categoryFilterButton.addActionListener(event -> showCategoryPopup());
     UiTheme.flatButton(categoryFilterButton, UiTheme.NAVY, Color.WHITE);
-    allTriggersButton.setName("allTimelineTriggers");
-    UiTheme.flatButton(allTriggersButton, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT);
-    allTriggersButton.addActionListener(event -> selectAllTriggers());
     filtersPanel.add(categoryFilterButton);
-    filtersPanel.add(allTriggersButton);
     filtersPanel.add(filterLabel(
         "Minimum severity",
         "Show warnings at this severity or higher. Any severity includes every report."));
@@ -122,11 +117,8 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     filtersPanel.add(severityFilter);
     filtersPanel.add(filterLabel(
         "Time bounds",
-        "A time bound is the estimated start-to-end range for when a trigger happens. Tightest "
-            + "shows only the overlap shared by reports (or their average if they do not overlap). "
-            + "Average uses the weighted average of reported times. Widest spans from the earliest "
-            + "reported start to the latest reported end. My profile picks one based on your saved "
-            + "sensitivity."));
+        "A bound is the estimated start-to-end range. Tightest narrows it, Average uses the "
+            + "weighted middle, Widest covers all reports, and My profile follows your sensitivity."));
     timeBoundFilter.setName("timelineTimeBoundFilter");
     timeBoundFilter.setPreferredSize(new Dimension(115, 34));
     filtersPanel.add(timeBoundFilter);
@@ -209,7 +201,18 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     ForkJoinPool.commonPool()
         .execute(
             () -> {
-              controller.openDetails(warningId);
+              try {
+                controller.openDetails(warningId);
+              } catch (RuntimeException exception) {
+                javax.swing.SwingUtilities.invokeLater(
+                    () ->
+                        JOptionPane.showMessageDialog(
+                            owner,
+                            "The submitted reports could not be loaded. Please try again.",
+                            "Warning details",
+                            JOptionPane.ERROR_MESSAGE));
+                return;
+              }
               javax.swing.SwingUtilities.invokeLater(
                   () -> {
                     final WarningDetailsDialog dialog =
@@ -234,7 +237,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
   public void showAllWarnings() {
     final String mediaId = viewModel.getState().getMediaId();
     if (mediaId != null && !mediaId.isBlank()) {
-      selectAllTriggers();
+      selectAllWarningTypes();
     }
   }
 
@@ -309,7 +312,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     } else {
       for (int index = 0; index < timed.size(); index++) {
         warningSections.add(
-            timedWarning(timed.get(index), index == 0, index == timed.size() - 1));
+            timedWarning(timed.get(index)));
       }
     }
 
@@ -361,8 +364,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     }
   }
 
-  private JPanel timedWarning(
-      ConsolidatedTriggerWarning warning, boolean first, boolean last) {
+  private JPanel timedWarning(ConsolidatedTriggerWarning warning) {
     final JPanel row = new JPanel(new BorderLayout(8, 0));
     row.setAlignmentX(Component.LEFT_ALIGNMENT);
     row.setOpaque(false);
@@ -380,7 +382,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     time.setPreferredSize(timeSize);
     time.setMaximumSize(timeSize);
     rail.add(time, BorderLayout.WEST);
-    rail.add(new TimelineMarker(first, last), BorderLayout.CENTER);
+    rail.add(new TimelineMarker(), BorderLayout.CENTER);
     row.add(rail, BorderLayout.WEST);
     final JPanel cardSlot = new JPanel(new BorderLayout());
     cardSlot.setOpaque(false);
@@ -606,7 +608,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     applySelectedFilters();
   }
 
-  private void selectAllTriggers() {
+  private void selectAllWarningTypes() {
     selectedCategories.clear();
     selectedCategories.addAll(knownCategories);
     updateCategoryFilterButton();
@@ -615,11 +617,11 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
 
   private void updateCategoryFilterButton() {
     if (selectedCategories.isEmpty()) {
-      categoryFilterButton.setText("No warning types selected  ▾");
+      categoryFilterButton.setText("0 selected  ▾");
     } else if (selectedCategories.size() == knownCategories.size()) {
-      categoryFilterButton.setText("All warning types selected  ▾");
+      categoryFilterButton.setText("All selected  ▾");
     } else {
-      categoryFilterButton.setText(selectedCategories.size() + " warning types selected  ▾");
+      categoryFilterButton.setText(selectedCategories.size() + " selected  ▾");
     }
   }
 
@@ -667,12 +669,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
   }
 
   private static final class TimelineMarker extends JPanel {
-    private final boolean first;
-    private final boolean last;
-
-    private TimelineMarker(boolean first, boolean last) {
-      this.first = first;
-      this.last = last;
+    private TimelineMarker() {
       setOpaque(false);
       setPreferredSize(new java.awt.Dimension(22, 86));
     }
@@ -685,12 +682,8 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
       final int x = getWidth() / 2;
       final int center = 13;
       drawing.setColor(TIMELINE_COLOR);
-      if (!first) {
-        drawing.drawLine(x, 0, x, center - 5);
-      }
-      if (!last) {
-        drawing.drawLine(x, center + 5, x, getHeight());
-      }
+      drawing.drawLine(x, 0, x, center - 5);
+      drawing.drawLine(x, center + 5, x, getHeight());
       drawing.fillOval(x - 5, center - 5, 10, 10);
       drawing.dispose();
     }

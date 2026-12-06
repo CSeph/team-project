@@ -84,6 +84,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
 
     private SubmitWarningInputBoundary submitWarning;
     private Runnable successfulSubmissionAction = () -> { };
+    private Runnable cancelSubmissionAction = () -> { };
 
     public enum TimingReview {
         GOOD, TOO_EARLY, TOO_LATE
@@ -159,7 +160,6 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         categories.setModel(new DefaultComboBoxModel<>(queries.listCategories().toArray(new TriggerCategory[0])));
         categories.setSelectedItem(null);
         emptyDraft = captureDraft();
-        refreshWarnings(null);
     }
 
     public void setSubmitWarning(SubmitWarningInputBoundary submitWarning) {
@@ -169,6 +169,11 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     /** Runs after a new report is saved and the community report list refreshes successfully. */
     public void setSuccessfulSubmissionAction(Runnable action) {
         successfulSubmissionAction = java.util.Objects.requireNonNull(action);
+    }
+
+    /** Runs after a cancelled form returns to the movie page. */
+    public void setCancelSubmissionAction(Runnable action) {
+        cancelSubmissionAction = java.util.Objects.requireNonNull(action);
     }
 
     /** Opens the warning form, offering to restore a saved draft for this movie. */
@@ -297,20 +302,9 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     }
 
     private JPanel reviewForm() {
-        JPanel panel = form("Reports for this movie");
-        final JLabel information =
-                new JLabel("Reports for this movie appear here as soon as they are saved.");
-        information.setAlignmentX(Component.LEFT_ALIGNMENT);
-        panel.add(information);
-        panel.add(Box.createVerticalStrut(8));
-        final JScrollPane reportList = new JScrollPane(warnings);
-        reportList.setName("communityReportListScroll");
-        reportList.setPreferredSize(new Dimension(700, 190));
-        reportList.setAlignmentX(Component.LEFT_ALIGNMENT);
-        panel.add(reportList);
-        panel.add(Box.createVerticalStrut(8));
-        field(panel, "Selected report", new JScrollPane(review));
-        panel.add(actions(CommunityFormStyle.action(button("Add a report", this::openSubmitForm), true)));
+        JPanel panel = form("Add a trigger warning");
+        panel.add(actions(CommunityFormStyle.action(
+                button("Add a report", this::openSubmitForm), true)));
         return panel;
     }
 
@@ -345,6 +339,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         }
         clearWarning();
         showCard(REVIEW);
+        cancelSubmissionAction.run();
     }
 
     private boolean canContribute() {
@@ -382,13 +377,8 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     public void prepareSuccessView(SubmitWarningOutputData result) {
         boolean draftRemoved = removeSavedDraft();
         clearWarning();
-        final boolean refreshed = refreshWarnings(result.getWarningId());
-        showCard(REVIEW);
-        final String confirmation = refreshed
-                ? result.getConfirmation()
-                : "Report submitted. The timeline is refreshing.";
-        status.setText(draftRemoved ? confirmation
-                : confirmation + " The saved draft could not be deleted.");
+        status.setText(draftRemoved ? result.getConfirmation()
+                : result.getConfirmation() + " The saved draft could not be deleted.");
         successfulSubmissionAction.run();
     }
 

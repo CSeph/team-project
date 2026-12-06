@@ -442,6 +442,8 @@ public class AppBuilder {
                     timelineSubmissionRefresh.accept(movieId);
                     viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME);
                 });
+        warnings.setCancelSubmissionAction(
+                () -> viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME));
 
         final JButton back = new JButton("Back to movie details");
 

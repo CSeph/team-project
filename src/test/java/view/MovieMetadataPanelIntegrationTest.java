@@ -52,15 +52,14 @@ class MovieMetadataPanelIntegrationTest {
       panel.setReportActions(id -> opened.add("submit:" + id), id -> opened.add("view:" + id));
 
       final JButton add = (JButton) named(panel, "addTriggerWarningButton");
-      final JButton view = (JButton) named(panel, "reportsButton");
       assertFalse(add.isEnabled());
 
       model.showMovie(new Movie("film-42", "Example", 2020, null, List.of(), 0, ""));
       add.doClick(0);
-      view.doClick(0);
       model.beginLoading();
       assertFalse(add.isEnabled());
-      assertEquals(List.of("submit:film-42", "view:film-42"), opened);
+      assertEquals(List.of("submit:film-42"), opened);
+      assertTrue(named(panel, "reportsButton") == null);
     });
   }
 
@@ -339,7 +338,7 @@ class MovieMetadataPanelIntegrationTest {
           final JPanel filters = (JPanel) named(timeline, "timelineFilters");
           assertFalse(filters.isVisible());
           assertTrue(named(timeline, "timelineWarningTypeFilter") instanceof JButton);
-          assertTrue(named(timeline, "allTimelineTriggers") instanceof JButton);
+          assertTrue(named(timeline, "allTimelineTriggers") == null);
           ((JButton) named(timeline, "toggleTimelineFilters")).doClick();
           assertTrue(filters.isVisible());
           ((JButton) named(timeline, "clearTimelineFilters")).doClick();

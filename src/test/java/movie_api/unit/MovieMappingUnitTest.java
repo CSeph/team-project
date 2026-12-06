@@ -141,6 +141,52 @@ class MovieMappingUnitTest {
     assertEquals(4, ((List<?>) movie.getApiData().get("ratings")).size());
   }
 
+  @Test
+  void positiveTopicTotalsWithoutDetailedRatingsBecomeUntimedWarnings() {
+    final JSONObject item =
+        new JSONObject(ITEM)
+            .put(
+                "topicItemStats",
+                new JSONArray()
+                    .put(
+                        new JSONObject()
+                            .put("topicId", 900)
+                            .put("topicItemId", 901)
+                            .put("topicName", "Spiders")
+                            .put("yesSum", 12)
+                            .put("severity", new JSONObject().put("counts", new JSONArray().put(1).put(4).put(2))))
+                    .put(new JSONObject().put("topicId", 902).put("topicName", "Snakes").put("yesSum", 0)));
+
+    final Movie movie = MovieJsonMapper.fromApi(item, new JSONArray(), null);
+
+    assertEquals(1, movie.getWarnings().size());
+    assertEquals("summary-901", movie.getWarnings().get(0).getId());
+    assertEquals("ddd:900", movie.getWarnings().get(0).getTopicId());
+    assertEquals("Spiders", movie.getWarnings().get(0).getTopicName());
+    assertTrue(movie.getWarnings().get(0).getDescription().contains("12 Does the Dog Die users"));
+    assertNull(movie.getWarnings().get(0).getStartMillis());
+    assertNull(movie.getWarnings().get(0).getEndMillis());
+    assertEquals(2, movie.getWarnings().get(0).getSeverity());
+  }
+
+  @Test
+  void detailedTopicRatingsReplaceAggregateSummaryButOtherTotalsRemainVisible() {
+    final JSONObject item =
+        new JSONObject(ITEM)
+            .put(
+                "topicItemStats",
+                new JSONArray()
+                    .put(new JSONObject().put("topicId", 153).put("topicName", "Detailed").put("yesSum", 8))
+                    .put(new JSONObject().put("topicId", 154).put("topicName", "Aggregate").put("yesSum", 3)));
+    final Movie movie =
+        MovieJsonMapper.fromApi(item, new JSONArray().put(report(5).put("triggerDescription", "A scene")), null);
+
+    assertEquals(2, movie.getWarnings().size());
+    assertEquals("5", movie.getWarnings().get(0).getId());
+    assertEquals("Aggregate", movie.getWarnings().get(1).getTopicName());
+    assertTrue(movie.getWarnings().get(1).getId().startsWith("summary-"));
+  }
+
   /**
    * Checks behavior with negative or out-of-range report time components.
    *
