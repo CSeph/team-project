@@ -14,7 +14,6 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -104,41 +103,15 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     setLayout(new BorderLayout());
     setBackground(background);
 
-    // Navigation bar
-    JPanel navbar = new JPanel(new BorderLayout());
-
-    navbar.setBackground(navy);
-    navbar.setPreferredSize(new Dimension(400, 85));
-
-    navbar.setBorder(BorderFactory.createEmptyBorder(15, 30, 15, 30));
-
-    JLabel appLogo = new JLabel("Trigger");
-    appLogo.setForeground(Color.WHITE);
-    appLogo.setFont(new Font("Arial", Font.BOLD, 24));
-
-    // Navbar remains fixed.
-    navbar.add(appLogo, BorderLayout.WEST);
-    add(navbar, BorderLayout.NORTH);
-
-    // Back button below the navigation bar
-    JButton backButton = new JButton("← Back");
-    backButton.setForeground(navy);
-    backButton.setFont(new Font("Arial", Font.BOLD, 16));
-    backButton.setFocusPainted(false);
-    backButton.setBorderPainted(false);
-    backButton.setContentAreaFilled(false);
-    backButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
-
+    // Shared navy top bar; Back sits on the right like the other screens' actions.
+    JButton backButton = UiTheme.flatButton(new JButton("← Back"), Color.WHITE, UiTheme.NAVY_LIGHT);
     backButton.addActionListener(
         event -> {
           if (cancelAction != null) {
             cancelAction.run();
           }
         });
-
-    JPanel backPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 30, 10));
-    backPanel.setBackground(background);
-    backPanel.add(backButton);
+    add(new TopBar("Trigger Warning", backButton), BorderLayout.NORTH);
 
     // Main page content
     JPanel contentPanel = new JPanel();
@@ -231,7 +204,6 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     pageScrollPane.getViewport().setBackground(background);
     JPanel centerPanel = new JPanel(new BorderLayout());
     centerPanel.setBackground(background);
-    centerPanel.add(backPanel, BorderLayout.NORTH);
     centerPanel.add(pageScrollPane, BorderLayout.CENTER);
 
     add(centerPanel, BorderLayout.CENTER);
@@ -306,15 +278,8 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     pictureLayer.setPreferredSize(new Dimension(130, 130));
     profilePicturePreview.setBounds(5, 5, 115, 115);
 
-    JButton editPictureButton = new JButton("✎");
-    editPictureButton.setBounds(88, 88, 34, 34);
-    editPictureButton.setFont(new Font("Arial", Font.BOLD, 18));
-
-    editPictureButton.setForeground(navy);
-    editPictureButton.setBackground(blue);
-    editPictureButton.setFocusPainted(false);
-    editPictureButton.setBorder(BorderFactory.createLineBorder(Color.WHITE, 2));
-    editPictureButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+    JButton editPictureButton = new PenButton(38, "Change photo");
+    editPictureButton.setBounds(86, 86, 38, 38);
     editPictureButton.addActionListener(event -> chooseProfilePicture());
 
     pictureLayer.add(profilePicturePreview, JLayeredPane.DEFAULT_LAYER);
@@ -328,11 +293,11 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     JPanel accountFields = new JPanel(new GridLayout(0, 2, 15, 15));
     accountFields.setBackground(Color.WHITE);
     accountFields.add(new JLabel("Username:"));
-    accountFields.add(usernameField);
+    accountFields.add(RoundedFieldBorder.apply(usernameField));
     accountFields.add(new JLabel("New password:"));
-    accountFields.add(newPasswordField);
+    accountFields.add(RoundedFieldBorder.apply(newPasswordField));
     accountFields.add(new JLabel("Confirm new password:"));
-    accountFields.add(confirmPasswordField);
+    accountFields.add(RoundedFieldBorder.apply(confirmPasswordField));
 
     JPanel content = new JPanel(new BorderLayout(25, 0));
     content.setBackground(Color.WHITE);
