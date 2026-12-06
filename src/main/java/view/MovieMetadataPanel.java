@@ -1,5 +1,6 @@
 package view;
 
+import entity.TriggerWarning;
 import entity.movie.Movie;
 import interface_adapter.movie_details.MovieMetadataViewModel;
 import interface_adapter.saved_movies.SavedMoviesController;
@@ -14,6 +15,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -24,6 +27,7 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
 import use_case.movie_details.MovieDetailsInputBoundary;
 
 /**
@@ -56,6 +60,10 @@ public final class MovieMetadataPanel extends JPanel {
   private final JTextArea description = textArea("description");
   private final JTextArea metadata = textArea("metadata");
   private final MovieReportsPanel reports;
+  private final CommunityWarningTimeline timeline = new CommunityWarningTimeline();
+  private Function<String, List<TriggerWarning>> communityWarnings;
+  private Movie timelineMovie;
+  private SwingWorker<List<TriggerWarning>, Void> timelineLoad;
   private Runnable backAction = () -> {};
   private Runnable savingUnavailableAction;
   private SavedMoviesController savedMoviesController;
@@ -141,6 +149,7 @@ public final class MovieMetadataPanel extends JPanel {
     communityActions.add(CommunityFormStyle.action(analyzeSubtitlesButton, false));
     communityActions.setBackground(CommunityFormStyle.SURFACE);
     final JPanel reportSection = new JPanel(new BorderLayout());
+    reportSection.add(timeline, BorderLayout.NORTH);
     reportSection.add(reports, BorderLayout.CENTER);
     reportSection.add(communityActions, BorderLayout.SOUTH);
     final JSplitPane body = new JSplitPane(JSplitPane.VERTICAL_SPLIT, summary, reportSection);
@@ -328,6 +337,7 @@ public final class MovieMetadataPanel extends JPanel {
   }
 
   /** Connects Community actions to the currently displayed movie. */
+  // Community actions receive the selected movie ID from the details panel.
   public void setCommunityActions(Consumer<String> addWarning, Consumer<String> viewWarnings) {
     connectCommunityAction(addWarningButton, addWarning);
     connectCommunityAction(communityWarningsButton, viewWarnings);
@@ -347,6 +357,58 @@ public final class MovieMetadataPanel extends JPanel {
       }
     });
     refresh();
+  }
+  /** Supplies a movie-scoped loader for signed-in Community warnings. */
+  public void setCommunityTimelineLoader(Function<String, List<TriggerWarning>> loader) {
+    communityWarnings = loader;
+    refreshCommunityTimeline();
+  }
+
+  /** Reloads warnings when returning to the selected movie. */
+  public void refreshCommunityTimeline() {
+    if (timelineLoad != null) {
+      timelineLoad.cancel(true);
+      timelineLoad = null;
+    }
+    final Movie movie = viewModel.isLoading() ? null : viewModel.getMovie();
+    timelineMovie = movie;
+    timeline.setVisible(movie != null && communityWarnings != null);
+    timeline.setWarnings(null, 0);
+    if (!timeline.isVisible()) {
+      return;
+    }
+    timeline.setStatus("Loading community warnings…");
+    timelineLoad = new SwingWorker<>() {
+      @Override
+      protected List<TriggerWarning> doInBackground() {
+        return communityWarnings.apply(movie.getId());
+      }
+
+      @Override
+      protected void done() {
+        if (timelineLoad != this || isCancelled()) {
+          return;
+        }
+        try {
+          timeline.setWarnings(get(), runtimeSeconds(movie));
+        } catch (ExecutionException error) {
+          timeline.setStatus("Community warnings could not be loaded.");
+        } catch (InterruptedException error) {
+          Thread.currentThread().interrupt();
+        }
+      }
+    };
+    timelineLoad.execute();
+  }
+
+  private static double runtimeSeconds(Movie movie) {
+    Object seconds = movie.getApiData().get("runtimeSeconds");
+    if (seconds instanceof Number && ((Number) seconds).doubleValue() > 0) {
+      return ((Number) seconds).doubleValue();
+    }
+    Object minutes = movie.getApiData().get("runtimeMinutes");
+    return minutes instanceof Number && ((Number) minutes).doubleValue() > 0
+        ? ((Number) minutes).doubleValue() * 60 : 0;
   }
 
   private void connectCommunityAction(JButton button, Consumer<String> action) {
@@ -393,6 +455,9 @@ public final class MovieMetadataPanel extends JPanel {
     PosterImages.load(
         poster, movie == null ? null : movie.getPosterUrl(), POSTER_WIDTH, POSTER_HEIGHT);
     reports.setReports(movie == null ? List.of() : movie.getWarnings());
+    if (timelineMovie != (viewModel.isLoading() ? null : movie)) {
+      refreshCommunityTimeline();
+    }
     if (viewModel.isLoading()) {
       status.setText("Loading movie information…");
     } else if (viewModel.getErrorMessage() != null) {

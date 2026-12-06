@@ -3,15 +3,20 @@ package view;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import app.MovieApiFactory;
+import entity.SeverityThreshold;
+import entity.TriggerCategory;
+import entity.TriggerWarning;
 import entity.movie.Movie;
 import entity.movie.MovieWarning;
 import interface_adapter.movie_details.MovieMetadataController;
 import interface_adapter.movie_details.MovieMetadataViewModel;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +24,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.ArrayList;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
@@ -28,6 +34,28 @@ import org.junit.jupiter.api.Test;
 
 @Tag("integration")
 class MovieMetadataPanelIntegrationTest {
+  @Test
+  void timelineShowsOverlappingWarningsAndHidesSpoilerDescriptions() throws Exception {
+    SwingUtilities.invokeAndWait(() -> {
+      var timeline = new CommunityWarningTimeline();
+      var first = new TriggerWarning("one", "film", "Alice", TriggerCategory.OTHER,
+          20, 40, "A <flash>", SeverityThreshold.LOW);
+      var spoiler = new TriggerWarning("two", "film", "Bob", TriggerCategory.OTHER,
+          20, 30, "Secret plot detail", SeverityThreshold.HIGH, true);
+      timeline.setWarnings(List.of(first, spoiler), 100);
+      var track = (JComponent) timeline.getComponent(1);
+      track.setSize(216, 30);
+
+      String hovered = track.getToolTipText(new MouseEvent(track, MouseEvent.MOUSE_MOVED,
+          0, 0, 55, 12, 0, false));
+      assertTrue(hovered.contains("A &lt;flash&gt;"));
+      assertTrue(hovered.contains("Spoiler hidden"));
+      assertFalse(hovered.contains("Secret plot detail"));
+      assertNull(track.getToolTipText(new MouseEvent(track, MouseEvent.MOUSE_MOVED,
+          0, 0, 150, 12, 0, false)));
+    });
+  }
+
   @Test
   void communityActionsUseTheLoadedMovieId() throws Exception {
     SwingUtilities.invokeAndWait(() -> {

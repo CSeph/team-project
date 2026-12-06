@@ -65,7 +65,8 @@ public final class FileCommunityWarningDataAccessObject implements SubmitWarning
         }, "warning", warning.getId(), warning.getMediaId(), warning.getAuthorId(),
                 warning.getCategory().getName(), warning.getCategory().getDisplayName(),
                 warning.getCategory().getDescription(), warning.getDescription(), warning.getSeverity().name(),
-                text(warning.getStartSeconds()), text(warning.getEndSeconds()));
+                text(warning.getStartSeconds()), text(warning.getEndSeconds()), Boolean.toString(warning.containsSpoilers()), Boolean.toString(warning.isAnonymous()),
+                warning.getCreatedAt() == null ? null : warning.getCreatedAt().toString());
     }
 
     @Override
@@ -100,6 +101,7 @@ public final class FileCommunityWarningDataAccessObject implements SubmitWarning
         }
     }
 
+    /** Replays and validates the change while holding the store write lock. */
     private boolean append(Predicate<InMemoryWarningDataAccessObject> change, String type, String... fields) {
         // A separate lock file stays in place while the data file is replaced.
         synchronized (WRITE_LOCK) {
@@ -123,6 +125,7 @@ public final class FileCommunityWarningDataAccessObject implements SubmitWarning
         }
     }
 
+    /** Replaces the complete file so readers never see a partially written record. */
     private void replace(List<String> records) throws IOException {
         Path pending = Files.createTempFile(file.getParent(), "community-", ".tmp");
         try {
@@ -133,6 +136,7 @@ public final class FileCommunityWarningDataAccessObject implements SubmitWarning
         }
     }
 
+    /** Rebuilds the store from saved records, including warnings written before the spoiler flag. */
     private InMemoryWarningDataAccessObject replay(List<String> records) {
         InMemoryWarningDataAccessObject store = new InMemoryWarningDataAccessObject(initialCategories);
         for (String record : records) {
@@ -147,7 +151,11 @@ public final class FileCommunityWarningDataAccessObject implements SubmitWarning
                 case "warning":
                     store.saveWarning(new TriggerWarning(parts[1], parts[2], parts[3],
                             category(parts[4], parts[5], parts[6]), seconds(parts[9]), seconds(parts[10]),
-                            parts[7], SeverityThreshold.valueOf(parts[8])));
+                            parts[7], SeverityThreshold.valueOf(parts[8]),
+                            parts.length > 11 && Boolean.parseBoolean(parts[11]), parts[3],
+                            parts.length > 12 && Boolean.parseBoolean(parts[12]),
+                            parts.length > 13 && parts[13] != null ? java.time.Instant.parse(parts[13]) : null,
+                            null, null));
                     break;
                 case "comment":
                     if (!store.addCommentIfWarningExists(new WarningComment(parts[1], parts[2], parts[3]))) {
