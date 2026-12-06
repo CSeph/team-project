@@ -689,7 +689,6 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
         private final TriggerCategory category;
         private final JCheckBox selectedCheckBox;
         private final JSlider severitySlider;
-        private boolean severityChosen;
 
         private final JRadioButton showWarningButton = new JRadioButton("Show warning");
         private final JRadioButton skipContentButton = new JRadioButton("Skip content");
@@ -730,7 +729,7 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
             severityHeading.add(severityLabel);
             severityHeading.add(helpLabel);
 
-            severitySlider = new JSlider(0, 2, 1);
+            severitySlider = new JSlider(0, 2, 0);
             severitySlider.setMajorTickSpacing(1);
             severitySlider.setPaintTicks(true);
             severitySlider.setPaintLabels(true);
@@ -743,8 +742,6 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
             labels.put(2, new JLabel("High"));
 
             severitySlider.setLabelTable(labels);
-
-            severitySlider.addChangeListener(event -> severityChosen = true);
 
             severityPanel.add(severityHeading, BorderLayout.NORTH);
 
@@ -809,13 +806,9 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
             else if (severity == SeverityThreshold.HIGH) {
                 severitySlider.setValue(2);
             }
-            severityChosen = true;
         }
 
         private SeverityThreshold getSeverity() {
-            if (!severityChosen) {
-                return null;
-            }
             if (severitySlider.getValue() == 0) {
                 return SeverityThreshold.LOW;
             }
