@@ -1,99 +1,33 @@
-# Java quality checks and evidence
+# Java quality checks
 
-Maven checks every Java source under `src/main/java` and `src/test/java` during `validate`.
-The project pins Checkstyle **10.26.1**, Google rules, and Google Java Format **1.17.0**.
-Checkstyle warnings fail the build. Spotless checks both production and test sources; a normal
-build never rewrites files. `checkstyle-suppressions.xml` contains one narrow `SummaryJavadoc`
-exception for tags-only method documentation in the movie-details and saved-movies use cases.
-There is no per-file legacy baseline or blanket source exclusion.
+Run Maven from the project root. Use JDK 11 for the pinned Google Java Format version.
 
-The documented naming adaptation allows the team's established package underscores
-(`data_access`, `interface_adapter`, and `use_case`). This avoids breaking existing Java package
-APIs. It is a project-specific adaptation, so describe compliance as **the project's Google-based
-rules**, rather than claiming an entirely unmodified Google configuration.
-
-## Resolve the IntelliJ DTD warning
-
-`google_checks.xml` references Checkstyle's configuration DTD. An IntelliJ “URI is not registered”
-message concerns XML schema resolution; it is separate from Java style violations.
-
-The pinned Checkstyle dependency already bundles and resolves these DTDs during Maven checks,
-so the repository does not need separate copies or project-level schema mappings. IntelliJ may
-still ask to resolve an external XML resource; use its **Fetch external resource** action when
-needed. This editor warning does not indicate that the application or Maven checks are broken.
-
-In IntelliJ **Settings → Tools → Checkstyle**, confirm engine **10.26.1**, **All sources including
-tests**, and the single active **CSC207 Project Google Checks** configuration. The portable
-`.idea/checkstyle-idea.xml` uses the same repository rules as Maven. Each teammate installs the
-CheckStyle-IDEA plugin on their own computer; Maven enforcement does not depend on that plugin.
-
-## Run the quality gate
-
-Use JDK **11** for Google Java Format 1.17.0; newer compiler internals can be incompatible with that
-formatter. This formatter requirement does not mean Checkstyle itself requires JDK 11 exclusively.
-On this Mac, select the installed Temurin 11 SDK in IntelliJ's Maven runner or run:
+| Component | Purpose |
+| --- | --- |
+| `google_checks.xml` | Checkstyle rules for source conventions and documentation. |
+| `checkstyle-suppressions.xml` | Narrow exception for summary sentences in movie-details/saved-movie Javadocs. Other checks still apply. |
+| Root `pom.xml` | Pins tool versions, checks production/test sources, and runs Checkstyle during `validate`. |
+| `.idea/checkstyle-idea.xml` | Shares the same rules and Checkstyle 10.26.1 with IntelliJ's CheckStyle-IDEA plugin. |
+| `.github/workflows/java-quality.yml` | Runs the complete quality command on pushes/PRs and saves reports. |
 
 ```sh
-export JAVA_HOME=$(/usr/libexec/java_home -v 11)
-export PATH="$JAVA_HOME/bin:$PATH"
-mvn --batch-mode --no-transfer-progress clean verify spotless:check
+mvn validate                           # Checkstyle; violations fail the build
+mvn spotless:check                     # Check formatting without editing files
+mvn clean verify spotless:check        # Fresh style, compilation, tests, JAR, and format checks
 ```
 
-For a quick style-only check, run `mvn validate`. For explicit, reviewable formatting, run
-`mvn spotless:apply`, inspect the diff, then rerun the quality gate. Spotless formats all Java source
-and test files; it does not replace meaningful Javadocs, domain review, or tests.
+`clean` removes old build output. `verify` runs the build through its final checks.
+Surefire runs the ordinary JUnit tests; Failsafe runs the packaged-application tests after
+the JAR exists. Spotless uses Google Java Format 1.17.0; `spotless:apply` changes formatting
+and should be followed by a diff review and tests.
 
-Do not use `-Dcheckstyle.skip`, `-DskipTests`, or the focused movie/cloud profiles when presenting
-whole-project evidence. A focused profile is useful while developing, but its passing result covers
-only its selected tests. A clean build also avoids reusing stale class files or report caches.
+Reports are under `target/checkstyle-result.xml`, `target/surefire-reports/`, and
+`target/failsafe-reports/`. Keep the command, exit status, tested commit, and tool versions
+with these reports. Report skipped tests separately from passed tests.
 
-Ordinary builds deliberately skip the two external API checks unless `DDD_LIVE_TEST=true` is set.
-Report these as skipped, not passed. To demonstrate the live provider path as well, explicitly run:
+Live movie API checks require `DDD_LIVE_TEST=true`; normal builds skip them. Local service
+fixtures test cloud adapters without proving the hosted deployment works.
 
-```sh
-DDD_LIVE_TEST=true mvn --batch-mode --no-transfer-progress clean verify spotless:check
-```
-
-These live checks read movie data; they do not create hosted user accounts or saved-movie rows.
-The separate database/Edge Function tests under `supabase/tests/` validate ownership policies,
-constraints, and account-deletion behavior using an isolated local PostgreSQL engine.
-
-## Show evidence in a demo or submission
-
-1. Record the commit with `git rev-parse HEAD` and show `git status --short` so the tested revision
-   and any uncommitted changes are clear.
-2. Show the pinned configuration in `pom.xml`, the narrow documented suppression, and the fact that
-   both Java source roots are checked. Run the complete quality-gate command without skip flags.
-3. Show **BUILD SUCCESS**, **zero Checkstyle violations**, the actual test totals, and any skipped
-   tests. Save the terminal output with the commit ID and JDK/Maven versions.
-4. Open the machine-readable reports:
-   - `target/checkstyle-result.xml`: Checkstyle results for the checked sources.
-   - `target/surefire-reports/TEST-*.xml`: unit, integration, and application test outcomes.
-   - `target/failsafe-reports/TEST-*.xml`: packaged-application outcomes.
-5. Explain representative scenarios instead of showing only a test count: metadata/JSON isolation,
-   missing movies and provider failures, save/remove through details and profile, restart persistence,
-   and account-switch isolation. Test Javadocs identify the inputs, actions, and expected outputs.
-6. Show `ApiCsvArchitectureTest` for enforced inward dependencies, then use code review to justify
-   responsibilities, interfaces, and SOLID/design-pattern decisions. Static style checks alone do
-   not establish clean architecture or runtime correctness.
-
-Passing checks provide reproducible evidence of the configured rules and exercised scenarios.
-They do not prove that every input, security issue, accessibility requirement, or concurrent hosted
-execution has been covered. Describe local service fixtures separately from live-service checks.
-
-## GitHub Actions evidence
-
-`.github/workflows/java-quality.yml` runs the same JDK 11 quality gate for pushes and pull requests.
-A manually dispatched run can explicitly enable the live read-only API checks. The workflow uses
-read-only repository permissions and action revisions pinned to verified commit SHAs.
-
-The workflow uploads the checked commit ID, Java/Maven versions, and Checkstyle/Surefire/Failsafe XML
-reports even when the build fails. In a demo, open the run for the demonstrated commit and download its
-`java-quality-evidence-<commit>` artifact. A workflow file committed locally is not evidence of a
-remote CI run: show an actual completed run after the team chooses to push the branch.
-
-IntelliJ documents XML resource resolution under [Schemas and DTDs](https://www.jetbrains.com/help/idea/settings-languages-schemas-and-dtds.html).
-The rule format follows [Checkstyle configuration documentation](https://checkstyle.org/config.html).
-The action repositories document [checkout](https://github.com/actions/checkout),
-[Java setup](https://github.com/actions/setup-java), and
-[artifact preservation](https://github.com/actions/upload-artifact).
+The rules allow existing package underscores and some Javadoc exceptions. Missing
+`@param`/`@return` tags are allowed; `MagicNumber` and `ConstantName` are not enabled.
+Checkstyle checks conventions, Spotless checks formatting, and JUnit checks asserted behavior.
