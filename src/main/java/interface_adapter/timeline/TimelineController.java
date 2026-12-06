@@ -36,7 +36,7 @@ public class TimelineController {
    * Requests re-filtering the current media item's consolidated timeline.
    *
    * @param mediaId selected media identifier
-   * @param categories selected categories (empty for all)
+   * @param categories selected categories ({@code null} for all; empty to show none)
    * @param minSeverity minimum severity threshold, or {@code null} for any severity
    */
   public void applyFilter(

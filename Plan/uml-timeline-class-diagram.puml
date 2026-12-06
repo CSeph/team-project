@@ -1,0 +1,111 @@
+@startuml
+skinparam classAttributeIconSize 0
+hide empty members
+left to right direction
+
+package view {
+  class MovieMetadataPanel
+  class TriggerTimelinePanel
+  class WarningDetailsDialog
+  MovieMetadataPanel *-- TriggerTimelinePanel
+  TriggerTimelinePanel --> WarningDetailsController : opens user report details
+  TriggerTimelinePanel --> WarningDetailsViewModel : reads details state
+}
+
+package interface_adapter.timeline {
+  class TimelineController {
+    + loadTimeline(mediaId: String, username: String): void
+    + applyFilter(mediaId: String, categories: Set<TriggerCategory>, minSeverity: SeverityThreshold): void
+  }
+  class TimelinePresenter
+  class TimelineViewModel
+  class TimelineState {
+    - mediaId: String
+    - warnings: List<ConsolidatedTriggerWarning>
+    - activeCategories: Set<TriggerCategory>
+    - totalWarningCount: int
+    - totalWarningTypeCount: int
+    - minSeverity: SeverityThreshold
+  }
+  class WarningDetailsController {
+    + openDetails(warningId: String): void
+  }
+  class WarningDetailsPresenter
+  class WarningDetailsViewModel
+  class WarningDetailsState {
+    - warning: ConsolidatedTriggerWarning
+    - contributingEntries: List<TriggerWarningEntry>
+    - errorMessage: String
+  }
+  TimelineViewModel *-- TimelineState
+  WarningDetailsViewModel *-- WarningDetailsState
+  TimelinePresenter --> TimelineViewModel
+  WarningDetailsPresenter --> WarningDetailsViewModel
+  TimelineController --> ViewTimelineInteractor
+  WarningDetailsController --> ViewWarningDetailsInteractor
+  TimelineViewModel --> TriggerTimelinePanel : observed by
+  WarningDetailsDialog --> WarningDetailsViewModel : observes
+}
+
+package use_case.timeline {
+  class ViewTimelineInteractor {
+    - loadedTimelines: Map<String, List<ConsolidatedTriggerWarning>>
+    + loadTimeline(mediaId: String, username: String): void
+    + applyFilter(mediaId: String, categories: Set<TriggerCategory>, minSeverity: SeverityThreshold): void
+  }
+  class ViewWarningDetailsInteractor {
+    + openDetails(warningId: String): void
+  }
+  interface TimelineOutputBoundary {
+    + presentTimeline(mediaId, warnings, categories, minSeverity, totalCount, totalTypeCount): void
+  }
+  interface WarningDetailsOutputBoundary {
+    + presentDetails(warning, entries): void
+  }
+  interface TimelineDataAccess {
+    + getRawWarnings(mediaId: String): List<TriggerWarningEntry>
+    + saveTimeline(mediaId: String, warnings): void
+    + markTimelineOutOfDate(mediaId: String): void
+    + getConsolidatedWarning(warningId: String): ConsolidatedTriggerWarning
+    + getEntriesByIds(mediaId: String, warningIds): List<TriggerWarningEntry>
+  }
+  interface WarningConsolidator {
+    + consolidate(entries): List<ConsolidatedTriggerWarning>
+  }
+  interface TriggerCategoryMapper {
+    + mapCategory(topicId: String, topicName: String): TriggerCategory
+  }
+  class SmartWarningConsolidator
+}
+
+package data_access.timeline {
+  class SupabaseTimelineDataAccess
+  class RuleBasedTriggerCategoryMapper
+  RuleBasedTriggerCategoryMapper --> TriggerCategory : maps provider topics
+}
+
+package use_case.account {
+  interface TriggerPreferencesDataAccessInterface
+}
+
+ViewTimelineInteractor --> TimelineDataAccess
+ViewTimelineInteractor --> TriggerPreferencesDataAccessInterface : saved categories and sensitivities
+ViewTimelineInteractor --> WarningConsolidator
+ViewTimelineInteractor --> TimelineOutputBoundary
+ViewWarningDetailsInteractor --> TimelineDataAccess
+ViewWarningDetailsInteractor --> WarningDetailsOutputBoundary
+TimelinePresenter ..|> TimelineOutputBoundary
+WarningDetailsPresenter ..|> WarningDetailsOutputBoundary
+SmartWarningConsolidator ..|> WarningConsolidator
+RuleBasedTriggerCategoryMapper ..|> TriggerCategoryMapper
+SupabaseTimelineDataAccess ..|> TimelineDataAccess
+SupabaseTimelineDataAccess ..> RuleBasedTriggerCategoryMapper
+
+note right of ViewTimelineInteractor
+  Current reports are fetched on each movie open;
+  persisted timelines are an optional write cache.
+  Filters include profile defaults, multi-select category
+  types, severity, and per-type location sensitivity.
+end note
+
+@enduml
