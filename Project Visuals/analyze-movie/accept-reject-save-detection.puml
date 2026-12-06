@@ -1,0 +1,108 @@
+
+@startuml
+
+autonumber
+
+actor "User" as Actor
+participant "AnalyzeView" as View
+participant "PlaybackPanel" as Playback
+participant "SaveDetectionsController" as Controller
+participant "SaveDetectionsInteractor" as Interactor
+participant "InMemoryAnalysisResults\nDataAccessObject" as ResultsDAO
+participant "SupabaseDetectionWarning\nDataAccessObject" as WarningDAO
+participant "SaveDetectionsPresenter" as Presenter
+participant "AnalyzeViewModel" as ViewModel
+
+== Reject Detection ==
+
+Actor -> View: Untick a row (reject)
+
+View -> Playback: updateTimeline(timeline, withRejected(rejected))
+
+note right of Playback
+Rejected detections no longer
+pause or warn during playback
+end note
+
+== Save Accepted Warnings ==
+
+Actor -> View: Click "Save accepted warnings"
+
+View -> Controller: execute(mediaId, acceptedRows)
+
+Controller -> Interactor: execute(SaveDetectionsInputData)
+
+alt No movie selected / nothing accepted
+
+    Interactor -> Presenter: prepareFailView(message)
+
+else Valid input
+
+    Interactor -> WarningDAO: getCurrentUserId()
+
+    alt Not signed in
+
+        WarningDAO --> Interactor: null
+
+        Interactor -> Presenter: prepareFailView("Sign in ...")
+
+    else Signed in
+
+        WarningDAO --> Interactor: userId
+
+        Interactor -> ResultsDAO: getLatestMediaId()
+        ResultsDAO --> Interactor: analyzed media ID
+
+        break Analysis belongs to a different movie
+            Interactor -> Presenter: prepareFailView("Analyze subtitles for this movie before saving.")
+        end
+
+        Interactor -> ResultsDAO: getLatest()
+
+        ResultsDAO --> Interactor: List<TriggerDetection>
+
+        loop Each accepted index
+
+            alt Index out of range
+
+                Interactor -> Presenter: prepareFailView("The results changed ...")
+
+            else Valid index
+
+                Interactor -> Interactor: create TriggerWarning(movie, user, category, start, end)
+
+            end
+
+        end
+
+        loop Each warning
+
+            Interactor -> WarningDAO: saveWarning(warning)
+
+        end
+
+        alt Storage fails
+
+            WarningDAO --> Interactor: RuntimeException
+
+            Interactor -> Presenter: prepareFailView("Could not save ...")
+
+        else Saved
+
+            Interactor -> Presenter: prepareSuccessView(savedCount)
+
+        end
+
+    end
+
+end
+
+== Update View ==
+
+Presenter -> ViewModel: setState(saveMessage), notifyStateChanged()
+
+ViewModel --> View: stateChanged()
+
+View --> Actor: "Saved N warnings" or error
+
+@enduml

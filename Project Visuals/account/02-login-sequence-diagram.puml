@@ -1,0 +1,48 @@
+@startuml
+skinparam dpi 100
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+hide footbox
+
+title Use Case 2 - Login
+
+autonumber
+
+actor User
+participant "LoginView" as View
+participant "LoginController" as Controller
+participant "LoginInteractor" as Interactor
+participant "SupabaseLoginUserDataAccessObject" as LoginDAO
+participant "SupabaseAuthDataAccessObject" as AuthDAO
+participant "LoginPresenter" as Presenter
+participant "LoginViewModel" as ViewModel
+
+== Submit login details ==
+
+User -> View : Enter username and password
+User -> View : Click Login
+View -> Controller : execute(username, password)
+Controller -> Interactor : execute(loginInputData)
+
+== Authenticate account ==
+
+Interactor -> LoginDAO : authenticate(username, password)
+LoginDAO -> AuthDAO : login(username, password)
+AuthDAO --> LoginDAO : Return SupabaseSession
+LoginDAO --> Interactor : Authentication result
+
+alt Authentication successful
+    Interactor -> Presenter : prepareSuccessView(outputData)
+    Presenter -> ViewModel : Update login state
+    ViewModel --> View : Notify view
+    View --> User : Display logged-in screen
+else Authentication failed
+    Interactor -> Presenter : prepareFailView(message)
+    Presenter -> ViewModel : Display error
+    ViewModel --> View : Notify view
+    View --> User : Show login error
+end
+
+@enduml
