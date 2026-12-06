@@ -114,14 +114,14 @@ class CommunityCloudFailureViewTest {
               view,
               JLabel.class,
               label ->
-                  ("Trigger warning submitted successfully. "
-                          + "Reopen this screen to refresh the warning list.")
+                  ("Warning submitted, but the list could not be refreshed. "
+                          + "Reopen this page to retry.")
                       .equals(label.getText()));
           assertEquals(1, store.saved.size());
           assertEquals("Keep these edits", store.saved.get(0).getDescription());
           view.openSubmitForm();
           assertEquals("", text(view).getText());
-          assertFalse(hasVisibleButton(view, "Undo"));
+          assertFalse(((WarningDescriptionEditor) text(view)).undoAction().isEnabled());
         });
   }
 

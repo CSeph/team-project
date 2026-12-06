@@ -120,17 +120,32 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
                 .put("severity", warning.getSeverity().name()).put("start_seconds", warning.getStartSeconds())
                 .put("end_seconds", warning.getEndSeconds())
                 .put("contains_spoilers", warning.containsSpoilers());
+        if (warning.isAnonymous()) {
+            body.put("is_anonymous", true);
+        }
         insert(WARNINGS, body, null);
     }
 
     @Override
     public List<TriggerWarning> findWarningsByMediaId(String mediaId) {
+        String filter = "&order=created_at,id&media_id=" + equalTo(mediaId);
+        try {
+            return read("community_warning_display", "select=*" + filter, this::decodeWarning);
+        } catch (DisplayViewUnavailable error) {
+            return readLegacyWarnings(mediaId);
+        }
+    }
+
+    private List<TriggerWarning> readLegacyWarnings(String mediaId) {
         String query = "select=id,media_id,author_id,description,severity,start_seconds,end_seconds,contains_spoilers,"
                 + CATEGORIES + "(name,display_name,description)&order=created_at,id&media_id=" + equalTo(mediaId);
-        return read(WARNINGS, query, row -> new TriggerWarning(row.getString("id"), row.getString("media_id"),
-                row.getString("author_id"), category(row.getJSONObject(CATEGORIES)),
-                seconds(row, "start_seconds"), seconds(row, "end_seconds"), row.getString("description"),
-                SeverityThreshold.valueOf(row.getString("severity")), row.optBoolean("contains_spoilers")));
+        String withAuthorName = query.replace("select=", "select=community_author_name,");
+        Function<JSONObject, TriggerWarning> decode = this::decodeWarning;
+        try {
+            return read(WARNINGS, withAuthorName, decode);
+        } catch (AuthorNameUnavailable error) {
+            return read(WARNINGS, query, decode);
+        }
     }
 
     @Override
@@ -145,6 +160,77 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
         return read(COMMENTS, "select=warning_id,author_id,text&order=created_at,id&warning_id=" + equalTo(warningId),
                 row -> new WarningComment(row.getString("warning_id"), row.getString("author_id"),
                         row.getString("text")));
+    }
+
+    /** Records one accuracy review per signed-in account and warning. */
+    public void saveAccuracyReview(String warningId, Enum<?> start, Enum<?> end,
+                                   Enum<?> description, Enum<?> severity) {
+        if (start == null && end == null && description == null && severity == null) {
+            throw new IllegalArgumentException("Select at least one answer.");
+        }
+        JSONObject body = new JSONObject().put("warning_id", warningId);
+        putAnswer(body, "start_review", start);
+        putAnswer(body, "end_review", end);
+        putAnswer(body, "description_review", description);
+        putAnswer(body, "severity_review", severity);
+        if (!insert("community_warning_reviews", body, "23505")) {
+            throw new IllegalArgumentException("You have already reviewed this warning.");
+        }
+    }
+
+    private static void putAnswer(JSONObject body, String key, Enum<?> answer) {
+        if (answer != null) {
+            body.put(key, answer.name());
+        }
+    }
+
+    /** Maps the public warning record and discards identity on anonymous responses. */
+    private TriggerWarning decodeWarning(JSONObject row) {
+        boolean anonymous = row.optBoolean("is_anonymous");
+        return new TriggerWarning(row.getString("id"), row.getString("media_id"),
+                anonymous ? "" : row.optString("author_id", ""), category(row.getJSONObject(CATEGORIES)),
+                seconds(row, "start_seconds"), seconds(row, "end_seconds"), row.getString("description"),
+                SeverityThreshold.valueOf(row.getString("severity")), row.optBoolean("contains_spoilers"),
+                anonymous ? null : row.optString("community_author_name", null), anonymous,
+                row.isNull("created_at") ? null : java.time.OffsetDateTime.parse(row.getString("created_at")).toInstant(),
+                seconds(row, "movies_reviewed"), seconds(row, "likes_received"));
+    }
+
+    /** Checks ownership without exposing the account behind an anonymous warning. */
+    public boolean ownsWarning(String warningId) {
+        return warningAction("community_owns_warning", warningId);
+    }
+
+    /** Deletes a warning and its dependent feedback if the active account owns it. */
+    public boolean deleteOwnWarning(String warningId) {
+        return warningAction("community_delete_own_warning", warningId);
+    }
+
+    private boolean warningAction(String operation, String warningId) {
+        String body = new JSONObject().put("report_id", warningId).toString();
+        HttpResponse<String> response = send(request("rpc/" + operation)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build());
+        if (response.statusCode() != 200) {
+            throw failure(response);
+        }
+        if ("true".equals(response.body().strip())) {
+            return true;
+        }
+        if ("false".equals(response.body().strip())) {
+            return false;
+        }
+        throw new IllegalStateException("Supabase returned an invalid warning action result.");
+    }
+
+    /**
+     * Records a like under the signed-in account.
+     *
+     * @param warningId the warning receiving the like
+     * @return true if a new like was saved, or false if the account already liked the warning
+     */
+    public boolean likeWarning(String warningId) {
+        return insert("community_warning_likes", new JSONObject().put("warning_id", warningId), "23505");
     }
 
     private TriggerCategory category(JSONObject row) {
@@ -174,6 +260,13 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
             HttpResponse<String> response = send(request(table + "?" + query + "&limit=" + PAGE_SIZE
                     + "&offset=" + result.size()).GET().build());
             if (response.statusCode() != 200) {
+                if (response.statusCode() == 404 && "community_warning_display".equals(table)) {
+                    throw new DisplayViewUnavailable();
+                }
+                if (response.statusCode() == 400 && query.startsWith("select=community_author_name,")
+                        && hasErrorCode(response, "42703")) {
+                    throw new AuthorNameUnavailable();
+                }
                 throw failure(response);
             }
             final JSONArray page;
@@ -182,7 +275,7 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
                 for (int index = 0; index < page.length(); index++) {
                     result.add(decode.apply(page.getJSONObject(index)));
                 }
-            } catch (JSONException | IllegalArgumentException error) {
+            } catch (JSONException | IllegalArgumentException | java.time.DateTimeException error) {
                 throw new IllegalStateException("Supabase returned invalid Community data.", error);
             }
             if (page.length() < PAGE_SIZE) {
@@ -231,6 +324,20 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Supabase request was interrupted.", error);
+        }
+    }
+
+    private static final class DisplayViewUnavailable extends IllegalStateException {
+    }
+
+    private static final class AuthorNameUnavailable extends IllegalStateException {
+    }
+
+    private static boolean hasErrorCode(HttpResponse<String> response, String code) {
+        try {
+            return code.equals(new JSONObject(response.body()).optString("code"));
+        } catch (JSONException error) {
+            return false;
         }
     }
 

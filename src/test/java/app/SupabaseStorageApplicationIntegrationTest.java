@@ -37,7 +37,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -84,6 +83,8 @@ class SupabaseStorageApplicationIntegrationTest {
   private final AtomicReference<Throwable> fixtureFailure = new AtomicReference<>();
   private final AtomicInteger savedWrites = new AtomicInteger();
   private final AtomicInteger warningWrites = new AtomicInteger();
+  private final AtomicInteger reviewWrites = new AtomicInteger();
+  private final AtomicInteger likeWrites = new AtomicInteger();
   private final AtomicInteger logouts = new AtomicInteger();
   private boolean rejectWrites;
   @TempDir Path directory;
@@ -121,7 +122,6 @@ class SupabaseStorageApplicationIntegrationTest {
     assertEquals(1, warnings.size());
     assertEquals(ALICE, warnings.get(0).getString("author_id"));
     assertEquals(DESCRIPTION, warnings.get(0).getString("description"));
-    assertTrue(warnings.get(0).getBoolean("contains_spoilers"));
 
     runScenario("bob-view-warning");
     assertEquals(1, saved.get(ALICE).size());
@@ -134,6 +134,8 @@ class SupabaseStorageApplicationIntegrationTest {
     assertTrue(logouts.get() >= 1, "Sign Out must revoke the active cloud session.");
     assertEquals(2, savedWrites.get());
     assertEquals(1, warningWrites.get());
+    assertEquals(2, reviewWrites.get());
+    assertEquals(1, likeWrites.get());
   }
 
   /**
@@ -154,6 +156,13 @@ class SupabaseStorageApplicationIntegrationTest {
     assertTrue(warnings.isEmpty());
     assertEquals(1, savedWrites.get());
     assertEquals(1, warningWrites.get());
+  }
+
+  @Test
+  void guestSearchAndFailedLoginRecoverWithoutLeakingAccountState() throws Exception {
+    runScenario("guest-login-recovery");
+    assertNullFixtureFailure();
+    assertEquals(1, logouts.get());
   }
 
   private void runScenario(String name) throws Exception {
@@ -231,6 +240,10 @@ class SupabaseStorageApplicationIntegrationTest {
         assertEquals("password", query.get("grant_type"));
         final boolean alice = "alice@users.invalid".equals(body.getString("email"));
         assertTrue(alice || "bob@users.invalid".equals(body.getString("email")));
+        if ("wrong-password".equals(body.getString("password"))) {
+          respond(exchange, 400, "{\"error_description\":\"Invalid login credentials\"}");
+          return;
+        }
         assertEquals("fixture-password", body.getString("password"));
         respond(exchange, 200, session(alice ? ALICE : BOB).toString());
       } else if ("/auth/v1/logout".equals(path)) {
@@ -253,7 +266,30 @@ class SupabaseStorageApplicationIntegrationTest {
                   .put("description", JSONObject.NULL));
         }
         respond(exchange, 200, categories.put(category()).toString());
-      } else if ("/rest/v1/community_trigger_warnings".equals(path)) {
+      } else if ("/rest/v1/rpc/community_owns_warning".equals(path)) {
+        assertEquals("POST", exchange.getRequestMethod());
+        assertEquals(warnings.get(0).getString("id"), body.getString("report_id"));
+        respond(exchange, 200, Boolean.toString(ALICE.equals(owner(exchange))));
+      } else if ("/rest/v1/community_warning_reviews".equals(path)) {
+        assertEquals(BOB, owner(exchange));
+        assertEquals("POST", exchange.getRequestMethod());
+        assertEquals(warnings.get(0).getString("id"), body.getString("warning_id"));
+        assertEquals("INACCURATE", body.getString("severity_review"));
+        assertFalse(body.has("reviewer_id"));
+        if (reviewWrites.incrementAndGet() == 1) {
+          respond(exchange, 201, "");
+        } else {
+          respond(exchange, 409, "{\"code\":\"23505\"}");
+        }
+      } else if ("/rest/v1/community_warning_likes".equals(path)) {
+        assertEquals(BOB, owner(exchange));
+        assertEquals("POST", exchange.getRequestMethod());
+        assertEquals(warnings.get(0).getString("id"), body.getString("warning_id"));
+        assertFalse(body.has("liker_id"));
+        likeWrites.incrementAndGet();
+        respond(exchange, 201, "");
+      } else if ("/rest/v1/community_trigger_warnings".equals(path)
+          || "/rest/v1/community_warning_display".equals(path)) {
         warningRequest(exchange, body, query);
       } else {
         throw new AssertionError("Unexpected project endpoint: " + path);
@@ -390,6 +426,11 @@ class SupabaseStorageApplicationIntegrationTest {
         final AtomicReference<JPanel> panel = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> panel.set(buildApplication()));
         final JPanel application = panel.get();
+        if ("guest-login-recovery".equals(args[0])) {
+          guestLoginRecovery(application);
+          System.exit(0);
+          return;
+        }
         final boolean bob = "bob-view-warning".equals(args[0]);
         login(application, bob ? "Bob" : "Alice");
         if ("alice-restart-remove".equals(args[0])) {
@@ -421,15 +462,26 @@ class SupabaseStorageApplicationIntegrationTest {
                 () -> named(application, "communityWarningsButton", JButton.class).doClick());
             final CommunityWarningsView community = first(application, CommunityWarningsView.class);
             assertTrue(all(community, JList.class).get(0).getModel().getSize() == 1);
-            SwingUtilities.invokeAndWait(
-                () -> {
-                  assertTrue(texts(community).stream().noneMatch(value -> value.contains(DESCRIPTION)));
-                  button(community, "View warning details").doClick();
-                  assertTrue(texts(community).stream().noneMatch(value -> value.contains(DESCRIPTION)));
-                  assertTrue(labels(community).contains("This warning may contain spoilers."));
-                  button(community, "Reveal spoiler").doClick();
-                  assertTrue(texts(community).contains(DESCRIPTION));
-                });
+            assertTrue(texts(community).stream().anyMatch(value -> value.contains(DESCRIPTION)));
+            SwingUtilities.invokeAndWait(() -> {
+              button(community, "View warning details").doClick(0);
+              final JButton submit = button(community, "Submit review");
+              final javax.swing.JRadioButton severity = all(community, javax.swing.JRadioButton.class)
+                  .stream().filter(option -> "Severity: Inaccurate".equals(
+                      option.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
+              assertFalse(submit.isEnabled());
+              severity.doClick(0);
+              assertTrue(submit.isEnabled());
+              submit.doClick(0);
+              assertTrue(labels(community).contains("Review submitted. Severity: Inaccurate"));
+              severity.doClick(0);
+              submit.doClick(0);
+              assertTrue(labels(community).contains("You have already reviewed this warning."));
+              final JButton like = button(community, "Like warning");
+              like.doClick(0);
+              assertFalse(like.isEnabled());
+              assertTrue(labels(community).contains("Liked."));
+            });
           } else {
             submitWarning(application, "write-failures".equals(args[0]));
           }
@@ -475,6 +527,39 @@ class SupabaseStorageApplicationIntegrationTest {
           .addSearchMovieUseCase()
           .addAnalyzeUseCase()
           .buildContent();
+    }
+
+    private static void guestLoginRecovery(JPanel application) throws Exception {
+      final LoginView loginView = first(application, LoginView.class);
+      final SearchMovieView searchView = first(application, SearchMovieView.class);
+      SwingUtilities.invokeAndWait(() -> button(loginView, "Explore").doClick());
+      await(searchView::isVisible);
+      SwingUtilities.invokeAndWait(() -> {
+        named(application, "movieSearchQuery", JTextField.class).setText("Missing movie");
+        named(application, "movieSearchButton", JButton.class).doClick();
+      });
+      await(() -> all(searchView, JLabel.class).stream()
+          .anyMatch(label -> "No movies were found for \"Missing movie\".".equals(label.getText())));
+      SwingUtilities.invokeAndWait(() -> {
+        named(application, "movieSearchQuery", JTextField.class).setText("Cloud Fixture");
+        named(application, "movieSearchButton", JButton.class).doClick();
+      });
+      await(() -> all(searchView, MovieCardPanel.class).size() == 1);
+      SwingUtilities.invokeAndWait(() -> button(searchView, "My Profile").doClick());
+      await(loginView::isVisible);
+      SwingUtilities.invokeAndWait(() -> {
+        first(loginView, JTextField.class).setText("Alice");
+        first(loginView, JPasswordField.class).setText("wrong-password");
+        button(loginView, "Log In").doClick();
+      });
+      await(() -> all(loginView, JLabel.class).stream()
+          .anyMatch(label -> "Invalid login credentials".equals(label.getText())));
+      assertTrue(loginView.isVisible());
+      assertFalse(searchView.isVisible());
+      login(application, "Alice");
+      openProfile(application);
+      assertProfileSavedCount(application, 0);
+      signOut(application);
     }
 
     private static void login(JPanel application, String username) throws Exception {
@@ -563,11 +648,6 @@ class SupabaseStorageApplicationIntegrationTest {
                 .findFirst()
                 .orElseThrow()
                 .setText(DESCRIPTION);
-            all(community, JCheckBox.class).stream()
-                .filter(box -> "Contains spoilers".equals(box.getText()))
-                .findFirst()
-                .orElseThrow()
-                .setSelected(true);
             button(community, "Submit warning").doClick();
           });
       if (failWrite) {

@@ -80,9 +80,9 @@ public final class TriggerWarning {
      * @throws NullPointerException if a required identifier, category, description, or severity is null
      */
     public TriggerWarning(String id, String mediaId, String authorId, TriggerCategory category,
-                          Integer startSeconds, Integer endSeconds, String description,
-                          SeverityThreshold severity, boolean containsSpoilers, String authorName,
-                          boolean anonymous, Instant createdAt, Integer moviesReviewed, Integer likesReceived) {
+            Integer startSeconds, Integer endSeconds, String description,
+            SeverityThreshold severity, boolean containsSpoilers, String authorName,
+            boolean anonymous, Instant createdAt, Integer moviesReviewed, Integer likesReceived) {
 
         if (!isValidTimeRange(startSeconds, endSeconds)) {
             throw new IllegalArgumentException(

@@ -388,7 +388,6 @@ public class AppBuilder {
         return this;
     }
 
-
     /** Opens the movie-scoped reports or submission form using the current account. */
     private void showCommunityWarnings(String movieId, boolean openSubmitForm) {
 
@@ -404,13 +403,13 @@ public class AppBuilder {
         final SupabaseCommunityWarningDataAccessObject communityWarnings;
         final CommunityWarningsView warnings;
         try {
-            communityWarnings = new SupabaseCommunityWarningDataAccessObject(
-                    java.net.URI.create(SupabaseConfig.SUPABASE_URL),
-                    SupabaseConfig.SUPABASE_KEY,
-                    java.util.UUID.fromString(session.getUserId()),
-                    () -> communityAccessToken(session.getUserId()));
+            communityWarnings = communityWarningStore(session);
             warnings = new CommunityWarningsView(movieId, session.getUserId(),
-                    communityWarnings, communityDrafts);
+                    communityWarnings, null,
+                    (id, start, end, description, severity) -> communityWarnings.saveAccuracyReview(
+                            id, start, end, description, severity), communityDrafts);
+            warnings.setLikeAction(communityWarnings::likeWarning);
+            warnings.setDeleteActions(communityWarnings::ownsWarning, communityWarnings::deleteOwnWarning);
         } catch (RuntimeException exception) {
             JOptionPane.showMessageDialog(cardPanel,
                     "Community warnings could not be loaded. Please try again.",
@@ -474,6 +473,15 @@ public class AppBuilder {
         movieDetails.setCommunityActions(
                 id -> showCommunityWarnings(id, true),
                 id -> showCommunityWarnings(id, false));
+        movieDetails.setCommunityTimelineLoader(id -> {
+            final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
+            return session == null ? null : communityWarningStore(session).findWarningsByMediaId(id);
+        });
+        viewManagerModel.addListener(() -> {
+            if (MovieMetadataViewModel.VIEW_NAME.equals(viewManagerModel.getCurrentViewName())) {
+                movieDetails.refreshCommunityTimeline();
+            }
+        });
 
         if (searchSessionObserver == null) {
 
@@ -615,6 +623,14 @@ public class AppBuilder {
             throw new IllegalStateException("Your session has changed or expired. Sign in again.");
         }
         return active.getAccessToken();
+    }
+
+    private SupabaseCommunityWarningDataAccessObject communityWarningStore(SupabaseSession session) {
+        return new SupabaseCommunityWarningDataAccessObject(
+                java.net.URI.create(SupabaseConfig.SUPABASE_URL),
+                SupabaseConfig.SUPABASE_KEY,
+                java.util.UUID.fromString(session.getUserId()),
+                () -> communityAccessToken(session.getUserId()));
     }
 
     private void showComingSoon(String screenName) {

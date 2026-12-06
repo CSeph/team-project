@@ -15,6 +15,7 @@ public final class SubmitWarningInputData {
     private final Integer endSeconds;
     private final String description;
     private final boolean containsSpoilers;
+    private final boolean anonymous;
     private final SeverityThreshold severity;
 
     public SubmitWarningInputData(
@@ -37,7 +38,14 @@ public final class SubmitWarningInputData {
             String description,
             SeverityThreshold severity,
             boolean containsSpoilers) {
+        this(mediaId, authorId, categoryName, startSeconds, endSeconds, description,
+                severity, containsSpoilers, false);
+    }
 
+    public SubmitWarningInputData(String mediaId, String authorId, String categoryName,
+            Integer startSeconds, Integer endSeconds, String description,
+            SeverityThreshold severity, boolean containsSpoilers, boolean anonymous) {
+        this.anonymous = anonymous;
         this.mediaId = mediaId;
         this.authorId = authorId;
         this.categoryName = categoryName;
@@ -66,6 +74,11 @@ public final class SubmitWarningInputData {
 
     public Integer getEndSeconds() {
         return endSeconds;
+    }
+
+    /** Reports whether the author opted to hide their identity on this warning. */
+    public boolean isAnonymous() {
+        return anonymous;
     }
 
     public boolean containsSpoilers() {
