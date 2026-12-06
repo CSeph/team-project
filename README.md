@@ -265,7 +265,7 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 **Main success scenario:**
 1. The user opens the selected movie page.
 2. The system retrieves current user-submitted reports and Does the Dog Die reports for the movie.
-3. The system maps provider trigger topics to the same categories used by profile settings and the report form; unmatched topics are assigned to Other.
+3. The system loads the shared trigger categories from the database so categories stay consistent across profile settings, the report form, and the timeline.
 4. The system consolidates reports for the same event while keeping different trigger categories as separate events.
 5. The system loads the user's saved trigger types and sensitivity settings.
 6. The system selects the profile's trigger types by default (all available types if the profile has no selected types), applies each type's saved severity threshold, and chooses each timed event's bound from that type's sensitivity: low uses Tightest, medium uses Average, and high uses Widest.
@@ -277,8 +277,6 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
   1. The system displays an empty timeline and explains that no reports are available; it does not imply that the movie has no triggering content.
 - **2b.** The optional timeline cache cannot be saved.
   1. The system continues displaying the current reports fetched for this movie.
-- **3a.** A Does the Dog Die category does not match a category in the database.
-  1. The system assigns the report to Other.
 - **6a.** The user changes the trigger type or severity filters.
   1. The system opens a searchable checkbox menu with **Select all** and **Deselect all** controls.
   2. The user can select several types; an empty selection shows no types.
@@ -299,26 +297,20 @@ The displayed consolidation score reflects report count, agreement between repor
 
 **Preconditions:**
 - The user is viewing the trigger timeline of a piece of media (Use Case 7).
-- The timeline shows at least one consolidated warning.
+- The timeline shows a consolidated warning that has at least one user-submitted report (which makes the **Expand reports** button available).
 
-**Trigger:** The user selects **Expand reports** on a consolidated event with at least one user-submitted report.
+**Trigger:** The user selects **Expand reports** on a consolidated warning.
 
-**Success outcome:** The user sees the consolidated warning and all reports that contributed to it. Each user-submitted report has its own **Review this report** action.
+**Success outcome:** The user sees the consolidated warning and its contributing reports, with a **Review this report** button on each user-submitted report to begin the review flow (Use Case 11).
 
 **Main success scenario:**
-1. The user selects **Expand reports** on a consolidated event.
-2. The timeline sends a contributing user report ID to the details use case, including when a provider report appears first in the event.
-3. The system loads the consolidated event and all its contributing reports.
-4. If the optional consolidated row is missing, the system fetches the movie's reports again, rebuilds the event containing that user report, and loads its contributors.
-5. The system displays the consolidated summary, its consolidation score, and every contributing report.
-6. The system shows a **Review this report** action on each user-submitted report; provider reports have no review action.
-7. The user can review an individual report (Use Case 11) or return to the movie timeline.
+1. The user selects **Expand reports** on a consolidated warning.
+2. The system loads and displays the consolidated warning and its contributing reports.
+3. Each user-submitted report has a **Review this report** button to start the review flow (Use Case 11), and the user may otherwise return to the timeline.
 
 **Extensions:**
-- **2a.** The event contains only Does the Dog Die reports.
-  1. The timeline does not show **Expand reports**, because there is no user report to open the details flow from.
-- **3a.** The consolidated warning or its contributing reports cannot be loaded.
-  1. The system shows an error and lets the user return to the timeline or retry.
+- **2a.** The consolidated warning or its contributing reports cannot be loaded.
+  1. The system shows an error and lets the user retry or return to the timeline.
 
 ## 5) Emirhan — Upload Your Own Media
 
@@ -501,9 +493,8 @@ The movie API is [Does the Dog Die](https://www.doesthedogdie.com/api/3.0). Its 
 with user reports on the movie timeline. The Supabase database stores shared trigger categories,
 user reports, per-report reviews, saved movies, preferences, and the optional timeline cache.
 
-Profile settings, the report form, and timeline filters use the same category rows from
-`community_trigger_categories`. Does the Dog Die topics are mapped to those categories; unmatched
-topics are assigned to Other.
+Profile settings, the report form, and timeline filters all load the same trigger categories from
+`community_trigger_categories`.
 
 The timeline fetches current reports whenever a movie page opens. `media_timelines` and
 `consolidated_warnings` are an optional per-account cache; cache failures do not stop current
