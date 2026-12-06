@@ -1,7 +1,6 @@
 package app;
 
 import data_access.SrtCaptionSource;
-import data_access.account.FileUserDataAccessObject;
 import data_access.account.SupabaseSavedMoviesDataAccessObject;
 import data_access.profile.CurrentUserSelectedTriggersDataAccessObject;
 import data_access.profile.InMemoryProfileDataAccessObject;
@@ -21,7 +20,6 @@ import data_access.supabase.SupabaseTriggerProfileDataAccessObject;
 import data_access.trigger_warning.SupabaseCommunityWarningDataAccessObject;
 import detection.DefaultLexicon;
 import detection.KeywordTriggerDetector;
-import entity.account.UserFactory;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.ViewManagerModelListener;
 import interface_adapter.account.logged_in.ChangePasswordController;
@@ -106,15 +104,9 @@ public class AppBuilder {
   private final JPanel cardPanel = new JPanel();
   private final CardLayout cardLayout = new CardLayout();
 
-  final UserFactory userFactory = new UserFactory();
-
   final ViewManagerModel viewManagerModel = new ViewManagerModel();
 
   ViewManager viewManager = new ViewManager(cardPanel, cardLayout, viewManagerModel);
-
-  // Local user storage used by existing logout and Analyze components.
-  final FileUserDataAccessObject userDataAccessObject =
-      new FileUserDataAccessObject("users.csv", userFactory);
 
   // Shared Supabase components.
   private SupabaseHttpClient supabaseHttpClient;
@@ -154,19 +146,7 @@ public class AppBuilder {
   private AnalyzeViewModel analyzeViewModel;
   private AnalyzeView analyzeView;
 
-  private MovieApiFactory movieApi;
-
   private SavedMoviesDataAccessInterface savedMovies;
-  private boolean savedMoviesConnected;
-
-  private java.util.function.Consumer<String> savedMoviesUnavailableAction =
-      action ->
-          JOptionPane.showMessageDialog(
-              cardPanel,
-              action + " has not been connected yet.",
-              "Coming soon",
-              JOptionPane.INFORMATION_MESSAGE);
-
   private ViewManagerModelListener searchSessionObserver;
 
   /** Creates the card-layout container used by subsequent feature installation calls. */
@@ -174,21 +154,9 @@ public class AppBuilder {
     cardPanel.setLayout(cardLayout);
   }
 
-  AppBuilder(MovieApiFactory movies) {
-    this();
-    movieApi = Objects.requireNonNull(movies);
-  }
-
-  AppBuilder(MovieApiFactory movies, java.util.function.Consumer<String> unavailableAction) {
-
-    this(movies);
-    savedMoviesUnavailableAction = Objects.requireNonNull(unavailableAction);
-  }
-
   /** Supplies an alternate saved-movie port before dependent features are installed. */
   public AppBuilder withSavedMovies(SavedMoviesDataAccessInterface store) {
     savedMovies = Objects.requireNonNull(store);
-    savedMoviesConnected = true;
     return this;
   }
 
@@ -341,8 +309,6 @@ public class AppBuilder {
                   // A failed remote revocation must not prevent local sign-out.
                 } catch (InterruptedException exception) {
                   Thread.currentThread().interrupt();
-                } finally {
-                  userDataAccessObject.logout();
                 }
               }
             },
@@ -453,8 +419,7 @@ public class AppBuilder {
   /** Installs movie search, metadata, saving, community navigation, and session-reset callbacks. */
   public AppBuilder addSearchMovieUseCase() {
 
-    final MovieApiFactory movies =
-        movieApi == null ? MovieApiFactory.fromConfiguration() : movieApi;
+    final MovieApiFactory movies = MovieApiFactory.fromConfiguration();
 
     final MovieFeature feature = new MovieFeature(movies);
 
@@ -637,15 +602,35 @@ public class AppBuilder {
   /** Connects subtitle loading and keyword detection to the existing selected-preference port. */
   public AppBuilder addAnalyzeUseCase() {
 
+    supabaseSignupDataAccessObject();
+
+    final TriggerProfileDataAccessInterface triggerProfileDataAccess =
+        new SupabaseTriggerProfileDataAccessObject(
+            supabaseHttpClient,
+            supabaseAuthDataAccessObject,
+            supabaseChangePasswordDataAccessObject());
+
+    final AnalyzePresenter presenter = new AnalyzePresenter(analyzeViewModel);
+
     final AnalyzeInteractor interactor =
         new AnalyzeInteractor(
             new SrtCaptionSource(),
             new KeywordTriggerDetector(
-                DefaultLexicon.forCategories(userDataAccessObject.getAvailableTriggerCategories())),
-            new AnalyzePresenter(analyzeViewModel),
-            new CurrentUserSelectedTriggersDataAccessObject(userDataAccessObject));
+                DefaultLexicon.forCategories(
+                    triggerProfileDataAccess.getAvailableTriggerCategories())),
+            presenter,
+            new CurrentUserSelectedTriggersDataAccessObject(triggerProfileDataAccess));
 
-    analyzeView.setAnalyzeController(new AnalyzeController(interactor));
+    analyzeView.setAnalyzeController(
+        new AnalyzeController(
+            input -> {
+              try {
+                interactor.execute(input);
+              } catch (RuntimeException exception) {
+                presenter.prepareFailView(
+                    "Could not load your trigger preferences. Please try again.");
+              }
+            }));
 
     return this;
   }

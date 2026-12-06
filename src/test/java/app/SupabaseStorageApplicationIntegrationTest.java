@@ -41,6 +41,7 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JSpinner;
+import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -51,6 +52,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import use_case.saved_movies.SavedMoviesInteractor;
+import view.AnalyzeView;
 import view.CommunityWarningsView;
 import view.EditTriggerProfileView;
 import view.LoginView;
@@ -93,6 +95,9 @@ class SupabaseStorageApplicationIntegrationTest {
   private final List<URI> movieRequests = new CopyOnWriteArrayList<>();
   private final AtomicInteger savedDeletes = new AtomicInteger();
   private final AtomicInteger profileCreates = new AtomicInteger();
+  private final AtomicInteger preferenceReads = new AtomicInteger();
+  private boolean serveAnalyzePreferences;
+  private boolean rejectPreferenceReads;
   @TempDir Path directory;
 
   /** Starts a synthetic cloud service; actual account files and credentials are never accessed. */
@@ -162,6 +167,37 @@ class SupabaseStorageApplicationIntegrationTest {
     assertEquals(1, warningWrites.get());
   }
 
+  /** Scenario: signed-in subtitle analysis uses Supabase selections after account CSV deletion. */
+  @Test
+  void signedInAnalysisUsesCloudPreferencesWithoutRecreatingAccountCsvFiles() throws Exception {
+    serveAnalyzePreferences = true;
+    runScenario("api-analyze-cloud-preferences");
+    assertTrue(preferenceReads.get() >= 1, "Analyze must retrieve the authenticated preferences.");
+    assertEquals(0, savedWrites.get());
+    assertTrue(movieRequests.isEmpty());
+  }
+
+  /**
+   * Scenario: guests can analyze subtitles without an account CSV or authenticated profile read.
+   */
+  @Test
+  void guestAnalysisWorksWithoutAccountCsvFilesOrCloudPreferenceRequests() throws Exception {
+    runScenario("api-guest-analyze");
+    assertEquals(0, preferenceReads.get());
+    assertEquals(0, savedWrites.get());
+    assertTrue(movieRequests.isEmpty());
+  }
+
+  /** Scenario: an unavailable cloud preference store prepares Analyze's existing failure view. */
+  @Test
+  void unavailableCloudPreferencesShowAnalysisFailureWithoutCsvFallback() throws Exception {
+    rejectPreferenceReads = true;
+    runScenario("api-analyze-preference-failure");
+    assertTrue(preferenceReads.get() >= 1);
+    assertEquals(0, savedWrites.get());
+    assertTrue(movieRequests.isEmpty());
+  }
+
   /**
    * Runs a named application workflow for this fixture or the related API composition tests.
    *
@@ -204,6 +240,10 @@ class SupabaseStorageApplicationIntegrationTest {
           child.waitFor(45, TimeUnit.SECONDS), "Cloud application scenario timed out: " + name);
       assertNullFixtureFailure();
       assertEquals(0, child.exitValue(), () -> readLog(log));
+      assertFalse(Files.exists(work.resolve("users.csv")), "Account CSV must not be recreated.");
+      assertFalse(
+          Files.exists(work.resolve("trigger_preferences.csv")),
+          "Trigger preferences must remain in Supabase.");
       assertFalse(Files.exists(work.resolve("saved_movies.csv")));
       assertFalse(Files.exists(home.resolve(".trigger-warnings/community.tsv")));
     } finally {
@@ -269,8 +309,24 @@ class SupabaseStorageApplicationIntegrationTest {
         logouts.incrementAndGet();
         respond(exchange, 204, "");
       } else if ("/rest/v1/trigger_preferences".equals(path)) {
-        assertEquals("eq." + owner(exchange), query.get("user_id"));
-        respond(exchange, 200, "[]");
+        final String account = owner(exchange);
+        assertEquals("eq." + account, query.get("user_id"));
+        preferenceReads.incrementAndGet();
+        final JSONArray preferences = new JSONArray();
+        if (serveAnalyzePreferences && ALICE.equals(account)) {
+          preferences.put(
+              new JSONObject()
+                  .put("category", "spiders")
+                  .put("severity_threshold", 2)
+                  .put("warning_response", "SHOW_WARNING")
+                  .put("is_selected", true));
+        }
+        respond(
+            exchange,
+            rejectPreferenceReads ? 503 : 200,
+            rejectPreferenceReads
+                ? "{\"code\":\"preferences_unavailable\"}"
+                : preferences.toString());
       } else if ("/rest/v1/movie_saved_items".equals(path)) {
         savedRequest(exchange, body, query);
       } else if ("/rest/v1/community_trigger_categories".equals(path)) {
@@ -576,6 +632,12 @@ class SupabaseStorageApplicationIntegrationTest {
       } else {
         login(app, "Alice");
       }
+      if ("api-analyze-cloud-preferences".equals(scenario)
+          || "api-guest-analyze".equals(scenario)
+          || "api-analyze-preference-failure".equals(scenario)) {
+        analyzeSubtitles(app, guest, "api-analyze-preference-failure".equals(scenario));
+        return;
+      }
       if ("api-search-error".equals(scenario) || "api-search-empty".equals(scenario)) {
         search(app, "Cloud Fixture");
         final String expected =
@@ -682,6 +744,46 @@ class SupabaseStorageApplicationIntegrationTest {
             final LoginView login = first(app, LoginView.class);
             assertEquals("", first(login, JTextField.class).getText());
             assertEquals(0, first(login, JPasswordField.class).getPassword().length);
+          });
+    }
+
+    private static void analyzeSubtitles(JPanel app, boolean guest, boolean failure)
+        throws Exception {
+      final Path subtitles = Path.of("analysis-fixture.srt");
+      Files.writeString(subtitles, "1\n00:00:01,000 --> 00:00:02,000\nSpiders and blood.\n\n");
+      SwingUtilities.invokeAndWait(
+          () -> button(first(app, SearchMovieView.class), "+ Upload Media").doClick());
+      final AnalyzeView analyze = first(app, AnalyzeView.class);
+      assertTrue(analyze.isVisible());
+      // Substitute only the native file chooser; the composed Analyze action remains unchanged.
+      final java.lang.reflect.Field chosenFile = AnalyzeView.class.getDeclaredField("chosenFile");
+      chosenFile.setAccessible(true);
+      chosenFile.set(analyze, subtitles.toFile());
+      SwingUtilities.invokeAndWait(
+          () -> {
+            final JButton submit = button(analyze, "Analyze");
+            submit.setEnabled(true);
+            submit.doClick();
+          });
+      SwingUtilities.invokeAndWait(
+          () -> {
+            final JTable table = first(analyze, JTable.class);
+            if (failure) {
+              assertEquals(0, table.getRowCount());
+              assertTrue(
+                  labels(analyze)
+                      .contains(
+                          "Error: Could not load your trigger preferences. Please try again."));
+            } else if (guest) {
+              assertEquals(2, table.getRowCount());
+              for (int row = 0; row < table.getRowCount(); row++) {
+                assertEquals("Not set", table.getValueAt(row, 6));
+              }
+            } else {
+              assertEquals(1, table.getRowCount());
+              assertEquals("Spiders", table.getValueAt(0, 2));
+              assertEquals("Show warning", table.getValueAt(0, 6));
+            }
           });
     }
 
