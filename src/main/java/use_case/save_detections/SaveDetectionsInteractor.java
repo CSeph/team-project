@@ -64,8 +64,15 @@ public class SaveDetectionsInteractor implements SaveDetectionsInputBoundary {
 
         int savedNow = 0;
         for (int index : pending) {
+            // Reuse the ID from an earlier attempt: if that write reached the database but its response
+            // was lost, the retry is recognised as the same warning instead of creating a second one.
+            String warningId = results.getWarningId(index);
+            if (warningId == null) {
+                warningId = UUID.randomUUID().toString();
+                results.setWarningId(index, warningId);
+            }
             try {
-                warnings.saveWarning(toWarning(latest.get(index), inputData.getMediaId(), userId));
+                warnings.saveWarning(toWarning(warningId, latest.get(index), inputData.getMediaId(), userId));
             } catch (RuntimeException e) {
                 presenter.prepareFailView("Could not save " + (pending.size() - savedNow)
                         + " warning(s). Press Save again to retry; saved ones won't be duplicated.");
@@ -77,9 +84,10 @@ public class SaveDetectionsInteractor implements SaveDetectionsInputBoundary {
         presenter.prepareSuccessView(savedNow);
     }
 
-    private TriggerWarning toWarning(TriggerDetection detection, String mediaId, String userId) {
+    private TriggerWarning toWarning(String warningId, TriggerDetection detection, String mediaId,
+                                     String userId) {
         return new TriggerWarning(
-                UUID.randomUUID().toString(),
+                warningId,
                 mediaId,
                 userId,
                 detection.getCategory(),

@@ -35,4 +35,12 @@ public interface AnalysisResultsDataAccessInterface {
      * @return whether the detection at this index was already stored as a warning
      */
     boolean isSaved(int index);
+
+    /**
+     * @return the warning ID already chosen for the detection at this index, or null if none yet
+     */
+    String getWarningId(int index);
+
+    /** Remembers the warning ID chosen for this detection, so retries reuse it. */
+    void setWarningId(int index, String warningId);
 }

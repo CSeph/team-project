@@ -33,9 +33,10 @@ public class SupabaseDetectionWarningDataAccessObject implements SaveDetectionsD
         return session == null ? null : session.getUserId();
     }
 
+    /** A warning ID that is already stored means an earlier attempt succeeded, so it is not saved again. */
     @Override
     public void saveWarning(TriggerWarning warning) {
         new SupabaseCommunityWarningDataAccessObject(projectUrl, publishableKey,
-                UUID.fromString(warning.getAuthorId()), accessToken).saveWarning(warning);
+                UUID.fromString(warning.getAuthorId()), accessToken).saveWarningIfAbsent(warning);
     }
 }

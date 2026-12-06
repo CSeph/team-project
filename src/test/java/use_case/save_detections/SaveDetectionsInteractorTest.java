@@ -28,7 +28,9 @@ class SaveDetectionsInteractorTest {
         String userId = "user-1";
         boolean fail;
         int failOnWrite = -1;
+        int loseResponseOnWrite = -1;
         int writes;
+        final List<String> attemptedIds = new ArrayList<>();
         final List<TriggerWarning> saved = new ArrayList<>();
 
         @Override
@@ -39,10 +41,17 @@ class SaveDetectionsInteractorTest {
         @Override
         public void saveWarning(TriggerWarning warning) {
             writes++;
+            attemptedIds.add(warning.getId());
             if (fail || writes == failOnWrite) {
                 throw new IllegalStateException("network down");
             }
-            saved.add(warning);
+            // Like the database: an ID that is already stored is not stored again.
+            if (saved.stream().noneMatch(existing -> existing.getId().equals(warning.getId()))) {
+                saved.add(warning);
+            }
+            if (writes == loseResponseOnWrite) {
+                throw new IllegalStateException("response timed out");
+            }
         }
     }
 
@@ -190,5 +199,43 @@ class SaveDetectionsInteractorTest {
                 .execute(new SaveDetectionsInputData("movie-42", List.of(0)));
 
         assertEquals(1, presenter.savedCount.intValue());
+    }
+
+    @Test
+    void retryAfterALostResponseReusesTheWarningIdAndSavesItOnce() {
+        AnalysisResultsDataAccessInterface results = results();
+        FakeWarnings warnings = new FakeWarnings();
+        warnings.loseResponseOnWrite = 1;
+
+        RecordingPresenter firstAttempt = new RecordingPresenter();
+        new SaveDetectionsInteractor(results, warnings, firstAttempt)
+                .execute(new SaveDetectionsInputData("movie-42", List.of(0, 1)));
+        assertTrue(firstAttempt.error.contains("Could not save"));
+        assertEquals(1, warnings.saved.size());
+
+        RecordingPresenter retry = new RecordingPresenter();
+        new SaveDetectionsInteractor(results, warnings, retry)
+                .execute(new SaveDetectionsInputData("movie-42", List.of(0, 1)));
+
+        assertNull(retry.error);
+        assertEquals(warnings.attemptedIds.get(0), warnings.attemptedIds.get(1));
+        assertEquals(2, warnings.saved.size());
+        assertEquals(blood, warnings.saved.get(0).getCategory());
+        assertEquals(spiders, warnings.saved.get(1).getCategory());
+    }
+
+    @Test
+    void aNewAnalysisGetsNewWarningIds() {
+        AnalysisResultsDataAccessInterface results = results();
+        FakeWarnings warnings = new FakeWarnings();
+        new SaveDetectionsInteractor(results, warnings, new RecordingPresenter())
+                .execute(new SaveDetectionsInputData("movie-42", List.of(0)));
+
+        results.saveLatest("movie-42", latest);
+        new SaveDetectionsInteractor(results, warnings, new RecordingPresenter())
+                .execute(new SaveDetectionsInputData("movie-42", List.of(0)));
+
+        assertEquals(2, warnings.saved.size());
+        assertTrue(!warnings.saved.get(0).getId().equals(warnings.saved.get(1).getId()));
     }
 }

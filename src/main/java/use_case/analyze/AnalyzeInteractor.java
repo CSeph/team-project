@@ -58,6 +58,16 @@ public class AnalyzeInteractor implements AnalyzeInputBoundary {
             public boolean isSaved(int index) {
                 return false;
             }
+
+            @Override
+            public String getWarningId(int index) {
+                return null;
+            }
+
+            @Override
+            public void setWarningId(int index, String warningId) {
+                // results are not kept
+            }
         });
     }
 
