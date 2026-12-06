@@ -117,8 +117,9 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
         scroll.getVerticalScrollBar().setUnitIncrement(16);
         add(scroll, BorderLayout.CENTER);
 
-        UiTheme.flatButton(backButton, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT);
-        UiTheme.flatButton(signOutButton, UiTheme.MUTED, UiTheme.PAGE);
+        UiTheme.flatButton(backButton, Color.WHITE, UiTheme.NAVY_LIGHT);
+        UiTheme.flatButton(signOutButton, UiTheme.NAVY, Color.WHITE);
+        add(new TopBar("Trigger Warning", backButton, signOutButton), BorderLayout.NORTH);
         UiTheme.flatButton(managePreferencesButton, UiTheme.NAVY, Color.WHITE);
 
         backButton.addActionListener(event -> {
@@ -145,9 +146,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
     private JPanel buildHeader() {
         final JPanel header = new JPanel(new BorderLayout(GAP, 4));
         header.setOpaque(false);
-        header.add(backButton, BorderLayout.WEST);
         header.add(titleLabel, BorderLayout.CENTER);
-        header.add(signOutButton, BorderLayout.EAST);
         header.add(messageLabel, BorderLayout.SOUTH);
         return header;
     }
