@@ -689,7 +689,7 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
         private final TriggerCategory category;
         private final JCheckBox selectedCheckBox;
         private final JSlider severitySlider;
-        private boolean severityChosen;
+        private boolean severityChosen = true;
 
         private final JRadioButton showWarningButton = new JRadioButton("Show warning");
         private final JRadioButton skipContentButton = new JRadioButton("Skip content");
@@ -730,7 +730,7 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
             severityHeading.add(severityLabel);
             severityHeading.add(helpLabel);
 
-            severitySlider = new JSlider(0, 2, 1);
+            severitySlider = new JSlider(0, 2, 0);
             severitySlider.setMajorTickSpacing(1);
             severitySlider.setPaintTicks(true);
             severitySlider.setPaintLabels(true);
