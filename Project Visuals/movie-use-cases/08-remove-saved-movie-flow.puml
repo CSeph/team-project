@@ -1,0 +1,144 @@
+@startuml
+skinparam dpi 100
+skinparam nodesep 40
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam package {
+  BackgroundColor #ADD8E6
+  FontColor black
+  BorderColor white
+  TitleAlignment right
+}
+skinparam class {
+  BackgroundColor white
+  FontColor black
+  BorderColor black
+}
+hide empty members
+
+' Caption spacing follows the padded Enterprise package label in ca.puml:62.
+
+title Use Case 8 - Remove Saved Movie from Profile\nNumbered Clean Architecture Scenario Flow
+
+' Course structures: ca-flow.puml / ca.puml; method notes: builder.puml.
+' This is a numbered class/scenario flow, not a lifeline sequence diagram.
+
+package "                                                                                                Frameworks & Drivers\n                                                                                                Swing" as UI #E8F4FA {
+  class ProfileOverviewView {
+    + setMovieRemovedAction(action: Consumer<String>): void
+    + stateChanged(): void
+  }
+  class MovieMetadataPanel {
+    - changeSavedMovie(): void
+    - refreshSavedMovie(): void
+  }
+}
+package "                                                Interface Adapters                                                \n                                                request                                                " as Request #E8F5E9 {
+  class SavedMoviesController {
+    + remove(movieId: String): void
+    + remove(username: String, movieId: String): void
+  }
+}
+package "                                                                                                Application Business Rules" as Application #FFF0DA {
+  interface SavedMoviesInputBoundary {
+    + remove(username: String, movieId: String): void
+  }
+  class SavedMoviesInteractor {
+    + remove(username: String, movieId: String): void
+  }
+  interface SavedMoviesDataAccessInterface {
+    + getCurrentUsername(): String
+    + removeMovie(username: String, movieId: String): void
+    + getSavedMovies(username: String): List<Movie>
+  }
+  interface SavedMoviesOutputBoundary {
+    + prepareSuccessView(outputData: SavedMoviesOutputData): void
+    + prepareFailView(errorMessage: String): void
+  }
+  class SavedMoviesOutputData {
+    - saved: boolean
+    - savedMovies: List<Movie>
+    + isSaved(): boolean
+    + getSavedMovies(): List<Movie>
+  }
+}
+package "                                                                                                Interface Adapters\n                                                                                                saved-movie data" as Data #E8F5E9 {
+  class SupabaseSavedMoviesDataAccessObject {
+    + removeMovie(username: String, movieId: String): void
+    + getSavedMovies(username: String): List<Movie>
+  }
+}
+package "                                                                                                Frameworks & Drivers\n                                                                                                HTTP" as HTTP #E8F4FA {
+  class SupabaseHttpClient {
+    + request(method: String, relativePath: String, accessToken: String, body: String, prefer: String): HttpResponse<String>
+  }
+}
+package "                                                                                                Enterprise Business Rules" as Enterprise #FFF8D5 {
+  class Movie {
+    + getId(): String
+    + getApiData(): Map<String, Object>
+  }
+}
+package "                                                                                                Interface Adapters\n                                                                                                presentation" as Presentation #E8F5E9 {
+  class SavedMoviesPresenter {
+    + prepareSuccessView(data: SavedMoviesOutputData): void
+    + prepareFailView(errorMessage: String): void
+  }
+  class SavedMoviesViewModel {
+    + showSavedMovie(data: SavedMoviesOutputData): void
+    + showError(message: String): void
+  }
+  class ProfileOverviewViewModel {
+    + getState(): ProfileOverviewState
+    + notifyStateChanged(): void
+  }
+}
+
+SavedMoviesInputBoundary <|.. SavedMoviesController
+SavedMoviesInputBoundary <|.. SavedMoviesInteractor
+SavedMoviesDataAccessInterface <|.. SupabaseSavedMoviesDataAccessObject
+SavedMoviesOutputBoundary <|.. SavedMoviesPresenter
+
+ProfileOverviewView --> SavedMoviesController : STEP 1
+SavedMoviesController --> SavedMoviesInputBoundary : STEP 2
+SavedMoviesInteractor --> SavedMoviesDataAccessInterface : STEP 3
+SupabaseSavedMoviesDataAccessObject --> SupabaseHttpClient : STEP 4
+SavedMoviesInteractor --> SavedMoviesOutputData : STEP 5
+SavedMoviesInteractor --> SavedMoviesOutputBoundary : STEP 6
+SavedMoviesPresenter --> SavedMoviesViewModel : STEP 7
+SavedMoviesPresenter --> ProfileOverviewViewModel : STEP 7
+SavedMoviesOutputData --> Movie
+SavedMoviesViewModel --> MovieMetadataPanel : registered observer callback
+ProfileOverviewViewModel --> ProfileOverviewView : registered observer callback
+MovieMetadataPanel --> SavedMoviesController : alternative Remove action
+
+SavedMoviesController -[hidden]down-> SavedMoviesPresenter
+SavedMoviesPresenter -[hidden]down-> SavedMoviesViewModel
+SavedMoviesInputBoundary -[hidden]down-> SavedMoviesOutputBoundary
+
+note left of SavedMoviesInteractor::remove
+The profile Consumer callback and details button use the same remove port.
+DELETE uses both captured user UUID and selected movie ID, with no JSON body.
+getSavedMovies(username) confirms absence before successful removal output.
+Already-absent removal is successful after confirmation.
+Both requests use public.movie_saved_items.
+DELETE and GET are separate requests; readback failure is not rollback.
+Account/revision guards prevent stale UI output or cross-account updates.
+end note
+
+' STEP 1 uses the profile card Consumer<String> callback wired by MovieFeature.install.
+' STEP 2 captures the active username before queued worker work.
+' A request-specific output callback guards account identity and revision again on the UI executor.
+' The details-page Remove button invokes the same controller.
+' STEP 3 validates the captured account and calls the persistence interface.
+' The mutation is followed by getSavedMovies(username) readback.
+' STEP 5 creates a DTO only after selected membership is absent.
+' STEP 6 prepares success output or a safe validation/storage failure.
+' STEP 7 updates the selected state and matching profile, mapping List<Movie> to List<MovieResult>.
+' Observers refresh the existing views; failures retain the last confirmed collection.
+' STEP 4 validates an authenticated UUID/token/expiry snapshot for every operation.
+' DELETE filters by both user_id and movie_id; it has no JSON request body.
+' GET retrieves the owner-filtered remaining rows as a JSON array, mapped to List<Movie>.
+' An already-absent movie is successful once absence is confirmed.
+' Mutation and readback are separate requests; a failed GET does not roll back an earlier write.
+@enduml

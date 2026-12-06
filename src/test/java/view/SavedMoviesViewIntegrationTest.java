@@ -18,6 +18,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -60,6 +61,69 @@ class SavedMoviesViewIntegrationTest {
           final JButton button = saveButton(panel);
           assertFalse(button.isVisible());
           assertFalse(button.isEnabled());
+        });
+  }
+
+  /**
+   * Scenario: saving is pending while a selected movie can still be viewed without an account.
+   *
+   * <ul>
+   *   <li>Input: a metadata panel with a pending-action callback and an unused saved controller.
+   *   <li>Action: open the movie and click Save twice.
+   *   <li>Output: only the callback runs; no membership lookup or write is attempted.
+   * </ul>
+   */
+  @Test
+  void pendingSavingInvokesOnlyThePlaceholderWithoutAccountOrStorageRequests() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final Harness harness = new Harness(Runnable::run);
+          final AtomicInteger notices = new AtomicInteger();
+          harness.panel.setSavingUnavailableAction(notices::incrementAndGet);
+          harness.panel.showMovie("1");
+
+          final JButton button = saveButton(harness.panel);
+          assertTrue(button.isVisible());
+          assertTrue(button.isEnabled());
+          assertEquals("Save this movie", button.getText());
+          button.doClick();
+          button.doClick();
+
+          assertEquals(2, notices.get());
+          assertTrue(harness.calls.isEmpty());
+          assertEquals("Save this movie", button.getText());
+          assertEquals(
+              " ",
+              ((JLabel) MovieMetadataPanelIntegrationTest.named(harness.panel, "savedMovieStatus"))
+                  .getText());
+        });
+  }
+
+  /**
+   * Scenario: a missing selected movie must keep the pending Save action disabled.
+   *
+   * <ul>
+   *   <li>Input: metadata retrieval reports movienotfound and saving has a pending callback.
+   *   <li>Action: open the missing movie and click its disabled Save button.
+   *   <li>Output: the movie failure stays visible and no placeholder or storage action runs.
+   * </ul>
+   */
+  @Test
+  void missingMovieKeepsThePendingSaveDisabledAndDisplaysTheMetadataFailure() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final MovieMetadataViewModel metadata = new MovieMetadataViewModel();
+          final AtomicInteger notices = new AtomicInteger();
+          final MovieMetadataPanel panel =
+              new MovieMetadataPanel(metadata, id -> metadata.showError("movienotfound"));
+          panel.setSavingUnavailableAction(notices::incrementAndGet);
+          panel.showMovie("missing");
+
+          assertTrue(saveButton(panel).isVisible());
+          assertFalse(saveButton(panel).isEnabled());
+          saveButton(panel).doClick();
+          assertEquals(0, notices.get());
+          assertTrue(labels(panel).contains("movienotfound"));
         });
   }
 

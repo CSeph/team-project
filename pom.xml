@@ -116,39 +116,9 @@
                     <java>
                         <googleJavaFormat><version>1.17.0</version></googleJavaFormat>
                         <includes>
-                            <include>src/main/java/app/Movie*.java</include>
-                            <include>src/main/java/data_access/account/TriggerPreferencesAdapter.java</include>
-                            <include>src/main/java/data_access/account/FileSavedMoviesDataAccessObject.java</include>
-                            <include>src/main/java/data_access/account/CsvFile.java</include>
-                            <include>src/main/java/data_access/profile/SavedMoviesProfileDataAccessObject.java</include>
-                            <include>src/main/java/data_access/movie/DoesTheDogDieMovieDataAccessObject.java</include>
-                            <include>src/main/java/data_access/movie/MovieJsonMapper.java</include>
-                            <include>src/main/java/entity/movie/*.java</include>
-                            <include>src/main/java/interface_adapter/movie_api/*.java</include>
-                            <include>src/main/java/interface_adapter/movie_details/*.java</include>
-                            <include>src/main/java/interface_adapter/search_movie/*.java</include>
-                            <include>src/main/java/interface_adapter/saved_movies/*.java</include>
-                            <include>src/main/java/use_case/movie_details/*.java</include>
-                            <include>src/main/java/use_case/search_movie/**/*.java</include>
-                            <include>src/main/java/use_case/saved_movies/*.java</include>
-                            <include>src/main/java/use_case/account/TriggerPreferencesDataAccessInterface.java</include>
-                            <include>src/main/java/use_case/mainpage_overview/MovieDataAccessException.java</include>
-                            <include>src/main/java/view/MovieCardPanel.java</include>
-                            <include>src/main/java/view/MovieMetadataPanel.java</include>
-                            <include>src/main/java/view/MovieReportsPanel.java</include>
-                            <include>src/main/java/view/PosterImages.java</include>
-                            <include>src/main/java/view/SearchMovieView.java</include>
+                            <include>src/main/java/**/*.java</include>
                             <include>src/test/java/**/*.java</include>
                         </includes>
-                        <excludes>
-                            <!-- Preserve main's existing regression tests and formatting. -->
-                            <exclude>src/test/java/data_access/SrtCaptionSourceTest.java</exclude>
-                            <exclude>src/test/java/detection/KeywordTriggerDetectorTest.java</exclude>
-                            <exclude>src/test/java/use_case/analyze/AnalyzeInteractorTest.java</exclude>
-                            <exclude>src/test/java/use_case/profile_overview/ProfileOverviewInteractorTest.java</exclude>
-                            <exclude>src/test/java/use_case/search_movie/SearchMovieInteractorTest.java</exclude>
-                            <exclude>src/test/java/use_case/search_movie/filter/MovieFilterTest.java</exclude>
-                        </excludes>
                     </java>
                 </configuration>
             </plugin>
@@ -165,5 +135,119 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <id>supabase</id>
+            <activation>
+                <file><exists>src/main/resources/movie-supabase.properties</exists></file>
+            </activation>
+            <build>
+                <resources>
+                    <resource>
+                        <directory>src/main/resources</directory>
+                        <excludes><exclude>**/movie-api.properties</exclude></excludes>
+                    </resource>
+                </resources>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <configuration>
+                            <!-- Also exclude stale output from a previous direct-API build. -->
+                            <excludes><exclude>**/movie-api.properties</exclude></excludes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Runs the movie use cases and their JSON, Swing, transport, and storage regressions. -->
+        <profile>
+            <id>movie-use-case-tests</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                <include>**/movie_api/**/*Test.java</include>
+                                <include>**/app/*Movie*Test.java</include>
+                                <include>**/app/AppBuilderApiIntegrationTest.java</include>
+                                <include>**/app/SupabaseStorageApplicationIntegrationTest.java</include>
+                                <include>**/data_access/account/*SavedMovies*Test.java</include>
+                                <include>**/data_access/profile/SavedMovies*Test.java</include>
+                                <include>**/data_access/supabase/SupabaseMovie*Test.java</include>
+                                <include>**/data_access/supabase/SupabaseHttpClientTest.java</include>
+                                <include>**/data_access/supabase/BoundedResponseBodySubscriberTest.java</include>
+                                <include>**/data_access/supabase/SupabaseSavedMovieHttpIntegrationTest.java</include>
+                                <include>**/data_access/supabase/SupabaseSessionExpiryTest.java</include>
+                                <include>**/data_access/supabase/SupabaseConfigTest.java</include>
+                                <include>**/interface_adapter/movie_api/*Test.java</include>
+                                <include>**/interface_adapter/movie_details/*Test.java</include>
+                                <include>**/interface_adapter/search_movie/*Test.java</include>
+                                <include>**/interface_adapter/saved_movies/*Test.java</include>
+                                <include>**/use_case/saved_movies/*Test.java</include>
+                                <include>**/use_case/search_movie/**/*Test.java</include>
+                                <include>**/view/Movie*Test.java</include>
+                                <include>**/view/SavedMoviesViewIntegrationTest.java</include>
+                                <include>**/view/SearchSessionResetTest.java</include>
+                                <include>**/view/SearchMovieViewLayoutTest.java</include>
+                                <include>**/architecture/ApiCsvArchitectureTest.java</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Focused cloud-storage regression checks remain available separately. -->
+        <profile>
+            <id>cloud-storage-tests</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <configuration>
+                            <testIncludes>
+                                    <testInclude>**/SupabaseSavedMovieHttpIntegrationTest.java</testInclude>
+                                    <testInclude>**/SupabaseSessionExpiryTest.java</testInclude>
+                                    <testInclude>**/SupabaseSavedMoviesDataAccessObjectTest.java</testInclude>
+                                    <testInclude>**/SupabaseCommunityPersistenceIntegrationTest.java</testInclude>
+                                    <testInclude>**/SupabaseCommunityWarningDataAccessObjectTest.java</testInclude>
+                                    <testInclude>**/CommunityCloudFailureViewTest.java</testInclude>
+                                    <testInclude>**/CommunityWarningsViewTest.java</testInclude>
+                                    <testInclude>**/SavedMoviesViewIntegrationTest.java</testInclude>
+                                    <testInclude>**/MovieMetadataPanelIntegrationTest.java</testInclude>
+                                    <testInclude>**/SavedMoviesInteractorTest.java</testInclude>
+                                    <testInclude>**/SupabaseConfigTest.java</testInclude>
+                                    <testInclude>**/SupabaseStorageApplicationIntegrationTest.java</testInclude>
+                            </testIncludes>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                    <include>**/SupabaseSavedMovieHttpIntegrationTest.java</include>
+                                    <include>**/SupabaseSessionExpiryTest.java</include>
+                                    <include>**/SupabaseSavedMoviesDataAccessObjectTest.java</include>
+                                    <include>**/SupabaseCommunityPersistenceIntegrationTest.java</include>
+                                    <include>**/SupabaseCommunityWarningDataAccessObjectTest.java</include>
+                                    <include>**/CommunityCloudFailureViewTest.java</include>
+                                    <include>**/CommunityWarningsViewTest.java</include>
+                                    <include>**/SavedMoviesViewIntegrationTest.java</include>
+                                    <include>**/MovieMetadataPanelIntegrationTest.java</include>
+                                    <include>**/SavedMoviesInteractorTest.java</include>
+                                    <include>**/SupabaseConfigTest.java</include>
+                                    <include>**/SupabaseStorageApplicationIntegrationTest.java</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 
 </project>

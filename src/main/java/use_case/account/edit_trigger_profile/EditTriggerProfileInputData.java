@@ -2,38 +2,63 @@ package use_case.account.edit_trigger_profile;
 
 import entity.TriggerProfile;
 
+/** The Input Data for the EditTriggerProfile Use Case. */
 public class EditTriggerProfileInputData {
-    private final String currentUsername;
-    private final String newUsername;
-    private final String newPassword;
-    private final String selectedProfilePicturePath;
-    private final TriggerProfile triggerProfile;
+  /** The user's current username. */
+  private final String currentUsername;
 
-    public EditTriggerProfileInputData(String currentUsername, String newUsername, String newPassword, String selectedProfilePicturePath, TriggerProfile triggerProfile) {
-        this.currentUsername = currentUsername;
-        this.newUsername = newUsername;
-        this.newPassword = newPassword;
-        this.selectedProfilePicturePath = selectedProfilePicturePath;
-        this.triggerProfile = triggerProfile;
-    }
+  /** The user's new username inputted. */
+  private final String newUsername;
 
-    public String getCurrentUsername() {
-        return currentUsername;
-    }
+  /** The user's new password inputted. */
+  private final String newPassword;
 
-    public String getNewUsername() {
-        return newUsername;
-    }
+  /** The file path to the user's selected profile picture. */
+  private final String selectedProfilePicturePath;
 
-    public String getNewPassword() {
-        return newPassword;
-    }
+  /** The user's updated trigger profile. */
+  private final TriggerProfile triggerProfile;
 
-    public String getSelectedProfilePicturePath() {
-        return selectedProfilePicturePath;
-    }
+  /**
+   * Creates a new input data for the user's updated account and trigger profile.
+   *
+   * @param currentUsername The user's current username.
+   * @param newUsername The new username inputted by the user.
+   * @param newPassword The new password inputted by the user.
+   * @param selectedProfilePicturePath The file path to the selected profile picture.
+   * @param triggerProfile The updated trigger profile.
+   */
+  public EditTriggerProfileInputData(
+      String currentUsername,
+      String newUsername,
+      String newPassword,
+      String selectedProfilePicturePath,
+      TriggerProfile triggerProfile) {
+    this.currentUsername = currentUsername;
+    this.newUsername = newUsername;
+    this.newPassword = newPassword;
+    this.selectedProfilePicturePath = selectedProfilePicturePath;
+    this.triggerProfile = triggerProfile;
+  }
 
-    public TriggerProfile getTriggerProfile() {
-        return triggerProfile;
-    }
+  // Getters
+  public String getCurrentUsername() {
+    return currentUsername;
+  }
+
+  public String getNewUsername() {
+    return newUsername;
+  }
+
+  public String getNewPassword() {
+    return newPassword;
+  }
+
+  public String getSelectedProfilePicturePath() {
+    return selectedProfilePicturePath;
+  }
+
+  public TriggerProfile getTriggerProfile() {
+    return triggerProfile;
+  }
 }

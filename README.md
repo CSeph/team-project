@@ -30,6 +30,7 @@ The readme should include information such as:
 - As a user, I want to hide search results that contain triggers above my chosen thresholds so that I only see movies I am comfortable watching.
 ### _Wenxiao_
 - As a user, I want to submit a trigger warning for a selected piece of media so that I can help other users know when potentially difficult content occurs.
+- As a user, I want to select Other and describe the content when the existing categories do not fit, so that I can still report the trigger warning.
 - As a user, I want to submit a review on an individual user's trigger warning so that I can help make the single consolidated trigger warning for that event more accurate.
 ### _Catherine_
 - As a user, I want to see a timeline of consolidated trigger warnings on a piece of media's page, with each triggering event shown only once so that I can understand when triggers occur without reading multiple duplicate warnings.
@@ -42,9 +43,10 @@ The readme should include information such as:
 - As a user, I want to be able to see a confidence score for the trigger warnings, to see how reliable each of them is.
 - As a user, I want to select which trigger warning that I want to accept or reject.
 ### _Toby_
-- As a user, I want to choose from a spectrum of existing trigger warnings to create personalized content safety
-- As a user, I want to conveniently access my preferences in triggers selection
-- As a user, I want the warnings shown for a selected movie or book to reflect my saved trigger preferences.
+- As a user, I want to view the details about the media presented to me so I can know if it fits my preferences
+- As a user, I want to be able to quickly navigate to media that I previously found interesting
+- As a user, I want to save a selected movie from its details page so I can find it again in my profile.
+- As a user, I want to remove a saved movie from my profile so that Saved Movies contains only the movies I want to keep.
 
 ------
 ## Use Cases
@@ -215,7 +217,7 @@ Use cases are grouped by team member, following the numbering in the app sketch 
   1. The system informs the user that the profile could not be loaded.
   2. The user may retry or cancel.
 - **4a.** The user chooses to manage their preferences.
-  1. The system displays the Edit Profile Settings page, where the user can update their trigger categories, thresholds, and warning responses (Use Cases 3–5).
+  1. The system displays the Edit Profile Settings page, where the user can update their trigger categories, thresholds, and warning responses (Use Case 3).
 - **4b.** The user selects a saved movie.
   1. The system starts the View Movie Details use case (Use Case 6) for that movie.
 - **4c.** The user chooses to sign out.
@@ -239,8 +241,7 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 1. The user selects a movie.
 2. The system retrieves the movie's details from the movie database.
 3. The system displays the movie's image, title, description, and additional metadata (e.g., release year, genre, runtime).
-4. The system displays the consolidated timeline (Use Case 7) and an **Add trigger warning** action that opens the submission form (Use Case 10).
-5. The user can expand an eligible timeline event to see its contributing reports and review individual user reports (Use Cases 8 and 11).
+4. The system displays the movie's trigger warning timeline (Use Case 10) and allows the user to add a new trigger (Use Case 13)
 
 **Extensions:**
 - **2a.** The system cannot retrieve the movie's details.
@@ -249,9 +250,78 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 - **3a.** Some of the movie's details are unavailable.
   1. The system displays the available details and marks the missing ones as unavailable.
 
+### Use Case 7: Add Movie to Saved Movies
+
+**Primary actor:** User saving a selected movie
+
+**Preconditions:**
+- The user is logged into their account.
+- The user is viewing a selected movie's details (Use Case 6).
+- The saved-movie backend is connected to an authenticated session for that account.
+
+**Trigger:** The user selects "Save this movie" on the movie details page.
+
+**Success outcome:** The selected movie is saved once under the user's account and appears in Saved Movies on their profile.
+
+**Main success scenario:**
+1. The user selects "Save this movie".
+2. The system identifies the selected movie and the account that requested the save.
+3. The system adds the movie to that account's saved collection.
+4. The system confirms the save and changes the details-page action to "Remove from saved".
+5. The user opens their profile (Use Case 5).
+6. The system displays the saved movie with "View Details" and "Remove" actions.
+
+**Extensions:**
+- **2a.** The selected movie is missing or invalid.
+  1. The system informs the user that a valid movie must be selected and does not save an entry.
+  2. The user may return to the search results and select another movie.
+- **2b.** The user signs out or switches accounts before the save is sent.
+  1. The system cancels the request without saving the movie to another account.
+- **3a.** The movie is already saved.
+  1. The system keeps the existing entry without creating a duplicate and displays "Remove from saved".
+- **3b.** Storage is unavailable or the save fails.
+  1. The system informs the user that the movie could not be saved and does not display a successful save.
+  2. The user may retry or cancel.
+
+**Current integration status (Use Cases 7–8):** The account team's authenticated session for Supabase saved movies has not been connected yet. Until it is supplied, the Save/Remove actions display a not-connected message rather than claiming to update Supabase. The success scenarios describe the intended behavior after that connection.
+
+### Use Case 8: Remove Saved Movie from Profile
+
+**Primary actor:** User removing a saved movie
+
+**Preconditions:**
+- The user is logged into their account.
+- The user is viewing their profile overview (Use Case 5), which displays a saved movie.
+- The saved-movie backend is connected to an authenticated session for that account.
+
+**Trigger:** The user selects "Remove" beneath "View Details" on a saved movie card.
+
+**Success outcome:** The movie is removed from that user's saved collection and no longer appears in their profile's Saved Movies section.
+
+**Main success scenario:**
+1. The user selects "Remove" on a saved movie card.
+2. The system identifies the movie and the account that requested the removal.
+3. The system removes that movie from that account's saved collection.
+4. The system confirms the removal and refreshes Saved Movies on the profile.
+5. If the collection is now empty, the system displays the empty Saved Movies state.
+
+**Extensions:**
+- **1a.** The user selects "Remove from saved" on the movie details page instead.
+  1. The system follows steps 2–3 and changes the details-page action to "Save this movie" after successful removal.
+  2. The profile displays the updated collection when opened.
+- **2a.** The user signs out or switches accounts before the removal is sent.
+  1. The system cancels the request without removing a movie from another account.
+- **3a.** The movie has already been removed or is no longer present.
+  1. The system leaves the collection unchanged and refreshes the profile to show the current saved movies.
+- **3b.** Storage is unavailable or the removal fails.
+  1. The system informs the user that the movie could not be removed and does not display a successful removal.
+  2. The user may retry or cancel.
+- **3c.** The authenticated saved-movie connection has not been connected yet.
+  1. The system displays the not-connected message described in Use Case 7 and does not claim to remove the movie from Supabase.
+
 ## 4) Catherine — Trigger Warning Timeline
 
-### Use Case 7: View Consolidated Trigger Timeline
+### Use Case 9: View Consolidated Trigger Timeline
 
 **Primary actor:** User viewing the selected media
 
@@ -291,22 +361,22 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 
 The displayed consolidation score reflects report count, agreement between reports, and attached reviews. It is a heuristic, not a probability supplied by Does the Dog Die.
 
-### Use Case 8: View Consolidated Trigger Warning Details
+### Use Case 10: View Consolidated Trigger Warning Details
 
 **Primary actor:** User viewing a consolidated trigger warning
 
 **Preconditions:**
-- The user is viewing the trigger timeline of a piece of media (Use Case 7).
-- The timeline shows a consolidated warning that has at least one user-submitted report (which makes the **Expand reports** button available).
+- The user is viewing the trigger timeline of a piece of media (Use Case 9).
+- The timeline shows a consolidated warning that has at least one user-submitted report (which makes the **Expand reports** button viewable).
 
 **Trigger:** The user selects **Expand reports** on a consolidated warning.
 
-**Success outcome:** The user sees the consolidated warning and its contributing reports, with a **Review this report** button on each user-submitted report to begin the review flow (Use Case 11).
+**Success outcome:** The user sees the consolidated warning and its contributing reports, with a **Review this report** button on each user-submitted report to begin the review flow (Use Case 13).
 
 **Main success scenario:**
 1. The user selects **Expand reports** on a consolidated warning.
 2. The system loads and displays the consolidated warning and its contributing reports.
-3. Each user-submitted report has a **Review this report** button to start the review flow (Use Case 11), and the user may otherwise return to the timeline.
+3. Each user-submitted report has a **Review this report** button to start the review flow (Use Case 13), and the user may otherwise return to the timeline.
 
 **Extensions:**
 - **2a.** The consolidated warning or its contributing reports cannot be loaded.
@@ -314,7 +384,7 @@ The displayed consolidation score reflects report count, agreement between repor
 
 ## 5) Emirhan — Upload Your Own Media
 
-### Use Case 9: Analyze Uploaded Subtitles
+### Use Case 11: Analyze Uploaded Subtitles
 
 **Primary actor: User wanting to see the trigger warnings**
 
@@ -351,61 +421,60 @@ with their categories, timestamps, confidence score, and the ability to accept o
   1. The system informs the user that no potential triggers were found.
   2. The use case ends.
 
-## 6) Wenxiao — Submit and Review Trigger Reports
+## 6) Wenxiao — Submit a New Trigger & Review Form
 
-The form opens directly from the movie page. There is no separate “Reports for this movie” list page.
+### Use Case 12: Submit Trigger Warning
 
-### Use Case 10: Submit Trigger Warning
-
-**Primary actor:** User submitting a trigger warning
+**Primary actor:** A signed-in user who wants to warn others about triggering content.
 
 **Preconditions:**
 
-- The user has searched for and selected a piece of media.
-- The selected media exists in the system.
-- The system has a list of available trigger categories.
+- The user is signed in.
+- The user is viewing a movie’s details.
 
-**Trigger:** The user chooses **Add trigger warning** on the selected movie page.
+**Trigger:** The user selects “Add Trigger Warning” from the movie’s details.
 
-**Success outcome:** The user's trigger warning is successfully recorded and associated with the selected media, making it available for consolidation and display to other users.
+**Success outcome:** The system records the warning for the selected movie under the signed-in user’s account and confirms submission.
 
 **Main success scenario:**
 
-1. The user selects **Add trigger warning** on the movie page.
-2. The system opens the submission form for that movie.
-3. The system loads trigger categories from the shared database list, with Other first.
-4. The user types or selects a trigger category.
-5. The user enters the relevant information, including the start and end timestamps (when applicable), a description of the triggering content, and its severity level.
-6. The user submits the trigger warning.
-7. The system validates the submitted information.
-8. The system saves the trigger warning and associates it with the selected media.
-9. The system confirms the report, refreshes the movie timeline, selects all warning types, and returns the user to the movie page.
+1. The system displays the warning form, including the fixed list of trigger categories.
+2. The user selects a category and severity, enters a start time and end time in HH:mm:ss, and describes the triggering content. The user can post anonymously and can mark the description as containing spoilers.
+3. The user submits the warning.
+4. The system validates the required fields and checks that the start time is earlier than the end time.
+5. The system saves the warning for the selected movie and records the signed-in user as its author.
+6. The system confirms the submission. When the user returns to Movie Details, the Community timeline reloads the movie’s reports.
 
 **Extensions:**
 
-- **4a.** No listed category fits the triggering content.
-  1. The user selects `Other`.
-  2. The user explains the trigger in the warning description and continues with the same submission form.
+- **1a.** The user has a saved draft for this movie.
+  1. The system offers to restore the saved draft or start fresh.
+  2. The user restores the saved fields, including the spoiler setting, or starts with an empty form.
+  3. The use case resumes at step 2.
+- **2a.** No listed category fits.
+  1. The user selects Other and explains the trigger in the description.
+  2. The use case resumes at step 3.
+- **3a.** The user cancels before submitting.
+  1. If there is a saved draft, the user can keep editing, keep the saved version, or delete it.
+  2. If the user leaves the form, the system discards unsaved edits and returns to the warning list.
+- **3b.** The user returns to the movie details or closes the app with unsaved edits.
+  1. The system offers to keep editing, save a draft, or discard unsaved changes.
+  2. If the user saves, the draft remains on this device for the same account and movie, including after a restart. If the user discards unsaved edits, the last saved draft is kept.
+- **4a.** The form is incomplete or invalid.
+  1. The system identifies the missing or invalid input and keeps the entered values.
+  2. The user corrects the input and returns to step 3.
+- **5a.** The system cannot save the warning.
+  1. The system reports the failure and keeps the entered values.
+  2. The user can retry from step 3 or cancel.
 
-- **7a.** The submitted information is incomplete or invalid.
-  1. The system informs the user which information is missing or invalid.
-  2. The user corrects the information and resubmits the form.
+**Viewing a spoiler-marked warning:** Readers can see the category, severity, and timestamps. The description stays hidden in the list preview and when the details first open. In the details, the reader can select “Reveal spoiler” to read it.
 
-- **8a.** The system cannot save the trigger warning.
-  1. The system informs the user that the submission was unsuccessful.
-  2. The user may retry or cancel.
-  3. If the user cancels, the system returns immediately to the movie page without recording the warning.
-
-- **6a.** The user cancels before submitting.
-  1. If a saved draft exists, the system offers to restore it, start fresh, or keep it saved.
-  2. The system discards unsaved edits and returns immediately to the movie page.
-
-### Use Case 11: Review an Individual User Report
+### Use Case 13: Review an Individual User Report
 
 **Primary actor:** User reviewing one contributing report
 
 **Preconditions:**
-- The user has expanded a consolidated event (Use Case 8).
+- The user has expanded a consolidated event (Use Case 10).
 - At least one contributing report was submitted by a user.
 
 **Trigger:** The user selects **Review this report** on one individual user report.
@@ -437,12 +506,15 @@ The form opens directly from the movie page. There is no separate “Reports for
 | Sarina | Edit Trigger Profile Settings |
 | Seph | Search for a Movie |
 | Seph | View Profile Overview |
-| Toby | Save Trigger Preferences |
-| Catherine | View and Review Consolidated Trigger Warnings |
-| Catherine | Submit Trigger Warning Feedback |
+| Toby | View Movie Details |
+| Toby | Add Movie to Saved Movies |
+| Toby | Remove Saved Movie from Profile |
+| Catherine | View Consolidated Trigger Timeline |
+| Catherine | View Consolidated Trigger Warning Details |
 | Emirhan | Analyze Uploaded Subtitles |
-| Wenxiao | Submit a New Trigger Warning|
-| Wenxiao | Feedback Form |
+| Wenxiao | Submit Trigger Warning |
+| Wenxiao | Review an Individual User Report |
+| Wenxiao | Comment on a Trigger Warning (comment interface pending) |
 ---
 ## Entities
 ### Account
@@ -493,8 +565,9 @@ The movie API is [Does the Dog Die](https://www.doesthedogdie.com/api/3.0). Its 
 with user reports on the movie timeline. The Supabase database stores shared trigger categories,
 user reports, per-report reviews, saved movies, preferences, and the optional timeline cache.
 
-Profile settings, the report form, and timeline filters all load the same trigger categories from
-`community_trigger_categories`.
+Profile settings, the report form, and timeline filters use the same category rows from
+`community_trigger_categories`. Does the Dog Die topics are mapped to those categories; unmatched
+topics are assigned to Other.
 
 The timeline fetches current reports whenever a movie page opens. `media_timelines` and
 `consolidated_warnings` are an optional per-account cache; cache failures do not stop current
@@ -513,9 +586,37 @@ and reviews; it is not a probability supplied by Does the Dog Die.
 See the run configuration above for how to launch the Supabase-backed app.
 
 ---
+## All graphics including Design Diagrams, UML Class Diagrams and Sequence Diagrams are in the folder 'Project Visuals'
+---
+## How to Run
+
+Open `pom.xml` as a Maven project in IntelliJ and select a Java SDK version 11 or newer.
+Open `src/main/java/app/Main.java` and click the Run arrow beside `main` to start the application.
+
+`SupabaseConfig` loads the existing `movie-supabase.properties` resource without manually entering
+environment variables. Deployment overrides remain available through `SUPABASE_URL` and
+`SUPABASE_KEY` (or `SUPABASE_PUBLISHABLE_KEY`).
+Users need an account in this application for private account features; they do not need a
+Supabase dashboard account, an IntelliJ database connection, or the provider's private API key.
+
+To inspect hosted records, open the project's **Table Editor** and choose `profiles` or
+`trigger_preferences`; Auth accounts are under **Authentication → Users**. On this branch, new
+saved movies use `movie_saved_items`, and submitted warnings use `community_trigger_warnings`.
+Existing CSV/TSV files remain untouched and are not automatically imported. Warning drafts stay local;
+comment submission and accuracy-review integration remain unchanged.
+
+---
 ## Notes
 Link to Slides: https://docs.google.com/presentation/d/17c_46VmWSpbKd_MX34flg0v0Y5wzYPyVLOiRjhtNk8g/edit?usp=sharing
 
 Link to Figma: https://www.figma.com/design/lfOflhqLBI4IXYdahOSp75/CSC207?node-id=0-1&t=gU9uKzAxIxzfKBMN-1
 
-[Any additional project information.]
+## Additional Project Information
+
+- **Integration outputs:** [MovieJsonOutput](src/main/java/interface_adapter/movie_api/MovieJsonOutput.java)
+  provides movie search and details as JSON using API field names.
+  [MovieMetadataPanel](src/main/java/view/MovieMetadataPanel.java) is a reusable Swing details panel.
+- **API credential:** The DTDD key is stored in the Supabase `movie-api` Edge Function secret named
+  `dtdd`. The application contains public connection settings.
+- **Profile pictures:** Pictures are stored locally in `profile_pictures/` and do not synchronize
+  across devices.

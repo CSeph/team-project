@@ -1,17 +1,22 @@
 package view;
 
+import entity.TriggerWarning;
 import entity.movie.Movie;
 import interface_adapter.movie_details.MovieMetadataViewModel;
 import interface_adapter.saved_movies.SavedMoviesController;
 import interface_adapter.saved_movies.SavedMoviesViewModel;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -22,6 +27,7 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
 import use_case.movie_details.MovieDetailsInputBoundary;
 
 /**
@@ -47,11 +53,19 @@ public final class MovieMetadataPanel extends JPanel {
   private final JLabel poster = new JLabel("No poster available", SwingConstants.CENTER);
   private final JLabel status = new JLabel(" ");
   private final JLabel savedMovieStatus = new JLabel(" ");
+  private final JButton addWarningButton = new JButton("Add Trigger Warning");
+  private final JButton communityWarningsButton = new JButton("View community reports");
+  private final JButton analyzeSubtitlesButton = new JButton("Analyze subtitles");
   private final JButton saveMovieButton = new JButton("Save this movie");
   private final JTextArea description = textArea("description");
   private final JTextArea metadata = textArea("metadata");
   private final MovieReportsPanel reports;
+  private final CommunityWarningTimeline timeline = new CommunityWarningTimeline();
+  private Function<String, List<TriggerWarning>> communityWarnings;
+  private Movie timelineMovie;
+  private SwingWorker<List<TriggerWarning>, Void> timelineLoad;
   private Runnable backAction = () -> {};
+  private Runnable savingUnavailableAction;
   private SavedMoviesController savedMoviesController;
   private SavedMoviesViewModel savedMoviesViewModel;
 
@@ -123,7 +137,22 @@ public final class MovieMetadataPanel extends JPanel {
     final JPanel summary = new JPanel(new BorderLayout(GAP, GAP));
     summary.add(poster, BorderLayout.WEST);
     summary.add(text, BorderLayout.CENTER);
-    final JSplitPane body = new JSplitPane(JSplitPane.VERTICAL_SPLIT, summary, reports);
+    final JPanel communityActions = new JPanel(new FlowLayout(FlowLayout.LEADING, GAP, 4));
+    addWarningButton.setName("addTriggerWarningButton");
+    communityWarningsButton.setName("communityWarningsButton");
+    addWarningButton.setVisible(false);
+    communityWarningsButton.setVisible(false);
+    communityActions.add(CommunityFormStyle.action(addWarningButton, true));
+    communityActions.add(CommunityFormStyle.action(communityWarningsButton, false));
+    analyzeSubtitlesButton.setName("analyzeSubtitlesButton");
+    analyzeSubtitlesButton.setVisible(false);
+    communityActions.add(CommunityFormStyle.action(analyzeSubtitlesButton, false));
+    communityActions.setBackground(CommunityFormStyle.SURFACE);
+    final JPanel reportSection = new JPanel(new BorderLayout());
+    reportSection.add(timeline, BorderLayout.NORTH);
+    reportSection.add(reports, BorderLayout.CENTER);
+    reportSection.add(communityActions, BorderLayout.SOUTH);
+    final JSplitPane body = new JSplitPane(JSplitPane.VERTICAL_SPLIT, summary, reportSection);
     body.setResizeWeight(0.6);
     add(body, BorderLayout.CENTER);
     final JPanel footer = new JPanel(new BorderLayout());
@@ -160,7 +189,7 @@ public final class MovieMetadataPanel extends JPanel {
   public void showMovie(String id) {
     final Runnable load =
         () -> {
-          if (savedMoviesController != null) {
+          if (savedMoviesController != null && savingUnavailableAction == null) {
             savedMoviesController.load(id);
           }
           input.execute(id);
@@ -207,9 +236,29 @@ public final class MovieMetadataPanel extends JPanel {
    */
   public void setSavedMoviesController(
       SavedMoviesController controller, SavedMoviesViewModel model) {
+    savingUnavailableAction = null;
     savedMoviesController = Objects.requireNonNull(controller);
     savedMoviesViewModel = Objects.requireNonNull(model);
     model.addListener(this::refreshSavedMovie);
+    refreshSavedMovie();
+  }
+
+  /**
+   * Shows a parent-provided placeholder until profile-backed saving is connected.
+   *
+   * <ul>
+   *   <li>Input: movie composition supplies its existing informational-dialog action.
+   *   <li>Action: bypasses saved-membership lookup and invokes only that action on Save.
+   *   <li>Output: the selected movie remains visible without account or persistence requests.
+   * </ul>
+   *
+   * <p>SOLID: OCP selects pending behavior through an injected callback. Pattern: Strategy keeps
+   * dialog presentation with the embedding application.
+   *
+   * @param action parent-owned action explaining that saving has not been connected yet
+   */
+  public void setSavingUnavailableAction(Runnable action) {
+    savingUnavailableAction = Objects.requireNonNull(action);
     refreshSavedMovie();
   }
 
@@ -226,7 +275,14 @@ public final class MovieMetadataPanel extends JPanel {
    * Observer role: the resulting status is rendered when the model notifies this panel.
    */
   private void changeSavedMovie() {
-    if (!saveMovieButton.isEnabled() || savedMoviesController == null) {
+    if (!saveMovieButton.isEnabled()) {
+      return;
+    }
+    if (savingUnavailableAction != null) {
+      savingUnavailableAction.run();
+      return;
+    }
+    if (savedMoviesController == null) {
       return;
     }
     final Movie movie = viewModel.getMovie();
@@ -256,6 +312,16 @@ public final class MovieMetadataPanel extends JPanel {
       SwingUtilities.invokeLater(this::refreshSavedMovie);
       return;
     }
+    if (savingUnavailableAction != null) {
+      saveMovieButton.setVisible(true);
+      saveMovieButton.setText("Save this movie");
+      saveMovieButton.setEnabled(
+          viewModel.getMovie() != null
+              && !viewModel.isLoading()
+              && viewModel.getErrorMessage() == null);
+      savedMovieStatus.setText(" ");
+      return;
+    }
     final SavedMoviesViewModel model = savedMoviesViewModel;
     saveMovieButton.setVisible(model != null);
     final Movie movie = viewModel.getMovie();
@@ -268,6 +334,99 @@ public final class MovieMetadataPanel extends JPanel {
         model == null || model.getErrorMessage() == null
             ? " "
             : plainLabel(model.getErrorMessage()));
+  }
+
+  /** Connects Community actions to the currently displayed movie. */
+  // Community actions receive the selected movie ID from the details panel.
+  public void setCommunityActions(Consumer<String> addWarning, Consumer<String> viewWarnings) {
+    connectCommunityAction(addWarningButton, addWarning);
+    connectCommunityAction(communityWarningsButton, viewWarnings);
+    refresh();
+  }
+
+  /** Connects the "Analyze subtitles" button; it receives the movie's id and title. */
+  public void setAnalyzeAction(BiConsumer<String, String> analyze) {
+    analyzeSubtitlesButton.setVisible(true);
+    for (var listener : analyzeSubtitlesButton.getActionListeners()) {
+      analyzeSubtitlesButton.removeActionListener(listener);
+    }
+    analyzeSubtitlesButton.addActionListener(
+        event -> {
+          final Movie movie = viewModel.getMovie();
+          if (movie != null && !viewModel.isLoading()) {
+            analyze.accept(movie.getId(), movie.getTitle());
+          }
+        });
+    refresh();
+  }
+
+  /** Supplies a movie-scoped loader for signed-in Community warnings. */
+  public void setCommunityTimelineLoader(Function<String, List<TriggerWarning>> loader) {
+    communityWarnings = loader;
+    refreshCommunityTimeline();
+  }
+
+  /** Reloads warnings when returning to the selected movie. */
+  public void refreshCommunityTimeline() {
+    if (timelineLoad != null) {
+      timelineLoad.cancel(true);
+      timelineLoad = null;
+    }
+    final Movie movie = viewModel.isLoading() ? null : viewModel.getMovie();
+    timelineMovie = movie;
+    timeline.setVisible(movie != null && communityWarnings != null);
+    timeline.setWarnings(null, 0);
+    if (!timeline.isVisible()) {
+      return;
+    }
+    timeline.setStatus("Loading community warnings…");
+    timelineLoad =
+        new SwingWorker<>() {
+          @Override
+          protected List<TriggerWarning> doInBackground() {
+            return communityWarnings.apply(movie.getId());
+          }
+
+          @Override
+          protected void done() {
+            if (timelineLoad != this || isCancelled()) {
+              return;
+            }
+            try {
+              timeline.setWarnings(get(), runtimeSeconds(movie));
+            } catch (ExecutionException error) {
+              timeline.setStatus("Community warnings could not be loaded.");
+            } catch (InterruptedException error) {
+              Thread.currentThread().interrupt();
+            }
+          }
+        };
+    timelineLoad.execute();
+  }
+
+  private static double runtimeSeconds(Movie movie) {
+    Object seconds = movie.getApiData().get("runtimeSeconds");
+    if (seconds instanceof Number && ((Number) seconds).doubleValue() > 0) {
+      return ((Number) seconds).doubleValue();
+    }
+    Object minutes = movie.getApiData().get("runtimeMinutes");
+    return minutes instanceof Number && ((Number) minutes).doubleValue() > 0
+        ? ((Number) minutes).doubleValue() * 60
+        : 0;
+  }
+
+  private void connectCommunityAction(JButton button, Consumer<String> action) {
+    button.setVisible(true);
+    for (var listener : button.getActionListeners()) {
+      button.removeActionListener(listener);
+    }
+    button.addActionListener(
+        event -> {
+          final Movie movie = viewModel.getMovie();
+          if (movie != null && !viewModel.isLoading()) {
+            action.accept(movie.getId());
+          }
+        });
   }
 
   /**
@@ -289,6 +448,10 @@ public final class MovieMetadataPanel extends JPanel {
       return;
     }
     final Movie movie = viewModel.getMovie();
+    final boolean canOpenCommunity = movie != null && !viewModel.isLoading();
+    addWarningButton.setEnabled(canOpenCommunity);
+    communityWarningsButton.setEnabled(canOpenCommunity);
+    analyzeSubtitlesButton.setEnabled(canOpenCommunity);
     title.setText(movie == null ? "Select a movie" : plainLabel(movie.getTitle()));
     description.setText(movie == null ? "" : movie.getOverview());
     metadata.setText(movie == null ? "" : metadataText(movie));
@@ -297,6 +460,9 @@ public final class MovieMetadataPanel extends JPanel {
     PosterImages.load(
         poster, movie == null ? null : movie.getPosterUrl(), POSTER_WIDTH, POSTER_HEIGHT);
     reports.setReports(movie == null ? List.of() : movie.getWarnings());
+    if (timelineMovie != (viewModel.isLoading() ? null : movie)) {
+      refreshCommunityTimeline();
+    }
     if (viewModel.isLoading()) {
       status.setText("Loading movie information…");
     } else if (viewModel.getErrorMessage() != null) {

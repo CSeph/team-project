@@ -3,21 +3,31 @@ package view;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import app.MovieApiFactory;
+import entity.SeverityThreshold;
+import entity.TriggerCategory;
+import entity.TriggerWarning;
 import entity.movie.Movie;
 import entity.movie.MovieWarning;
 import interface_adapter.movie_details.MovieMetadataController;
 import interface_adapter.movie_details.MovieMetadataViewModel;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
@@ -27,6 +37,151 @@ import org.junit.jupiter.api.Test;
 
 @Tag("integration")
 class MovieMetadataPanelIntegrationTest {
+  /** Verifies overlapping timeline warnings retain spoiler concealment in hover text. */
+  @Test
+  void timelineShowsOverlappingWarningsAndHidesSpoilerDescriptions() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          var timeline = new CommunityWarningTimeline();
+          var first =
+              new TriggerWarning(
+                  "one",
+                  "film",
+                  "Alice",
+                  TriggerCategory.OTHER,
+                  20,
+                  40,
+                  "A <flash>",
+                  SeverityThreshold.LOW);
+          var spoiler =
+              new TriggerWarning(
+                  "two",
+                  "film",
+                  "Bob",
+                  TriggerCategory.OTHER,
+                  20,
+                  30,
+                  "Secret plot detail",
+                  SeverityThreshold.HIGH,
+                  true);
+          timeline.setWarnings(List.of(first, spoiler), 100);
+          var track = (JComponent) timeline.getComponent(1);
+          track.setSize(216, 30);
+
+          String hovered =
+              track.getToolTipText(
+                  new MouseEvent(track, MouseEvent.MOUSE_MOVED, 0, 0, 55, 12, 0, false));
+          assertTrue(hovered.contains("A &lt;flash&gt;"));
+          assertTrue(hovered.contains("Spoiler hidden"));
+          assertFalse(hovered.contains("Secret plot detail"));
+          assertNull(
+              track.getToolTipText(
+                  new MouseEvent(track, MouseEvent.MOUSE_MOVED, 0, 0, 150, 12, 0, false)));
+        });
+  }
+
+  /**
+   * Scenario: the reusable details panel changes selections or replaces its community callbacks.
+   *
+   * <ul>
+   *   <li>Input: two selected movie IDs and caller-owned community actions.
+   *   <li>Action: click actions, load or fail a new selection, then reconnect the callbacks.
+   *   <li>Output: only the current movie reaches the current callback; unavailable details cannot
+   *       open an old movie's warnings or invoke a replaced callback.
+   * </ul>
+   */
+  @Test
+  void communityActionsFollowCurrentSelectionAndStopDuringLoadingOrFailure() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final MovieMetadataViewModel model = new MovieMetadataViewModel();
+          final MovieMetadataPanel panel = new MovieMetadataPanel(model, id -> {});
+          final List<String> opened = new ArrayList<>();
+          panel.setCommunityActions(
+              id -> opened.add("submit:" + id), id -> opened.add("view:" + id));
+
+          final JButton add = (JButton) named(panel, "addTriggerWarningButton");
+          final JButton view = (JButton) named(panel, "communityWarningsButton");
+          assertFalse(add.isEnabled());
+          assertFalse(view.isEnabled());
+
+          model.showMovie(new Movie("42", "First movie", 2020, null, List.of(), 0, ""));
+          add.doClick(0);
+          view.doClick(0);
+          model.beginLoading();
+          assertFalse(add.isEnabled());
+          assertFalse(view.isEnabled());
+          add.doClick(0);
+          view.doClick(0);
+          model.showError("movienotfound");
+          add.doClick(0);
+          view.doClick(0);
+          assertEquals(List.of("submit:42", "view:42"), opened);
+
+          model.showMovie(new Movie("43", "Next movie", 2021, null, List.of(), 0, ""));
+          panel.setCommunityActions(
+              id -> opened.add("new-submit:" + id), id -> opened.add("new-view:" + id));
+          add.doClick(0);
+          view.doClick(0);
+          assertEquals(List.of("submit:42", "view:42", "new-submit:43", "new-view:43"), opened);
+        });
+  }
+
+  /**
+   * Scenario: an otherwise valid movie supplies a poster URL that cannot be loaded safely.
+   *
+   * <ul>
+   *   <li>Input: valid movie metadata and a local-file poster URI rejected before file or network
+   *       I/O.
+   *   <li>Action: let the real background poster worker report its failure to the Swing panel.
+   *   <li>Output: an unavailable-poster placeholder appears while the title, description, and
+   *       details remain readable.
+   * </ul>
+   */
+  @Test
+  void rejectedPosterAddressKeepsSelectedMetadataAndShowsUnavailablePlaceholder() throws Exception {
+    final CountDownLatch failedPoster = new CountDownLatch(1);
+    final AtomicReference<MovieMetadataPanel> selected = new AtomicReference<>();
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final MovieMetadataViewModel model = new MovieMetadataViewModel();
+          final MovieMetadataPanel panel = new MovieMetadataPanel(model, id -> {});
+          selected.set(panel);
+          final JLabel poster = (JLabel) named(panel, "moviePoster");
+          poster.addPropertyChangeListener(
+              "text",
+              event -> {
+                if ("Poster unavailable".equals(event.getNewValue())) {
+                  failedPoster.countDown();
+                }
+              });
+          model.showMovie(
+              new Movie(
+                  "42",
+                  "Readable metadata",
+                  2024,
+                  "file:///poster-must-not-be-read.png",
+                  List.of("Drama"),
+                  Double.NaN,
+                  "The description remains available."));
+        });
+
+    assertTrue(failedPoster.await(5, TimeUnit.SECONDS), "The poster failure was not presented.");
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final MovieMetadataPanel panel = selected.get();
+          final JLabel poster = (JLabel) named(panel, "moviePoster");
+          assertEquals("Poster unavailable", poster.getText());
+          assertNull(poster.getIcon());
+          assertTrue(((JLabel) named(panel, "movieTitle")).getText().contains("Readable metadata"));
+          assertEquals(
+              "The description remains available.",
+              ((JTextArea) named(panel, "description")).getText());
+          assertTrue(
+              ((JTextArea) named(panel, "metadata")).getText().contains("Release Year: 2024"));
+        });
+  }
+
   /**
    * Checks behavior with movie metadata with raw provider IDs, HTML-like text, and timed/untimed
    * warnings.

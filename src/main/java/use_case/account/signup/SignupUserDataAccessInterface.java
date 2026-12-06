@@ -1,24 +1,12 @@
 package use_case.account.signup;
 
-import entity.account.User;
-
-/**
- * DAO interface for the Signup Use Case.
- */
+/** Data access operations required by the signup use case. */
 public interface SignupUserDataAccessInterface {
-
-    /**
-     * Checks if the given username exists.
-     * @param username the username to look for
-     * @return true if a user with the given username exists; false otherwise
-     */
-    boolean existsByName(String username);
-
-    /**
-     * Saves the user.
-     * @param user the user to save
-     */
-    void save(User user);
-
-    void setCurrentUsername(String username);
+  /**
+   * Registers a new user account.
+   *
+   * @param username The username for the new account.
+   * @param password The password for the new account.
+   */
+  void signUp(String username, String password);
 }

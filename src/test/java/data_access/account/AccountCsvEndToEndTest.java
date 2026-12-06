@@ -22,70 +22,48 @@ import java.util.List;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import use_case.account.change_password.ChangePasswordInputData;
-import use_case.account.change_password.ChangePasswordInteractor;
-import use_case.account.change_password.ChangePasswordOutputBoundary;
-import use_case.account.change_password.ChangePasswordOutputData;
 import use_case.account.edit_trigger_profile.EditTriggerProfileInputData;
 import use_case.account.edit_trigger_profile.EditTriggerProfileInteractor;
 import use_case.account.edit_trigger_profile.EditTriggerProfileOutputBoundary;
 import use_case.account.edit_trigger_profile.EditTriggerProfileOutputData;
-import use_case.account.login.LoginInputData;
-import use_case.account.login.LoginInteractor;
-import use_case.account.login.LoginOutputBoundary;
-import use_case.account.login.LoginOutputData;
 import use_case.account.logout.LogoutInteractor;
 import use_case.account.logout.LogoutOutputBoundary;
 import use_case.account.logout.LogoutOutputData;
-import use_case.account.signup.SignupInputData;
-import use_case.account.signup.SignupInteractor;
-import use_case.account.signup.SignupOutputBoundary;
-import use_case.account.signup.SignupOutputData;
 
-/** Exercises the unchanged signup, login, password, settings, and logout rules with real CSVs. */
+/** Exercises the optional legacy account/settings CSV ports with isolated synthetic records. */
 class AccountCsvEndToEndTest {
   @TempDir Path directory;
 
   /**
-   * Checks behavior with temporary shared account tables and the real signup, login, password, and
-   * logout interactors.
+   * Scenario: the optional legacy CSV adapter retains credentials and preferences across reopen.
    *
    * <ul>
-   *   <li>Input: temporary shared account tables and the real signup, login, password, and logout
-   *       interactors.
-   *   <li>Action: create an account, reject duplicate and invalid login, edit preferences and
-   *       password, reload, and log out.
-   *   <li>Output: credentials and selections persist while old credentials and the ended session
-   *       are rejected.
+   *   <li>Input: synthetic accounts and selections in a JUnit temporary directory.
+   *   <li>Action: save an account, update its preferences and password through the legacy ports,
+   *       reopen the files, remove the preference, and clear the temporary session.
+   *   <li>Output: stored values survive reopen and clearing the session leaves those values intact.
    * </ul>
+   *
+   * <p>The current application authenticates with Supabase; its real login and save workflows are
+   * covered by SupabaseStorageApplicationIntegrationTest instead of obsolete interactor overloads.
    */
   @Test
-  void existingUseCasesPersistCredentialsAndEditablePreferencesAcrossReloads() throws Exception {
+  void legacyCsvCredentialsAndPreferencesSurviveReopeningTheOptionalAdapter() throws Exception {
     final FileUserDataAccessObject initial = store();
-    final Results signupResults = new Results();
-    final SignupInteractor signup = new SignupInteractor(initial, signupResults, new UserFactory());
-    signup.execute(new SignupInputData("Toby", "original", "original"));
-    assertEquals("Toby", signupResults.username);
+    initial.save(new User("Toby", "original"));
+    initial.setCurrentUsername("Toby");
     assertEquals("Toby", initial.getCurrentUsername());
-    signup.execute(new SignupInputData("Toby", "other", "other"));
-    assertNotNull(signupResults.error);
     assertEquals("original", store().get("Toby").getPassword());
 
-    final FileUserDataAccessObject loggedInStore = store();
-    final Results loginResults = new Results();
-    final LoginInteractor login = new LoginInteractor(loggedInStore, loginResults);
-    login.execute(new LoginInputData("Toby", "wrong"));
-    assertNull(loginResults.username);
-    assertNull(loggedInStore.getCurrentUsername());
-    login.execute(new LoginInputData("Toby", "original"));
-    assertEquals("Toby", loginResults.username);
-    assertEquals("Toby", loggedInStore.getCurrentUsername());
-
+    final FileUserDataAccessObject reopened = store();
+    assertNull(reopened.getCurrentUsername());
+    reopened.setCurrentUsername("Toby");
     final TriggerPreference selected = selected("blood", SeverityThreshold.HIGH);
-    new TriggerPreferencesAdapter(loggedInStore).addPreference("Toby", selected);
+    new TriggerPreferencesAdapter(reopened).addPreference("Toby", selected);
     assertTrue(
         Files.readString(directory.resolve("trigger_preferences.csv"))
             .contains("blood,HIGH,SHOW_WARNING"));
+
     final FileUserDataAccessObject settingsStore = store();
     final TriggerPreferencesAdapter preferences = new TriggerPreferencesAdapter(settingsStore);
     assertEquals(1, preferences.getPreferences("Toby").size());
@@ -97,20 +75,19 @@ class AccountCsvEndToEndTest {
             .get(0)
             .getSeverityThreshold());
 
-    final Results passwordResults = new Results();
-    new ChangePasswordInteractor(settingsStore, passwordResults, new UserFactory())
-        .execute(new ChangePasswordInputData("updated", "Toby"));
-    assertEquals("Toby", passwordResults.username);
+    settingsStore.changePassword(new User("Toby", "updated"));
     final FileUserDataAccessObject finalStore = store();
     assertEquals("updated", finalStore.get("Toby").getPassword());
     final TriggerPreferencesAdapter finalPreferences = new TriggerPreferencesAdapter(finalStore);
     assertEquals(1, finalPreferences.getPreferences("Toby").size());
     finalPreferences.removePreference("Toby", selected.getCategory());
     assertTrue(new TriggerPreferencesAdapter(store()).getPreferences("Toby").isEmpty());
+
     final Results logoutResults = new Results();
-    new LogoutInteractor(loggedInStore, logoutResults).execute();
+    new LogoutInteractor(reopened, logoutResults).execute();
     assertTrue(logoutResults.loggedOut);
-    assertNull(loggedInStore.getCurrentUsername());
+    assertNull(reopened.getCurrentUsername());
+    assertEquals("updated", store().get("Toby").getPassword());
   }
 
   /**
@@ -246,31 +223,11 @@ class AccountCsvEndToEndTest {
   }
 
   private static final class Results
-      implements SignupOutputBoundary,
-          LoginOutputBoundary,
-          ChangePasswordOutputBoundary,
-          LogoutOutputBoundary,
-          EditTriggerProfileOutputBoundary {
-    private String username;
+      implements LogoutOutputBoundary, EditTriggerProfileOutputBoundary {
     private String error;
     private EditTriggerProfileOutputData profile;
     private boolean saved;
     private boolean loggedOut;
-
-    @Override
-    public void prepareSuccessView(SignupOutputData output) {
-      username = output.getUsername();
-    }
-
-    @Override
-    public void prepareSuccessView(LoginOutputData output) {
-      username = output.getUsername();
-    }
-
-    @Override
-    public void prepareSuccessView(ChangePasswordOutputData output) {
-      username = output.getUsername();
-    }
 
     @Override
     public void prepareSuccessView(LogoutOutputData output) {
@@ -291,14 +248,5 @@ class AccountCsvEndToEndTest {
     public void prepareFailView(String message) {
       error = message;
     }
-
-    @Override
-    public void switchToLoginView() {}
-
-    @Override
-    public void switchToSignupView() {}
-
-    @Override
-    public void switchToSearchMovieView() {}
   }
 }

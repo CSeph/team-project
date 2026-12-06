@@ -37,12 +37,20 @@ build/
 ### Mac OS ###
 .DS_Store
 
-# Local preferences and IDE secrets; users.csv is already tracked by the team.
+# Local CSV data and IDE secrets.
+/users.csv
 /trigger_preferences.csv
+/saved_movies.csv
 .env
 .env.*
 
-# Build-time credential input stays out of Git; it is bundled in distributable applications.
+# Legacy direct-development credential; excluded from Supabase application builds.
 /src/main/resources/movie-api.properties
 
-/saved_movies.csv
+# Local Supabase CLI state and optional PostgreSQL test runtime.
+/supabase/.temp/
+/supabase/.branches/
+/supabase/tests/node_modules/
+
+# Profile pictures users choose on this computer.
+/profile_pictures/

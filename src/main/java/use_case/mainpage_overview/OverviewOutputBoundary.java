@@ -1,12 +1,25 @@
 package use_case.mainpage_overview;
 
+/** Presentation port for profile contents, loading failures, and navigation. */
 public interface OverviewOutputBoundary {
 
-    void prepareSuccessView(OverviewOutputData outputData);
+  /**
+   * Presents profile contents after all requested values have been loaded.
+   *
+   * @param outputData profile snapshot prepared by the use case
+   */
+  void prepareSuccessView(OverviewOutputData outputData);
 
-    void prepareFailView(String errorMessage);
+  /**
+   * Presents a profile-loading failure without reporting successful retrieval.
+   *
+   * @param errorMessage failure explanation prepared by the use case
+   */
+  void prepareFailView(String errorMessage);
 
-    void prepareNotLoggedInView();
+  /** Requests the existing sign-in presentation when no account is active. */
+  void prepareNotLoggedInView();
 
-    void switchToSearchView();
+  /** Requests navigation from the profile back to movie search. */
+  void switchToSearchView();
 }

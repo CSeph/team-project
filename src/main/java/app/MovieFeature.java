@@ -32,18 +32,11 @@ import view.SearchMovieView;
  * provides one installation operation for the movie feature.
  */
 public final class MovieFeature {
+
   private final MovieApiFactory movies;
 
   /**
    * Selects the provider used by both movie outputs.
-   *
-   * <ul>
-   *   <li>Input: configured live or injected test provider ports.
-   *   <li>Action: retains the movie factory without opening any UI or making HTTP calls.
-   *   <li>Output: the same provider supplies search, details, and JSON clients.
-   * </ul>
-   *
-   * <p>SOLID: DIP keeps HTTP implementation choices at the composition root. Pattern: Facade.
    *
    * @param movies interchangeable movie-provider factory
    */
@@ -53,15 +46,6 @@ public final class MovieFeature {
 
   /**
    * Connects existing movie controls without replacing any account/settings flow.
-   *
-   * <ul>
-   *   <li>Input: application cards, search view/model, profile selection callback and navigation.
-   *   <li>Action: composes asynchronous search/details and shares a movie-selection callback.
-   *   <li>Output: results go to the search model; selected metadata goes to MovieMetadataPanel.
-   * </ul>
-   *
-   * <p>SOLID: OCP extends the existing screens through their public callbacks. Pattern: Facade
-   * composes the controllers' Decorator-based asynchronous input boundaries.
    *
    * @param cards existing application container
    * @param search existing search screen
@@ -75,20 +59,12 @@ public final class MovieFeature {
       SearchMovieViewModel searchModel,
       ProfileOverviewView profile,
       ViewSwitcher navigation) {
+
     install(cards, search, searchModel, profile, navigation, null, null);
   }
 
   /**
    * Adds account-specific saving through the existing movie and profile presentation models.
-   *
-   * <ul>
-   *   <li>Input: existing views, navigation, and an optional shared saved-movie persistence port.
-   *   <li>Action: installs search/details and connects one saved-movie use case to both screens.
-   *   <li>Output: selections open details; successful writes refresh the saved button and cards.
-   * </ul>
-   *
-   * <p>SOLID: DIP keeps persistence behind an application port. Pattern: Facade composes the movie
-   * feature without changing teammates' account use cases.
    *
    * @param cards existing application container
    * @param search existing search screen
@@ -97,8 +73,9 @@ public final class MovieFeature {
    * @param navigation existing navigation boundary
    * @param savedMovies shared collection port, or null to omit account saving
    * @param profileModel existing profile presentation state, or null without a profile
+   * @return the installed movie details panel
    */
-  public void install(
+  public MovieMetadataPanel install(
       JPanel cards,
       SearchMovieView search,
       SearchMovieViewModel searchModel,
@@ -106,18 +83,61 @@ public final class MovieFeature {
       ViewSwitcher navigation,
       SavedMoviesDataAccessInterface savedMovies,
       ProfileOverviewViewModel profileModel) {
+
+    return install(
+        cards, search, searchModel, profile, navigation, savedMovies, profileModel, null);
+  }
+
+  /**
+   * Shares movie composition between connected storage and pending collection actions.
+   *
+   * @param cards existing application container
+   * @param search existing search screen
+   * @param searchModel search presentation state
+   * @param profile optional profile screen
+   * @param navigation existing navigation boundary
+   * @param savedMovies optional connected persistence port
+   * @param profileModel optional profile presentation state
+   * @param unavailableAction optional pending-action presentation callback
+   * @return the installed movie details panel
+   */
+  private MovieMetadataPanel install(
+      JPanel cards,
+      SearchMovieView search,
+      SearchMovieViewModel searchModel,
+      ProfileOverviewView profile,
+      ViewSwitcher navigation,
+      SavedMoviesDataAccessInterface savedMovies,
+      ProfileOverviewViewModel profileModel,
+      Consumer<String> unavailableAction) {
+
     final SearchMovieController searches =
         new SearchMovieController(
             movies::search, searchModel, ForkJoinPool.commonPool(), SwingUtilities::invokeLater);
+
     search.setSearchMovieController(searches);
     search.setMovieRatingsAvailable(false);
+
     final MovieMetadataViewModel metadataModel = new MovieMetadataViewModel();
+
     final MovieMetadataController details =
         new MovieMetadataController(
             movies::details, metadataModel, ForkJoinPool.commonPool(), SwingUtilities::invokeLater);
+
     final MovieMetadataPanel panel = new MovieMetadataPanel(metadataModel, details);
-    if (savedMovies != null) {
+
+    if (unavailableAction != null) {
+
+      panel.setSavingUnavailableAction(() -> unavailableAction.accept("Saving movies"));
+
+      if (profile != null) {
+        profile.setMovieRemovedAction(id -> unavailableAction.accept("Removing saved movies"));
+      }
+
+    } else if (savedMovies != null) {
+
       final SavedMoviesViewModel savedModel = new SavedMoviesViewModel();
+
       final SavedMoviesController saved =
           new SavedMoviesController(
               output -> new SavedMoviesInteractor(savedMovies, output),
@@ -126,22 +146,61 @@ public final class MovieFeature {
               savedMovies::getCurrentUsername,
               ForkJoinPool.commonPool(),
               SwingUtilities::invokeLater);
+
       panel.setSavedMoviesController(saved, savedModel);
+
       if (profile != null) {
         profile.setMovieRemovedAction(saved::remove);
       }
     }
+
     panel.setBackAction(() -> navigation.switchTo(SearchMovieViewModel.VIEW_NAME));
+
     cards.add(panel, MovieMetadataViewModel.VIEW_NAME);
+
     final Consumer<String> select =
         id -> {
           navigation.switchTo(MovieMetadataViewModel.VIEW_NAME);
           panel.showMovie(id);
         };
+
     search.setMovieSelectedAction(select);
+
     if (profile != null) {
       profile.setMovieSelectedAction(select);
     }
+
     searches.loadFilterOptions();
+
+    return panel;
+  }
+
+  /**
+   * Connects movie viewing while Save and Remove report that integration is pending.
+   *
+   * @param cards existing application container
+   * @param search existing search screen
+   * @param searchModel search presentation state
+   * @param profile existing profile screen, or null without a profile
+   * @param navigation existing navigation boundary
+   * @param unavailableAction parent-owned informational dialog receiving the pending action name
+   */
+  public void installPendingSavedMovies(
+      JPanel cards,
+      SearchMovieView search,
+      SearchMovieViewModel searchModel,
+      ProfileOverviewView profile,
+      ViewSwitcher navigation,
+      Consumer<String> unavailableAction) {
+
+    install(
+        cards,
+        search,
+        searchModel,
+        profile,
+        navigation,
+        null,
+        null,
+        Objects.requireNonNull(unavailableAction));
   }
 }
