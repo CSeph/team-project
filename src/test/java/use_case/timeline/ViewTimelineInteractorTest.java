@@ -151,6 +151,45 @@ class ViewTimelineInteractorTest {
   }
 
   @Test
+  void providerReportsRemainVisibleOutsideCategoryAndSeverityFilters() {
+    final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
+    dao.rawWarnings = List.of(
+        new TriggerWarningEntry(
+            "user-report", "m1", BLOOD, SeverityThreshold.LOW,
+            new entity.location.UnspecifiedLocation(), "User report", "alice", "community", List.of()),
+        new TriggerWarningEntry(
+            "external-movie-topic", "m1", LOUD_NOISE, SeverityThreshold.LOW,
+            new entity.location.UnspecifiedLocation(), "Provider report", "provider", "doesthedogdie", List.of()));
+    final CapturingTimelinePresenter presenter = new CapturingTimelinePresenter();
+    final ViewTimelineInteractor interactor =
+        new ViewTimelineInteractor(
+            dao,
+            new FakePreferencesDao(),
+            entries ->
+                entries.stream()
+                    .map(
+                        entry ->
+                            new ConsolidatedTriggerWarning(
+                                "consolidated-" + entry.getId(),
+                                entry.getMediaId(),
+                                entry.getCategory(),
+                                entry.getSeverity(),
+                                entry.getLocation(),
+                                entry.getDescription(),
+                                75,
+                                List.of(entry.getId())))
+                    .collect(java.util.stream.Collectors.toList()),
+            presenter);
+
+    interactor.loadTimeline("m1", null);
+    interactor.applyFilter("m1", Set.of(BLOOD), SeverityThreshold.HIGH);
+
+    assertEquals(1, presenter.lastWarnings.size());
+    assertEquals(LOUD_NOISE, presenter.lastWarnings.get(0).getCategory());
+    assertEquals(2, presenter.totalWarnings);
+  }
+
+  @Test
   void loadsTheLocationBoundSelectedByEachCategoryPreference() {
     final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
     final ConsolidatedTriggerWarning warning =

@@ -60,6 +60,10 @@ class MovieMetadataPanelIntegrationTest {
       assertFalse(add.isEnabled());
       assertEquals(List.of("submit:film-42"), opened);
       assertTrue(named(panel, "reportsButton") == null);
+      final JPanel actions = (JPanel) named(panel, "movieReportActions");
+      assertEquals(
+          java.awt.FlowLayout.CENTER,
+          ((java.awt.FlowLayout) actions.getLayout()).getAlignment());
     });
   }
 
@@ -321,7 +325,7 @@ class MovieMetadataPanelIntegrationTest {
 
           final String visibleText = labels(timeline);
           assertTrue(
-              visibleText.contains("Showing 4 of 4 triggers across 1 of 1 warning types."));
+              visibleText.contains("Showing 4 of 4 user reports across 1 of 1 warning types."));
           assertTrue(visibleText.indexOf("00:10 - 00:15") < visibleText.indexOf("00:40 - 00:45"));
           assertTrue(visibleText.indexOf("00:40 - 00:45") < visibleText.indexOf("Untimed trigger warnings"));
           assertTrue(visibleText.contains("Earlier event"));
@@ -339,7 +343,6 @@ class MovieMetadataPanelIntegrationTest {
           assertFalse(filters.isVisible());
           assertTrue(named(timeline, "timelineWarningTypeFilter") instanceof JButton);
           assertTrue(named(timeline, "allTimelineTriggers") == null);
-          assertTrue(named(timeline, "doesTheDogDieAttribution") instanceof JLabel);
           ((JButton) named(timeline, "toggleTimelineFilters")).doClick();
           assertTrue(filters.isVisible());
           ((JButton) named(timeline, "clearTimelineFilters")).doClick();
@@ -380,6 +383,55 @@ class MovieMetadataPanelIntegrationTest {
               new TriggerTimelinePanel(model, new TimelineController(noOpTimeline));
 
           assertTrue(button(timeline, "Expand reports") == null);
+        });
+  }
+
+  @Test
+  void providerReportsHaveAnUnfilteredPaginatedBoxUnderUntimedWarnings() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final List<ConsolidatedTriggerWarning> warnings = new ArrayList<>();
+          for (int index = 0; index < 12; index++) {
+            warnings.add(
+                new ConsolidatedTriggerWarning(
+                    "provider-" + index,
+                    "film-42",
+                    TriggerCategory.OTHER,
+                    SeverityThreshold.MEDIUM,
+                    new UnspecifiedLocation(),
+                    "Provider report " + index,
+                    90,
+                    List.of("external-film-42-" + index)));
+          }
+          final TimelineState state = new TimelineState();
+          state.setMediaId("film-42");
+          state.setWarnings(warnings);
+          state.setTotalWarningCount(warnings.size());
+          state.setTotalWarningTypeCount(1);
+          final TimelineViewModel model = new TimelineViewModel();
+          model.setState(state);
+          final ViewTimelineInputBoundary noOpTimeline =
+              new ViewTimelineInputBoundary() {
+                @Override
+                public void loadTimeline(String mediaId, String username) {}
+
+                @Override
+                public void applyFilter(
+                    String mediaId, Set<TriggerCategory> categories, SeverityThreshold severity) {}
+              };
+          final TriggerTimelinePanel timeline =
+              new TriggerTimelinePanel(model, new TimelineController(noOpTimeline));
+
+          assertTrue(((JPanel) named(timeline, "providerWarningsBox")).isVisible());
+          assertTrue(named(timeline, "doesTheDogDieAttribution") instanceof JLabel);
+          assertEquals("1–10 of 12", ((JLabel) named(timeline, "providerPageLabel")).getText());
+          assertTrue(named(timeline, "providerWarning_provider-0") instanceof JPanel);
+          assertFalse(named(timeline, "providerWarning_provider-10") != null);
+          ((JButton) named(timeline, "providerReportsNext")).doClick();
+          assertEquals("11–12 of 12", ((JLabel) named(timeline, "providerPageLabel")).getText());
+          assertTrue(named(timeline, "providerWarning_provider-10") instanceof JPanel);
+          assertTrue(named(timeline, "providerWarning_provider-11") instanceof JPanel);
+          assertFalse(named(timeline, "providerWarning_provider-0") != null);
         });
   }
 

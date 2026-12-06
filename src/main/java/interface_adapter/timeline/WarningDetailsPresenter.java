@@ -31,6 +31,7 @@ public class WarningDetailsPresenter implements WarningDetailsOutputBoundary {
     state.setWarning(warning);
     state.setContributingEntries(List.copyOf(entries));
     state.setErrorMessage(null);
+    state.setLoading(false);
 
     warningDetailsViewModel.notifyStateChanged();
   }
@@ -41,6 +42,7 @@ public class WarningDetailsPresenter implements WarningDetailsOutputBoundary {
     state.setWarning(null);
     state.setContributingEntries(List.of());
     state.setErrorMessage(message);
+    state.setLoading(false);
     warningDetailsViewModel.notifyStateChanged();
   }
 }

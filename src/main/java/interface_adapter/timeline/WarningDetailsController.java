@@ -1,5 +1,6 @@
 package interface_adapter.timeline;
 
+import entity.warning.ConsolidatedTriggerWarning;
 import java.util.Objects;
 import use_case.timeline.ViewWarningDetailsInputBoundary;
 
@@ -27,5 +28,10 @@ public class WarningDetailsController {
    */
   public void openDetails(String warningId) {
     viewWarningDetailsInteractor.openDetails(warningId);
+  }
+
+  /** Opens details for a timeline event already loaded in the movie page. */
+  public void openDetails(ConsolidatedTriggerWarning warning) {
+    viewWarningDetailsInteractor.openDetails(warning);
   }
 }

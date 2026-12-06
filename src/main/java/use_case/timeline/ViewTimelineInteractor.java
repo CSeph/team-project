@@ -5,6 +5,7 @@ import entity.TriggerCategory;
 import entity.TriggerPreference;
 import entity.warning.ConsolidatedTriggerWarning;
 import entity.warning.LocationBound;
+import entity.warning.TriggerWarningEntry;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -83,6 +84,10 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
 
       final List<ConsolidatedTriggerWarning> filtered = new ArrayList<>();
       for (ConsolidatedTriggerWarning warning : warnings) {
+        if (isProviderWarning(warning)) {
+          filtered.add(warning);
+          continue;
+        }
         final SeverityThreshold threshold = thresholds.get(warning.getCategory());
         warning.setLocationBound(boundFor(threshold));
         if ((categories.isEmpty() || categories.contains(warning.getCategory()))
@@ -121,7 +126,8 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
       final List<ConsolidatedTriggerWarning> filtered = new ArrayList<>();
       for (ConsolidatedTriggerWarning warning : warnings) {
         warning.setLocationBound(boundFor(activeSensitivity.get(warning.getCategory())));
-        if ((categories == null || activeCategories.contains(warning.getCategory()))
+        if (isProviderWarning(warning)
+            || (categories == null || activeCategories.contains(warning.getCategory()))
             && (minSeverity == null
                 || warning.getSeverity().ordinal() >= minSeverity.ordinal())) {
           filtered.add(warning);
@@ -140,8 +146,22 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
   }
 
   private List<ConsolidatedTriggerWarning> fetchCurrentTimeline(String mediaId) {
-    final List<ConsolidatedTriggerWarning> consolidated =
-        warningConsolidator.consolidate(timelineDataAccess.getRawWarnings(mediaId));
+    final List<TriggerWarningEntry> userReports = new ArrayList<>();
+    final List<TriggerWarningEntry> providerReports = new ArrayList<>();
+    for (TriggerWarningEntry entry : timelineDataAccess.getRawWarnings(mediaId)) {
+      if ("doesthedogdie".equalsIgnoreCase(entry.getSource())) {
+        providerReports.add(entry);
+      } else {
+        userReports.add(entry);
+      }
+    }
+    final List<ConsolidatedTriggerWarning> consolidated = new ArrayList<>();
+    if (!userReports.isEmpty()) {
+      consolidated.addAll(warningConsolidator.consolidate(userReports));
+    }
+    if (!providerReports.isEmpty()) {
+      consolidated.addAll(warningConsolidator.consolidate(providerReports));
+    }
     final List<ConsolidatedTriggerWarning> snapshot = List.copyOf(consolidated);
     loadedTimelines.put(mediaId, snapshot);
     try {
@@ -150,6 +170,13 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
       // Keep the freshly fetched timeline visible even when the optional cache is unavailable.
     }
     return snapshot;
+  }
+
+  private static boolean isProviderWarning(ConsolidatedTriggerWarning warning) {
+    return warning.getContributingWarningIds() != null
+        && !warning.getContributingWarningIds().isEmpty()
+        && warning.getContributingWarningIds().stream()
+            .allMatch(id -> id != null && id.startsWith("external-"));
   }
 
   private static LocationBound boundFor(SeverityThreshold sensitivity) {

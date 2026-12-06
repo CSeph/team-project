@@ -44,7 +44,6 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
@@ -81,11 +80,19 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
       new IdentityHashMap<>();
   private final JPanel warningSections = new JPanel();
   private final JPanel untimedWarnings = new JPanel();
+  private final JPanel providerWarningsBox = new UiTheme.RoundedPanel(
+      new BorderLayout(GAP, GAP), UiTheme.PAGE, UiTheme.RADIUS, UiTheme.PAD);
+  private final JPanel providerWarningCards = new JPanel();
+  private final JLabel providerPageLabel = new JLabel(" ");
+  private final JButton providerPrevious = new JButton("‹");
+  private final JButton providerNext = new JButton("›");
   private final JButton toggleUntimed = new JButton("Hide");
   private String knownMediaId = "";
   private String selectedTimeBound = "My profile";
   private boolean untimedExpanded = true;
   private boolean updatingFilters;
+  private int providerPage;
+  private static final int PROVIDER_REPORTS_PER_PAGE = 10;
 
   /** Builds the consolidated timeline and its collapsed filter controls. */
   public TriggerTimelinePanel(
@@ -152,7 +159,6 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     header.setOpaque(false);
     header.add(UiTheme.label("Trigger timeline", java.awt.Font.BOLD, 19f, UiTheme.NAVY),
         BorderLayout.WEST);
-    header.add(providerAttributionLabel(), BorderLayout.CENTER);
     header.add(UiTheme.flatButton(toggleFilters, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT),
         BorderLayout.EAST);
     final JPanel top = new JPanel(new BorderLayout(GAP, GAP));
@@ -164,6 +170,29 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     warningSections.setOpaque(false);
     untimedWarnings.setLayout(new BoxLayout(untimedWarnings, BoxLayout.Y_AXIS));
     untimedWarnings.setOpaque(false);
+    providerWarningCards.setLayout(new BoxLayout(providerWarningCards, BoxLayout.Y_AXIS));
+    providerWarningCards.setOpaque(false);
+    providerWarningsBox.setName("providerWarningsBox");
+    final JPanel providerHeader = new JPanel(new BorderLayout());
+    providerHeader.setOpaque(false);
+    providerHeader.add(sectionTitle("Additional reports"), BorderLayout.WEST);
+    providerHeader.add(new JLabel("All reports are shown here."), BorderLayout.EAST);
+    providerWarningsBox.add(providerHeader, BorderLayout.NORTH);
+    providerWarningsBox.add(providerWarningCards, BorderLayout.CENTER);
+    final JPanel providerFooter = new JPanel(new BorderLayout());
+    providerFooter.setOpaque(false);
+    final JPanel paging = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 0));
+    paging.setOpaque(false);
+    providerPrevious.setName("providerReportsPrevious");
+    providerNext.setName("providerReportsNext");
+    providerPrevious.addActionListener(event -> changeProviderPage(-1));
+    providerNext.addActionListener(event -> changeProviderPage(1));
+    paging.add(providerPrevious);
+    paging.add(providerPageLabel);
+    paging.add(providerNext);
+    providerFooter.add(paging, BorderLayout.CENTER);
+    providerFooter.add(providerAttributionLabel(), BorderLayout.SOUTH);
+    providerWarningsBox.add(providerFooter, BorderLayout.SOUTH);
     toggleUntimed.addActionListener(event -> {
       untimedExpanded = !untimedExpanded;
       untimedWarnings.setVisible(untimedExpanded);
@@ -217,41 +246,41 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     this.submitIndividualReview = Objects.requireNonNull(submitIndividualReview);
   }
 
-  private void openDetails(String warningId) {
+  private void openDetails(ConsolidatedTriggerWarning warning) {
     final WarningDetailsController controller = warningDetailsController;
     final WarningDetailsViewModel detailsViewModel = warningDetailsViewModel;
     if (controller == null || detailsViewModel == null) {
       return;
     }
+    final var state = detailsViewModel.getState();
+    state.setWarning(warning);
+    state.setContributingEntries(List.of());
+    state.setErrorMessage(null);
+    state.setLoading(true);
+    detailsViewModel.notifyStateChanged();
     final Window owner = javax.swing.SwingUtilities.getWindowAncestor(this);
+    final WarningDetailsDialog dialog =
+        new WarningDetailsDialog(
+            owner,
+            detailsViewModel,
+            Boolean.TRUE.equals(signedIn.get()),
+            submitIndividualReview);
+    dialog.pack();
+    dialog.setLocationRelativeTo(owner);
     ForkJoinPool.commonPool()
         .execute(
             () -> {
               try {
-                controller.openDetails(warningId);
+                controller.openDetails(warning);
               } catch (RuntimeException exception) {
-                javax.swing.SwingUtilities.invokeLater(
-                    () ->
-                        JOptionPane.showMessageDialog(
-                            owner,
-                            "The submitted reports could not be loaded. Please try again.",
-                            "Warning details",
-                            JOptionPane.ERROR_MESSAGE));
-                return;
+                final var failedState = detailsViewModel.getState();
+                failedState.setLoading(false);
+                failedState.setErrorMessage(
+                    "The submitted reports could not be loaded. Please try again.");
+                detailsViewModel.notifyStateChanged();
               }
-              javax.swing.SwingUtilities.invokeLater(
-                  () -> {
-                    final WarningDetailsDialog dialog =
-                        new WarningDetailsDialog(
-                            owner,
-                            detailsViewModel,
-                            Boolean.TRUE.equals(signedIn.get()),
-                            submitIndividualReview);
-                    dialog.pack();
-                    dialog.setLocationRelativeTo(owner);
-                    dialog.setVisible(true);
-                  });
             });
+    dialog.setVisible(true);
   }
 
   /** Loads the consolidated warnings for the selected movie. */
@@ -297,13 +326,21 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
       knownMediaId = state.getMediaId();
       profileLocations.clear();
       profileCategories = state.getActiveCategories();
+      providerPage = 0;
     }
     knownCategories.clear();
     knownCategories.addAll(TriggerCategoryCatalog.all());
+    final List<ConsolidatedTriggerWarning> providerWarnings = new ArrayList<>();
+    final List<ConsolidatedTriggerWarning> userWarnings = new ArrayList<>();
     for (ConsolidatedTriggerWarning warning : state.getWarnings()) {
-      knownCategories.add(warning.getCategory());
-      profileLocations.putIfAbsent(warning, warning.getLocation());
-      applyTimeBound(warning);
+      if (isProviderWarning(warning)) {
+        providerWarnings.add(warning);
+      } else {
+        userWarnings.add(warning);
+        knownCategories.add(warning.getCategory());
+        profileLocations.putIfAbsent(warning, warning.getLocation());
+        applyTimeBound(warning);
+      }
     }
     if (newMovie) {
       selectedCategories.clear();
@@ -321,7 +358,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
 
     final List<ConsolidatedTriggerWarning> timed = new ArrayList<>();
     final List<ConsolidatedTriggerWarning> untimed = new ArrayList<>();
-    for (ConsolidatedTriggerWarning warning : state.getWarnings()) {
+    for (ConsolidatedTriggerWarning warning : userWarnings) {
       if (warning.getLocation() instanceof TimeSpanLocation) {
         timed.add(warning);
       } else {
@@ -352,12 +389,19 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     warningSections.add(untimedHeader);
     untimedWarnings.removeAll();
     if (untimed.isEmpty()) {
-      untimedWarnings.add(sectionMessage("No untimed triggers match these warning types."));
+      if (providerWarnings.isEmpty()) {
+        untimedWarnings.add(sectionMessage("No untimed triggers match these warning types."));
+      }
     } else {
       for (ConsolidatedTriggerWarning warning : untimed) {
         untimedWarnings.add(warningCard(warning));
         untimedWarnings.add(Box.createVerticalStrut(6));
       }
+    }
+    renderProviderReports(providerWarnings);
+    if (!providerWarnings.isEmpty()) {
+      untimedWarnings.add(Box.createVerticalStrut(GAP));
+      untimedWarnings.add(providerWarningsBox);
     }
     untimedWarnings.setVisible(untimedExpanded);
     warningSections.add(untimedWarnings);
@@ -419,11 +463,17 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
   }
 
   private JPanel warningCard(ConsolidatedTriggerWarning warning) {
+    return warningCard(warning, false);
+  }
+
+  private JPanel warningCard(ConsolidatedTriggerWarning warning, boolean providerReport) {
     final JPanel card = new UiTheme.RoundedPanel(
         new BorderLayout(GAP, 4), UiTheme.ROW, 14, 10);
+    card.setName((providerReport ? "providerWarning_" : "timelineWarning_") + warning.getId());
     card.setAlignmentX(Component.LEFT_ALIGNMENT);
-    final String heading =
-        warning.getCategory().getDisplayName()
+    final String heading = providerReport
+        ? warning.getCategory().getDisplayName() + " · " + titleCase(warning.getSeverity().name())
+        : warning.getCategory().getDisplayName()
             + " · "
             + titleCase(warning.getSeverity().name())
             + " · "
@@ -441,13 +491,46 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     description.setWrapStyleWord(true);
     description.setOpaque(false);
     card.add(description, BorderLayout.CENTER);
-    if (hasUserSubmittedReport(warning)) {
+    if (!providerReport && hasUserSubmittedReport(warning)) {
       final JButton details = new JButton("Expand reports");
-      details.addActionListener(event -> openDetails(firstUserReportId(warning)));
+      details.addActionListener(event -> openDetails(warning));
       card.add(
           UiTheme.flatButton(details, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT), BorderLayout.SOUTH);
     }
     return card;
+  }
+
+  private void renderProviderReports(List<ConsolidatedTriggerWarning> warnings) {
+    final int pageCount =
+        Math.max(1, (warnings.size() + PROVIDER_REPORTS_PER_PAGE - 1) / PROVIDER_REPORTS_PER_PAGE);
+    providerPage = Math.min(providerPage, pageCount - 1);
+    providerWarningCards.removeAll();
+    final int from = providerPage * PROVIDER_REPORTS_PER_PAGE;
+    final int to = Math.min(warnings.size(), from + PROVIDER_REPORTS_PER_PAGE);
+    for (int index = from; index < to; index++) {
+      providerWarningCards.add(warningCard(warnings.get(index), true));
+      providerWarningCards.add(Box.createVerticalStrut(6));
+    }
+    providerPrevious.setEnabled(providerPage > 0);
+    providerNext.setEnabled(providerPage + 1 < pageCount);
+    providerPageLabel.setText(
+        warnings.isEmpty() ? "0 reports" : (from + 1) + "–" + to + " of " + warnings.size());
+    providerPageLabel.setName("providerPageLabel");
+    providerWarningsBox.setVisible(!warnings.isEmpty());
+    providerWarningCards.revalidate();
+    providerWarningCards.repaint();
+  }
+
+  private void changeProviderPage(int direction) {
+    providerPage = Math.max(0, providerPage + direction);
+    refresh();
+  }
+
+  private static boolean isProviderWarning(ConsolidatedTriggerWarning warning) {
+    return warning.getContributingWarningIds() != null
+        && !warning.getContributingWarningIds().isEmpty()
+        && warning.getContributingWarningIds().stream()
+            .allMatch(id -> id != null && id.startsWith("external-"));
   }
 
   private static JLabel sectionTitle(String title) {
@@ -653,41 +736,42 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
 
   private static String warningSummary(TimelineState state) {
     final List<ConsolidatedTriggerWarning> warnings = state.getWarnings();
-    if (warnings == null || warnings.isEmpty()) {
-      return state.getTotalWarningCount() == 0
-          ? "No trigger warnings are available for this movie."
-          : "No triggers match the selected filters. "
-              + state.getTotalWarningCount()
-              + " triggers across "
-              + state.getTotalWarningTypeCount()
-              + " warning types are available.";
-    }
-    final int visibleTypeCount =
-        (int) warnings.stream().map(ConsolidatedTriggerWarning::getCategory).distinct().count();
+    final long providerCount = warnings.stream().filter(TriggerTimelinePanel::isProviderWarning).count();
+    final long visibleUserCount = warnings.size() - providerCount;
+    final long visibleTypeCount =
+        warnings.stream()
+            .filter(warning -> !isProviderWarning(warning))
+            .map(ConsolidatedTriggerWarning::getCategory)
+            .distinct()
+            .count();
     final int totalWarnings = Math.max(state.getTotalWarningCount(), warnings.size());
-    final int totalTypes = Math.max(state.getTotalWarningTypeCount(), visibleTypeCount);
-    return "Showing "
-        + warnings.size()
-        + " of "
-        + totalWarnings
-        + " triggers across "
-        + visibleTypeCount
-        + " of "
-        + totalTypes
-        + " warning types.";
+    final int totalUserWarnings = Math.max(0, totalWarnings - (int) providerCount);
+    final int totalTypes = Math.max(state.getTotalWarningTypeCount(), (int) visibleTypeCount);
+    if (totalWarnings == 0) {
+      return "No trigger warnings are available for this movie.";
+    }
+    final String filteredSummary =
+        visibleUserCount == 0 && totalUserWarnings > 0
+            ? "No user reports match the selected filters"
+            : "Showing "
+                + visibleUserCount
+                + " of "
+                + totalUserWarnings
+                + " user reports across "
+                + visibleTypeCount
+                + " of "
+                + totalTypes
+                + " warning types";
+    return filteredSummary
+        + (providerCount == 0
+            ? "."
+            : ". " + providerCount + " additional reports below are not filtered.");
   }
 
   private static boolean hasUserSubmittedReport(ConsolidatedTriggerWarning warning) {
     return warning.getContributingWarningIds() != null
         && warning.getContributingWarningIds().stream()
         .anyMatch(id -> id != null && !id.startsWith("external-"));
-  }
-
-  private static String firstUserReportId(ConsolidatedTriggerWarning warning) {
-    return warning.getContributingWarningIds().stream()
-        .filter(id -> id != null && !id.startsWith("external-"))
-        .findFirst()
-        .orElse(warning.getId());
   }
 
   private static String titleCase(String value) {

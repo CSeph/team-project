@@ -8,6 +8,8 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Font;
 import java.awt.Window;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -16,6 +18,7 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JDialog;
+import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -33,6 +36,7 @@ public final class WarningDetailsDialog extends JDialog {
   private final WarningDetailsViewModel viewModel;
   private final boolean signedIn;
   private final AccuracyReviewAction submitAccuracy;
+  private final Runnable refreshListener = this::refresh;
   private final JLabel headerLabel = new JLabel("Trigger Warning Details");
   private final JTextArea summary = new JTextArea();
   private final JPanel reports = new JPanel();
@@ -68,11 +72,23 @@ public final class WarningDetailsDialog extends JDialog {
     content.add(summary, BorderLayout.NORTH);
     reports.setLayout(new BoxLayout(reports, BoxLayout.Y_AXIS));
     content.add(new JScrollPane(reports), BorderLayout.CENTER);
-    content.add(TriggerTimelinePanel.providerAttributionLabel(), BorderLayout.SOUTH);
     add(content, BorderLayout.CENTER);
+    final JPanel footer = new JPanel(new BorderLayout(GAP, 0));
+    footer.add(TriggerTimelinePanel.providerAttributionLabel(), BorderLayout.WEST);
+    final JButton close = new JButton("Close");
+    close.addActionListener(event -> dispose());
+    footer.add(close, BorderLayout.EAST);
+    add(footer, BorderLayout.SOUTH);
     setDefaultCloseOperation(DISPOSE_ON_CLOSE);
     setPreferredSize(new java.awt.Dimension(620, 460));
-    this.viewModel.addListener(this::refresh);
+    this.viewModel.addListener(refreshListener);
+    addWindowListener(
+        new WindowAdapter() {
+          @Override
+          public void windowClosed(WindowEvent event) {
+            WarningDetailsDialog.this.viewModel.removeListener(refreshListener);
+          }
+        });
     refresh();
   }
 
@@ -84,7 +100,24 @@ public final class WarningDetailsDialog extends JDialog {
     final WarningDetailsState state = viewModel.getState();
     final ConsolidatedTriggerWarning warning = state.getWarning();
     final List<TriggerWarningEntry> entries = state.getContributingEntries();
-    if (state.getErrorMessage() != null) {
+    if (state.isLoading()) {
+      final ConsolidatedTriggerWarning pendingWarning = state.getWarning();
+      headerLabel.setText(
+          pendingWarning == null
+              ? "Loading warning details…"
+              : pendingWarning.getCategory().getDisplayName() + " · Loading reports…");
+      summary.setText(
+          pendingWarning == null
+              ? ""
+              : "Severity: "
+                  + pendingWarning.getSeverity()
+                  + "\nLocation: "
+                  + pendingWarning.getLocation().formatLocation()
+                  + "\n\n"
+                  + pendingWarning.getDescription());
+      reports.removeAll();
+      reports.add(new JLabel("Loading submitted reports…"));
+    } else if (state.getErrorMessage() != null) {
       headerLabel.setText(state.getErrorMessage());
       summary.setText("");
       reports.removeAll();

@@ -11,6 +11,7 @@ public class WarningDetailsState {
   private ConsolidatedTriggerWarning warning;
   private List<TriggerWarningEntry> contributingEntries = List.of();
   private String errorMessage;
+  private boolean loading;
 
   /**
    * Creates an empty warning details state.
@@ -70,5 +71,13 @@ public class WarningDetailsState {
    */
   public void setErrorMessage(String errorMessage) {
     this.errorMessage = errorMessage;
+  }
+
+  public boolean isLoading() {
+    return loading;
+  }
+
+  public void setLoading(boolean loading) {
+    this.loading = loading;
   }
 }

@@ -78,6 +78,11 @@ class ViewWarningDetailsInteractorTest {
 
     assertEquals(consolidated, presenter.lastWarning);
     assertEquals(List.of(entry), presenter.lastEntries);
+
+    interactor.openDetails(consolidated);
+
+    assertEquals(consolidated, presenter.lastWarning);
+    assertEquals(List.of(entry), presenter.lastEntries);
   }
 
   @Test

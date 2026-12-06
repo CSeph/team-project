@@ -22,6 +22,11 @@ public class WarningDetailsViewModel {
     listeners.add(Objects.requireNonNull(listener, "listener must not be null"));
   }
 
+  /** Removes a disposed details page from future state notifications. */
+  public void removeListener(Runnable listener) {
+    listeners.remove(listener);
+  }
+
   /**
    * Returns the latest warning details state.
    *

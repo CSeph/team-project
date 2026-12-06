@@ -48,4 +48,20 @@ public class ViewWarningDetailsInteractor implements ViewWarningDetailsInputBoun
       detailsPresenter.presentError("The warning details could not be loaded.");
     }
   }
+
+  @Override
+  public void openDetails(ConsolidatedTriggerWarning warning) {
+    if (warning == null) {
+      detailsPresenter.presentError("Select a consolidated warning to view its details.");
+      return;
+    }
+    try {
+      final List<TriggerWarningEntry> entries =
+          timelineDataAccess.getEntriesByIds(
+              warning.getMediaId(), warning.getContributingWarningIds());
+      detailsPresenter.presentDetails(warning, entries == null ? List.of() : entries);
+    } catch (RuntimeException exception) {
+      detailsPresenter.presentError("The submitted reports could not be loaded. Please try again.");
+    }
+  }
 }
