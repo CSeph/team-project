@@ -113,6 +113,20 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
 
     @Override
     public void saveWarning(TriggerWarning warning) {
+        insert(WARNINGS, warningBody(warning), null);
+    }
+
+    /**
+     * Saves the warning unless a warning with the same ID is already stored.
+     *
+     * @param warning the warning to save
+     * @return true if it was inserted, false if that ID was already saved
+     */
+    public boolean saveWarningIfAbsent(TriggerWarning warning) {
+        return insert(WARNINGS, warningBody(warning), "23505");
+    }
+
+    private JSONObject warningBody(TriggerWarning warning) {
         requireAuthor(warning.getAuthorId());
         // The database sets the author from the signed-in session.
         JSONObject body = new JSONObject().put("id", warning.getId()).put("media_id", warning.getMediaId())
@@ -123,7 +137,7 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
         if (warning.isAnonymous()) {
             body.put("is_anonymous", true);
         }
-        insert(WARNINGS, body, null);
+        return body;
     }
 
     @Override

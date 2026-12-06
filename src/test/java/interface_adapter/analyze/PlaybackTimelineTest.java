@@ -9,8 +9,10 @@ import use_case.analyze.AnalyzeOutputData;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class PlaybackTimelineTest {
 
@@ -66,5 +68,72 @@ class PlaybackTimelineTest {
     void durationIsTheLastCaptionsEnd() {
         assertEquals(33000, timeline().getDurationMillis());
         assertEquals(3, timeline().getTriggerItems().size());
+    }
+
+    @Test
+    void rejectedDetectionsAreIgnored() {
+        PlaybackTimeline withoutBlood = timeline().withRejected(Set.of(0));
+
+        PlaybackFrame frame = withoutBlood.frameAt(11000);
+        assertEquals("There was blood everywhere.", frame.getCaptionText());
+        assertEquals(PlaybackFrame.NO_SKIP, frame.getSkipToMillis());
+        assertEquals(2, withoutBlood.getTriggerItems().size());
+    }
+
+    @Test
+    void acceptingAgainRestoresTheAction() {
+        PlaybackTimeline restored = timeline().withRejected(Set.of(0)).withRejected(Set.of());
+        assertEquals(13000, restored.frameAt(11000).getSkipToMillis());
+    }
+
+    @Test
+    void pausesBeforeAWarning() {
+        PlaybackTimeline.Prompt prompt = timeline().nextPrompt(29000, 30500);
+        assertEquals(30000, prompt.getStart());
+        assertEquals("Clowns", prompt.getCategories());
+        assertEquals(PlaybackTimeline.Action.WARN, prompt.getDefaultAction());
+    }
+
+    @Test
+    void pausesBeforeASkipToOfferAnOverride() {
+        PlaybackTimeline.Prompt prompt = timeline().nextPrompt(9000, 10500);
+        assertEquals(PlaybackTimeline.Action.SKIP, prompt.getDefaultAction());
+    }
+
+    @Test
+    void muteDoesNotPause() {
+        assertNull(timeline().nextPrompt(19000, 20500));
+    }
+
+    @Test
+    void choosingWatchPlaysTheCaptionNormally() {
+        PlaybackTimeline.Prompt prompt = timeline().nextPrompt(9000, 10500);
+        PlaybackTimeline watched = timeline().withDecision(prompt.getItemIndex(), PlaybackTimeline.Action.NONE);
+
+        PlaybackFrame frame = watched.frameAt(11000);
+        assertEquals("There was blood everywhere.", frame.getCaptionText());
+        assertEquals(PlaybackFrame.NO_SKIP, frame.getSkipToMillis());
+        assertNull(watched.nextPrompt(9000, 10500));
+    }
+
+    @Test
+    void choosingMuteOnAWarningHidesTheCaption() {
+        PlaybackTimeline.Prompt prompt = timeline().nextPrompt(29000, 30500);
+        PlaybackTimeline muted = timeline().withDecision(prompt.getItemIndex(), PlaybackTimeline.Action.MUTE);
+        assertEquals("[muted]", muted.frameAt(31000).getCaptionText());
+    }
+
+    @Test
+    void choicesSurviveARejectUpdate() {
+        PlaybackTimeline.Prompt prompt = timeline().nextPrompt(29000, 30500);
+        PlaybackTimeline decided = timeline().withDecision(prompt.getItemIndex(), PlaybackTimeline.Action.SKIP);
+
+        PlaybackTimeline afterReject = timeline().withRejected(Set.of(1)).withDecisionsFrom(decided);
+        assertEquals(33000, afterReject.frameAt(31000).getSkipToMillis());
+    }
+
+    @Test
+    void rejectedTriggersDoNotPause() {
+        assertNull(timeline().withRejected(Set.of(2)).nextPrompt(29000, 30500));
     }
 }

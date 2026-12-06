@@ -9,6 +9,9 @@ public class AnalyzeState {
     private String message = "Choose a subtitle (.srt) file to analyze.";
     private String error = "";
     private PlaybackTimeline timeline = PlaybackTimeline.empty();
+    private String saveMessage = "";
+    private boolean saveError;
+    private String analyzedMediaId;
 
     public List<DetectionRow> getRows() {
         return rows;
@@ -40,5 +43,33 @@ public class AnalyzeState {
 
     public void setTimeline(PlaybackTimeline timeline) {
         this.timeline = timeline;
+    }
+
+    /** Result of saving accepted triggers; empty if nothing was saved yet. */
+    public String getSaveMessage() {
+        return saveMessage;
+    }
+
+    public void setSaveMessage(String saveMessage) {
+        this.saveMessage = saveMessage;
+    }
+
+    public boolean isSaveError() {
+        return saveError;
+    }
+
+    public void setSaveError(boolean saveError) {
+        this.saveError = saveError;
+    }
+
+    /**
+     * @return the movie the shown results belong to, or null if none
+     */
+    public String getAnalyzedMediaId() {
+        return analyzedMediaId;
+    }
+
+    public void setAnalyzedMediaId(String analyzedMediaId) {
+        this.analyzedMediaId = analyzedMediaId;
     }
 }

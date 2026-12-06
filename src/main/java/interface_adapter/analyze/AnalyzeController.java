@@ -15,6 +15,10 @@ public class AnalyzeController {
     }
 
     public void execute(String filePath, List<TriggerCategory> selectedCategories) {
-        interactor.execute(new AnalyzeInputData(filePath, selectedCategories));
+        execute(filePath, selectedCategories, null);
+    }
+
+    public void execute(String filePath, List<TriggerCategory> selectedCategories, String mediaId) {
+        interactor.execute(new AnalyzeInputData(filePath, selectedCategories, mediaId));
     }
 }

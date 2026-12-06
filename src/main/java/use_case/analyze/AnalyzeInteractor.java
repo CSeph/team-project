@@ -15,15 +15,60 @@ public class AnalyzeInteractor implements AnalyzeInputBoundary {
     private final TriggerDetector detector;
     private final AnalyzeOutputBoundary presenter;
     private final SelectedTriggersDataAccessInterface selectedTriggers;
+    private final AnalysisResultsDataAccessInterface results;
+
+    public AnalyzeInteractor(CaptionSource captionSource,
+                             TriggerDetector detector,
+                             AnalyzeOutputBoundary presenter,
+                             SelectedTriggersDataAccessInterface selectedTriggers,
+                             AnalysisResultsDataAccessInterface results) {
+        this.captionSource = captionSource;
+        this.detector = detector;
+        this.presenter = presenter;
+        this.selectedTriggers = selectedTriggers;
+        this.results = results;
+    }
 
     public AnalyzeInteractor(CaptionSource captionSource,
                              TriggerDetector detector,
                              AnalyzeOutputBoundary presenter,
                              SelectedTriggersDataAccessInterface selectedTriggers) {
-        this.captionSource = captionSource;
-        this.detector = detector;
-        this.presenter = presenter;
-        this.selectedTriggers = selectedTriggers;
+        this(captionSource, detector, presenter, selectedTriggers, new AnalysisResultsDataAccessInterface() {
+            @Override
+            public void saveLatest(String mediaId, List<TriggerDetection> detections) {
+                // results are not kept
+            }
+
+            @Override
+            public List<TriggerDetection> getLatest() {
+                return List.of();
+            }
+
+            @Override
+            public String getLatestMediaId() {
+                return null;
+            }
+
+            @Override
+            public void markSaved(int index) {
+                // results are not kept
+            }
+
+            @Override
+            public boolean isSaved(int index) {
+                return false;
+            }
+
+            @Override
+            public String getWarningId(int index) {
+                return null;
+            }
+
+            @Override
+            public void setWarningId(int index, String warningId) {
+                // results are not kept
+            }
+        });
     }
 
     public AnalyzeInteractor(CaptionSource captionSource,
@@ -63,8 +108,9 @@ public class AnalyzeInteractor implements AnalyzeInputBoundary {
         }
         detections.sort(Comparator.comparingLong(d -> d.getSegment().getStartMillis()));
 
-        presenter.prepareSuccessView(
-                new AnalyzeOutputData(detections, selectedTriggers.getWarningResponses(), segments));
+        results.saveLatest(inputData.getMediaId(), detections);
+        presenter.prepareSuccessView(new AnalyzeOutputData(
+                detections, selectedTriggers.getWarningResponses(), segments, inputData.getMediaId()));
     }
 
 }

@@ -197,6 +197,35 @@ class SupabaseCommunityWarningDataAccessObjectTest {
         }
     }
 
+    @Test
+    void savingAnAlreadyStoredWarningIdIsReportedInsteadOfFailing() throws IOException {
+        AtomicReference<Integer> posts = new AtomicReference<>(0);
+        HttpServer server = server();
+        server.createContext("/rest/v1/community_trigger_warnings", exchange -> {
+            posts.set(posts.get() + 1);
+            exchange.getRequestBody().readAllBytes();
+            if (posts.get() == 1) {
+                respond(exchange, 201, "");
+            } else {
+                respond(exchange, 409, new JSONObject().put("code", "23505")
+                        .put("message", "duplicate key value violates unique constraint").toString());
+            }
+        });
+        server.start();
+        try {
+            var alice = dao(server, ALICE, "alice-token");
+            var warning = new TriggerWarning(UUID.randomUUID().toString(), "movie-42", ALICE.toString(),
+                    new TriggerCategory("violence", "Violence"), 10, 12, "Auto-detected", SeverityThreshold.MEDIUM);
+
+            assertTrue(alice.saveWarningIfAbsent(warning));
+            assertFalse(alice.saveWarningIfAbsent(warning));
+            assertThrows(IllegalStateException.class, () -> alice.saveWarning(warning));
+            assertEquals(3, posts.get().intValue());
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private static HttpServer server() throws IOException {
         return HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     }
