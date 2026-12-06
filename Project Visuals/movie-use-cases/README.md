@@ -42,10 +42,34 @@ classes declare none.
 | `Owner --> Dependency` | Association through a stored reference |
 | `Caller ..> Dependency` | Uses/calls/creates: dashed dependency arrow |
 
-Arrow captions name the relationship and, where useful, the interface method or
-data exchanged (`String`, `Movie`, response DTOs, `List<Movie>`, `JSONObject`, or
-HTTP JSON). Callback wiring is distinguished from stored controller references.
-Anonymous request-specific output adapters are described in notes.
+Class headers use simple names to keep the boxes compact. Classes are grouped by
+role within their architecture layer, with the same color repeated across that
+layer's groups. Folder tabs and reserved heading space keep layer labels away
+from incoming arrows.
+
+All previously shown class/interface members, visibility markers, inheritance,
+interface implementations and stored-reference associations are retained.
+Detailed method calls and payload descriptions are in the bottom guide and the
+companion sequence diagram, rather than on crossing arrows. Reverse observer
+notifications and parameter-only dependencies already expressed by signatures
+are omitted as duplicate routes. The profile card's indirect `Consumer<String>`
+callback is documented in the guide instead of being drawn as a direct
+dependency on the controller.
+
+The displayed names map to these Java packages:
+
+| Diagram role | Source packages |
+| --- | --- |
+| Swing panels/cards | `view` (`JPanel` is `javax.swing.JPanel`) |
+| Metadata request/presentation | `interface_adapter.movie_details` |
+| Saved-movie request/presentation | `interface_adapter.saved_movies`, `interface_adapter.profile_overview` |
+| JSON facade/session interface | `interface_adapter.movie_api` |
+| Movie retrieval/mapping | `data_access.movie` |
+| Saved-movie persistence | `data_access.account` |
+| HTTP transport | `data_access.supabase` |
+| Input/output/data ports, interactors and response DTOs | `use_case.movie_details`, `use_case.saved_movies` |
+| Profile card data | `use_case.search_movie.MovieResult` |
+| Movie/report entities | `entity.movie` |
 
 Both diagram types identify the Clean Architecture layers with these colors:
 
@@ -70,7 +94,7 @@ are separate requests; a failed readback does not roll back a successful write.
 ## Verification
 
 All six PlantUML sources are syntax-checked and locally rendered with the
-installed PlantUML engine. Class-diagram renders are also visually reviewed.
+installed PlantUML engine. Class-diagram renders are visually reviewed, with
+member/relationship preservation checks and layer-heading/arrow overlap checks.
 Temporary rendered previews are kept outside the repository; this folder stores
-source files only. No application Java, tests, or build configuration are changed
-by this diagram correction.
+source files only. Diagram layout edits do not change application behavior.
