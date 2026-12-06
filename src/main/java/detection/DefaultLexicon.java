@@ -9,20 +9,26 @@ import java.util.Map;
 
 public final class DefaultLexicon {
 
-    private static final Map<String, List<String>> KEYWORDS_BY_NAME = Map.of(
-            "violence", List.of("kill", "kills", "killed", "killing", "stab", "stabbed",
-                    "stabbing", "murder", "murdered"),
-            "guns", List.of("gun", "guns", "gunshot", "gunshots", "shoot", "shot", "shots",
-                    "shooting", "bullet", "bullets"),
-            "self_harm", List.of("suicide", "kill myself", "hurt myself", "cut myself",
-                    "self-harm", "overdose", "overdosed"),
-            "substance_use", List.of("drunk", "cocaine", "heroin", "pills", "drugs", "needle"),
-            "death", List.of("dead", "died", "dying", "death", "funeral", "corpse"),
-            "spiders", List.of("spider", "spiders", "tarantula", "cobweb", "web"),
-            "blood", List.of("blood", "bleeding", "bloody", "bled"),
-            "heights", List.of("cliff", "ledge", "rooftop", "edge", "fall", "falling",
-                    "look down", "jump"),
-            "clowns", List.of("clown", "clowns", "circus"));
+    private static final Map<String, List<String>> KEYWORDS_BY_NAME = Map.ofEntries(
+            Map.entry("violence", List.of("kill", "kills", "killed", "killing", "stab", "stabbed",
+                    "stabbing", "murder", "murdered")),
+            Map.entry("guns", List.of("gun", "guns", "gunshot", "gunshots", "shoot", "shot", "shots",
+                    "shooting", "bullet", "bullets")),
+            Map.entry("self_harm", List.of("suicide", "kill myself", "hurt myself", "cut myself",
+                    "self-harm", "overdose", "overdosed")),
+            Map.entry("substance_use", List.of("drunk", "cocaine", "heroin", "pills", "drugs", "needle")),
+            Map.entry("death", List.of("dead", "died", "dying", "death", "funeral", "corpse")),
+            Map.entry("spiders", List.of("spider", "spiders", "tarantula", "cobweb", "web")),
+            Map.entry("snakes", List.of("snake", "snakes", "cobra", "rattlesnake", "python")),
+            Map.entry("blood", List.of("blood", "bleeding", "bloody", "bled")),
+            Map.entry("heights", List.of("cliff", "ledge", "rooftop", "edge", "fall", "falling",
+                    "look down", "jump")),
+            Map.entry("animal_harm", List.of("animal", "dog", "puppy", "cat", "horse", "pet", "wounded", "injured")),
+            Map.entry("sexual_violence", List.of("sexual assault", "rape", "molest", "nonconsensual")),
+            Map.entry("flashing_lights", List.of("flashing lights", "strobe", "strobing", "rapid flashes")),
+            Map.entry("loud_noises", List.of("loud noise", "screaming", "explosion", "sudden bang")),
+            Map.entry("medical_procedures", List.of("surgery", "injection", "needle", "medical procedure")),
+            Map.entry("clowns", List.of("clown", "clowns", "circus")));
 
     private DefaultLexicon() {
     }

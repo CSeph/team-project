@@ -380,7 +380,8 @@ class AppBuilderApiIntegrationTest {
   private List<Movie> savedMovies(String username) {
     final FileUserDataAccessObject accounts =
         new FileUserDataAccessObject(directory.resolve("users.csv").toString(), new UserFactory());
-    return new FileSavedMoviesDataAccessObject(directory.resolve("saved_movies.csv"), accounts)
+    return new FileSavedMoviesDataAccessObject(
+                directory.resolve("saved_movies.csv"), accounts::getCurrentUsername)
         .getSavedMovies(username);
   }
 
@@ -483,7 +484,8 @@ class AppBuilderApiIntegrationTest {
           seed.save(users.create("other-test-user", "test-password"));
         }
         if (args[0].startsWith("pending-")) {
-          new FileSavedMoviesDataAccessObject(Path.of("saved_movies.csv"), seed)
+          new FileSavedMoviesDataAccessObject(
+                  Path.of("saved_movies.csv"), seed::getCurrentUsername)
               .saveMovie(
                   "main-test-user",
                   new Movie(
@@ -509,7 +511,8 @@ class AppBuilderApiIntegrationTest {
               if (args[0].startsWith("saved-")) {
                 builder.withSavedMovies(
                     new FileSavedMoviesDataAccessObject(
-                        Path.of("saved_movies.csv"), builder.userDataAccessObject));
+                        Path.of("saved_movies.csv"),
+                        builder.userDataAccessObject::getCurrentUsername));
               }
               composition.set(builder);
               content.set(
@@ -871,7 +874,8 @@ class AppBuilderApiIntegrationTest {
     private static List<Movie> savedOnDisk(String username) {
       final FileUserDataAccessObject accounts =
           new FileUserDataAccessObject("users.csv", new UserFactory());
-      return new FileSavedMoviesDataAccessObject(Path.of("saved_movies.csv"), accounts)
+      return new FileSavedMoviesDataAccessObject(
+                  Path.of("saved_movies.csv"), accounts::getCurrentUsername)
           .getSavedMovies(username);
     }
 

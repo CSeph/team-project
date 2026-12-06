@@ -92,7 +92,7 @@ public final class WarningDetailsDialog extends JDialog {
           warning.getCategory().getDisplayName()
               + " ("
               + warning.getConfidenceScore()
-              + "% confidence, "
+              + "% consolidation score, "
               + entries.size()
               + " reports)");
       summary.setText(
@@ -106,6 +106,10 @@ public final class WarningDetailsDialog extends JDialog {
       if (entries.isEmpty()) {
         reports.add(new JLabel("No contributing reports are available."));
       } else {
+        final JLabel reportsHeading = new JLabel("Contributing reports");
+        reportsHeading.setFont(reportsHeading.getFont().deriveFont(Font.BOLD, 15f));
+        reports.add(reportsHeading);
+        reports.add(Box.createVerticalStrut(GAP));
         for (TriggerWarningEntry entry : entries) {
           reports.add(reportCard(entry));
           reports.add(Box.createVerticalStrut(GAP));
@@ -127,8 +131,7 @@ public final class WarningDetailsDialog extends JDialog {
     card.setBorder(BorderFactory.createCompoundBorder(
         BorderFactory.createEtchedBorder(),
         BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP)));
-    final JLabel source =
-        new JLabel(entry.getSource() + " report — " + entry.getAuthorId());
+    final JLabel source = new JLabel(sourceLabel(entry));
     source.setFont(source.getFont().deriveFont(Font.BOLD));
     card.add(source);
     card.add(Box.createVerticalStrut(4));
@@ -162,6 +165,12 @@ public final class WarningDetailsDialog extends JDialog {
     return entry != null && "community".equalsIgnoreCase(entry.getSource());
   }
 
+  private static String sourceLabel(TriggerWarningEntry entry) {
+    return "doesthedogdie".equalsIgnoreCase(entry.getSource())
+        ? "Does the Dog Die report"
+        : "Viewer submitted report";
+  }
+
   private void openReview(TriggerWarningEntry entry) {
     final JDialog reviewDialog =
         new JDialog(this, "Review Individual Report", ModalityType.APPLICATION_MODAL);
@@ -192,7 +201,7 @@ public final class WarningDetailsDialog extends JDialog {
         ratings.add("severity " + review.getSeverityAccuracy());
       }
       if (!ratings.isEmpty()) {
-        reviews.add(review.getReviewerId() + ": " + String.join(", ", ratings));
+        reviews.add(String.join(", ", ratings));
       }
     }
     return reviews.isEmpty() ? "No attached review details." : String.join("; ", reviews);

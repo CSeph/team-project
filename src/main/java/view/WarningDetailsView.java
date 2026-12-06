@@ -157,9 +157,9 @@ final class WarningDetailsView extends JPanel {
         category.setText(warning.getCategory().getDisplayName());
         category.setToolTipText(category.getText());
         level.setText(warning.getSeverity() + " severity");
-        metadata.setText(range + "   ·   Reported by " + warning.getAuthorId());
+        metadata.setText(range + "   ·   Submitted by a viewer");
         metadata.setToolTipText(metadata.getText());
-        confidence.setText("Community confidence score: "
+        confidence.setText("Consolidation score: "
                 + (score.isPresent() ? score.getAsInt() + "%" : "Unavailable"));
         scene.setText(warning.getDescription());
         scene.setCaretPosition(0);
@@ -174,9 +174,12 @@ final class WarningDetailsView extends JPanel {
         category.setText(warning.getCategory().getDisplayName());
         category.setToolTipText(category.getText());
         level.setText(warning.getSeverity() + " severity");
-        metadata.setText(warning.getLocation().formatLocation() + "   ·   Reported by " + warning.getAuthorId());
+        final String source = "doesthedogdie".equalsIgnoreCase(warning.getSource())
+                ? "Does the Dog Die"
+                : "A viewer";
+        metadata.setText(warning.getLocation().formatLocation() + "   ·   " + source);
         metadata.setToolTipText(metadata.getText());
-        confidence.setText("Community confidence score: "
+        confidence.setText("Consolidation score: "
                 + (score.isPresent() ? score.getAsInt() + "%" : "Unavailable"));
         scene.setText(warning.getDescription());
         scene.setCaretPosition(0);

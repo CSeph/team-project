@@ -97,6 +97,7 @@ public class AppBuilder {
     private static final String COMMUNITY_VIEW = "community warnings";
 
     private CommunityWarningsView activeCommunityWarnings;
+    private java.util.function.Consumer<String> timelineSubmissionRefresh = mediaId -> { };
     private final JPanel communityCard = new JPanel(new BorderLayout());
 
     private final CommunityWarningsView.Drafts communityDrafts = new CommunityWarningsView.Drafts(
@@ -122,6 +123,7 @@ public class AppBuilder {
     private SupabaseSignupUserDataAccessObject supabaseSignupDataAccessObject;
     private SupabaseChangePasswordUserDataAccessObject
             supabaseChangePasswordDataAccessObject;
+    private TriggerProfileDataAccessInterface triggerProfileDataAccess;
 
     private ProfileOverviewController profileOverviewController;
 
@@ -411,8 +413,8 @@ public class AppBuilder {
 
         final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
         if (session == null) {
-            JOptionPane.showMessageDialog(cardPanel, "Sign in to access community warnings.",
-                    "Community warnings", JOptionPane.INFORMATION_MESSAGE);
+            JOptionPane.showMessageDialog(cardPanel, "Sign in to add a trigger report.",
+                    "Trigger reports", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
 
@@ -428,13 +430,18 @@ public class AppBuilder {
                     communityWarnings, communityDrafts);
         } catch (RuntimeException exception) {
             JOptionPane.showMessageDialog(cardPanel,
-                    "Community warnings could not be loaded. Please try again.",
-                    "Community warnings", JOptionPane.ERROR_MESSAGE);
+                    "Reports could not be loaded. Please try again.",
+                    "Trigger reports", JOptionPane.ERROR_MESSAGE);
             return;
         }
 
         warnings.setSubmitWarning(
                 new SubmitWarningInteractor(communityWarnings, warnings));
+        warnings.setSuccessfulSubmissionAction(
+                () -> {
+                    timelineSubmissionRefresh.accept(movieId);
+                    viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME);
+                });
 
         final JButton back = new JButton("Back to movie details");
 
@@ -486,7 +493,7 @@ public class AppBuilder {
 
         cardPanel.add(communityCard, COMMUNITY_VIEW);
 
-        movieDetails.setCommunityActions(
+        movieDetails.setReportActions(
                 id -> showCommunityWarnings(id, true),
                 null);
 
@@ -583,6 +590,18 @@ public class AppBuilder {
         movieDetails.setTriggerTimelinePanel(
                 timelinePanel,
                 supabaseAuthDataAccessObject::getCurrentUsername);
+        timelineSubmissionRefresh =
+                mediaId -> ForkJoinPool.commonPool().execute(
+                        () -> {
+                            try {
+                                timelineDataAccess.markTimelineOutOfDate(mediaId);
+                            } finally {
+                                timelinePanel.showTimeline(
+                                        mediaId,
+                                        supabaseAuthDataAccessObject.getCurrentUsername());
+                                timelinePanel.showAllWarnings();
+                            }
+                        });
 
         if (searchSessionObserver == null) {
 
@@ -755,16 +774,20 @@ public class AppBuilder {
     }
 
     public AppBuilder addAnalyzeUseCase() {
+        if (triggerProfileDataAccess == null) {
+            throw new IllegalStateException(
+                    "Call addEditTriggerProfileUseCase() before addAnalyzeUseCase().");
+        }
 
         final AnalyzeInteractor interactor =
                 new AnalyzeInteractor(
                         new SrtCaptionSource(),
                         new KeywordTriggerDetector(
                                 DefaultLexicon.forCategories(
-                                        userDataAccessObject.getAvailableTriggerCategories())),
+                                        triggerProfileDataAccess.getAvailableTriggerCategories())),
                         new AnalyzePresenter(analyzeViewModel),
                         new CurrentUserSelectedTriggersDataAccessObject(
-                                userDataAccessObject));
+                                triggerProfileDataAccess));
 
         analyzeView.setAnalyzeController(
                 new AnalyzeController(interactor));
@@ -826,6 +849,8 @@ public class AppBuilder {
                                 supabaseChangePasswordDataAccessObject()),
                         profilePictures,
                         supabaseAuthDataAccessObject::getCurrentUserId);
+
+        triggerProfileDataAccess = profileDataAccess;
 
         final EditTriggerProfileInputBoundary interactor =
                 new EditTriggerProfileInteractor(

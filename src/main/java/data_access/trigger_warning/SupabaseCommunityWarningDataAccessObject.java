@@ -3,6 +3,7 @@ package data_access.trigger_warning;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
 import entity.TriggerWarning;
+import entity.TriggerCategoryCatalog;
 import entity.WarningComment;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -53,6 +54,7 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
     private final String publishableKey;
     private final String userId;
     private final Supplier<String> accessToken;
+    private volatile List<TriggerCategory> categoryCache;
 
     /**
      * Captures the owner while allowing its token to be refreshed by account composition.
@@ -92,7 +94,20 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
 
     @Override
     public List<TriggerCategory> listCategories() {
-        return read(CATEGORIES, "select=name,display_name,description&order=name", this::category);
+        List<TriggerCategory> cached = categoryCache;
+        if (cached != null) {
+            return cached;
+        }
+        synchronized (this) {
+            if (categoryCache == null) {
+                final List<TriggerCategory> databaseCategories = read(
+                        CATEGORIES,
+                        "select=name,display_name,description&order=name",
+                        this::category);
+                categoryCache = TriggerCategoryCatalog.replaceFromDatabase(databaseCategories);
+            }
+            return categoryCache;
+        }
     }
 
     @Override
@@ -146,9 +161,10 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
     }
 
     private TriggerCategory category(JSONObject row) {
-        String name = row.getString("name");
-        return row.isNull("description") ? new TriggerCategory(name, row.getString("display_name"))
-                : TriggerCategory.community(name, row.getString("description"));
+        return new TriggerCategory(
+                row.getString("name"),
+                row.getString("display_name"),
+                row.isNull("description") ? null : row.getString("description"));
     }
 
     private static Integer seconds(JSONObject row, String key) {
@@ -180,7 +196,7 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
                     result.add(decode.apply(page.getJSONObject(index)));
                 }
             } catch (JSONException | IllegalArgumentException error) {
-                throw new IllegalStateException("Supabase returned invalid Community data.", error);
+                throw new IllegalStateException("Supabase returned invalid report data.", error);
             }
             if (page.length() < PAGE_SIZE) {
                 return List.copyOf(result);
@@ -210,11 +226,11 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
     private HttpRequest.Builder request(String resource) {
         String token = accessToken.get();
         if (token == null || token.isBlank()) {
-            throw new IllegalStateException("Sign in to Supabase to access Community warnings.");
+            throw new IllegalStateException("Sign in to Supabase to access trigger reports.");
         }
         if (token.chars().anyMatch(value -> value <= 32 || value > 126)) {
             throw new IllegalStateException(
-                    "The Community account session is invalid. Sign in again.");
+                    "The report account session is invalid. Sign in again.");
         }
         return HttpRequest.newBuilder(endpoint.resolve(resource)).timeout(TIMEOUT)
                 .header("apikey", publishableKey).header("Authorization", "Bearer " + token);
@@ -232,6 +248,6 @@ public final class SupabaseCommunityWarningDataAccessObject implements SubmitWar
     }
 
     private static IllegalStateException failure(HttpResponse<String> response) {
-        return new IllegalStateException("Supabase Community request failed (HTTP " + response.statusCode() + ").");
+        return new IllegalStateException("Supabase report request failed (HTTP " + response.statusCode() + ").");
     }
 }

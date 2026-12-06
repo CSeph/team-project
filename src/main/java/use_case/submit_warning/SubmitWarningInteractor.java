@@ -41,7 +41,7 @@ public final class SubmitWarningInteractor
 
         if (isBlank(inputData.getCategoryName())) {
             outputBoundary.prepareFailView(
-                    "Please select a trigger category.");
+                    "Please select a trigger warning type.");
             return;
         }
 
@@ -72,7 +72,7 @@ public final class SubmitWarningInteractor
 
             if (category.isEmpty()) {
                 outputBoundary.prepareFailView(
-                        "Trigger category does not exist.");
+                        "That trigger warning type is no longer available.");
                 return;
             }
 

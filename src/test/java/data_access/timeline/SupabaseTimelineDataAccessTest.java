@@ -59,34 +59,34 @@ class SupabaseTimelineDataAccessTest {
     assertEquals("community", raw.get(0).getSource());
     assertEquals("doesthedogdie", raw.get(1).getSource());
     assertEquals(new TimeSpanLocation(60_000L, 90_000L), raw.get(0).getLocation());
-    assertEquals(new TimeSpanLocation(65_000L, 95_000L), raw.get(1).getLocation());
+    assertFalse(raw.get(1).getLocation().isSpecified());
 
     final List<ConsolidatedTriggerWarning> consolidated =
         new SmartWarningConsolidator().consolidate(raw);
-    assertEquals(1, consolidated.size());
+    assertEquals(2, consolidated.size());
 
     dao.saveTimeline("m-1", consolidated);
     final MediaTimelineState saved = dao.getTimeline("m-1");
     assertNotNull(saved);
     assertFalse(saved.isOutOfDate());
-    assertEquals(1, saved.getWarnings().size());
-    assertEquals(consolidated.get(0).getId(), saved.getWarnings().get(0).getId());
-    assertEquals(2, saved.getWarnings().get(0).getContributingWarningIds().size());
+    assertEquals(2, saved.getWarnings().size());
+    final ConsolidatedTriggerWarning communityWarning =
+        saved.getWarnings().stream()
+            .filter(warning -> warning.getContributingWarningIds().contains(COMMUNITY_WARNING_ID))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(1, communityWarning.getContributingWarningIds().size());
     assertEquals(
-        new TimeSpanLocation(65_000L, 90_000L),
-        saved.getWarnings().get(0).getLocation(LocationBound.TIGHTEST));
-    assertEquals(
-        new TimeSpanLocation(60_000L, 95_000L),
-        saved.getWarnings().get(0).getLocation(LocationBound.WIDEST));
-    assertTrue(saved.getWarnings().get(0).getLocation(LocationBound.AVERAGE).isSpecified());
+        new TimeSpanLocation(60_000L, 90_000L),
+        communityWarning.getLocation(LocationBound.TIGHTEST));
+    assertTrue(communityWarning.getLocation(LocationBound.AVERAGE).isSpecified());
     final ConsolidatedTriggerWarning selected =
-        dao.getConsolidatedWarning(saved.getWarnings().get(0).getId());
+        dao.getConsolidatedWarning(communityWarning.getId());
     assertNotNull(selected);
     final List<TriggerWarningEntry> contributingEntries =
         dao.getEntriesByIds("m-1", selected.getContributingWarningIds());
-    assertEquals(2, contributingEntries.size());
+    assertEquals(1, contributingEntries.size());
     assertEquals(COMMUNITY_WARNING_ID, contributingEntries.get(0).getId());
-    assertEquals("external-m-1-dtdd-1", contributingEntries.get(1).getId());
 
     storedWarnings.get(0).remove("location_variants");
     assertTrue(dao.getTimeline("m-1").isOutOfDate());
@@ -115,8 +115,27 @@ class SupabaseTimelineDataAccessTest {
     assertEquals(COMMUNITY_WARNING_ID, communityEntry.getReviews().get(0).getWarningEntryId());
     assertEquals(TimingReview.GOOD, communityEntry.getReviews().get(0).getStartTiming());
     assertEquals(TimingReview.TOO_LATE, communityEntry.getReviews().get(0).getEndTiming());
-    assertEquals(AccuracyReview.ACCURATE, communityEntry.getReviews().get(0).getDescriptionAccuracy());
+    assertEquals(
+        AccuracyReview.ACCURATE, communityEntry.getReviews().get(0).getDescriptionAccuracy());
     assertNull(communityEntry.getReviews().get(0).getSeverityAccuracy());
+  }
+
+  @Test
+  void rebuildsUserSubmittedWarningDetailsWhenTheOptionalCacheIsMissing() {
+    final SupabaseTimelineDataAccess dao = newDataAccess();
+
+    final ConsolidatedTriggerWarning warning =
+        dao.getConsolidatedWarning("consolidated-" + COMMUNITY_WARNING_ID);
+
+    assertNotNull(warning);
+    assertEquals(COMMUNITY_WARNING_ID, warning.getContributingWarningIds().get(0));
+    assertEquals("Fight in hallway", warning.getDescription());
+    assertEquals(
+        warning.getId(), dao.getConsolidatedWarning(COMMUNITY_WARNING_ID).getId());
+    final List<TriggerWarningEntry> entries =
+        dao.getEntriesByIds(warning.getMediaId(), warning.getContributingWarningIds());
+    assertEquals(1, entries.size());
+    assertEquals("community", entries.get(0).getSource());
   }
 
   @AfterEach
@@ -181,7 +200,8 @@ class SupabaseTimelineDataAccessTest {
       return;
     }
     final JSONObject body =
-        new JSONObject(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+        new JSONObject(
+            new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
     storedReviews.clear();
     storedReviews.add(
         new JSONObject()

@@ -13,15 +13,18 @@ public final class TriggerCategory {
         this(name, displayName, null);
     }
 
-    private TriggerCategory(String name, String displayName, String description) {
-        this.name = name;
-        this.displayName = displayName;
-        this.description = description;
+    public TriggerCategory(String name, String displayName, String description) {
+        if (name == null || name.isBlank() || displayName == null || displayName.isBlank()) {
+            throw new IllegalArgumentException("A trigger category needs a name and display name.");
+        }
+        this.name = name.strip();
+        this.displayName = displayName.strip();
+        this.description = description == null ? null : description.strip();
     }
 
     public static TriggerCategory community(String name, String description) {
         if (name == null || name.isBlank() || description == null || description.isBlank()) {
-            throw new IllegalArgumentException("A community category requires a name and description.");
+            throw new IllegalArgumentException("A custom category requires a name and description.");
         }
         return new TriggerCategory(name.strip(), name.strip(), description.strip());
     }

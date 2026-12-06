@@ -165,7 +165,7 @@ public class SearchMovieView extends JPanel implements SearchMovieViewModelListe
     header.add(Box.createVerticalStrut(4));
     header.add(
         UiTheme.label(
-            "Search community trigger reports before you watch.",
+            "Browse trigger reports before you watch.",
             Font.PLAIN,
             14,
             UiTheme.MUTED));

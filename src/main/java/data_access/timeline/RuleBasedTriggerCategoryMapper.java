@@ -71,8 +71,39 @@ public class RuleBasedTriggerCategoryMapper implements TriggerCategoryMapper {
     if (name.contains("violence") || label.contains("violence")) {
       return Set.of("violence", "physical assault", "assault", "fight", "fighting");
     }
+    if (name.contains("death") || label.contains("death")) {
+      return Set.of("death", "dies", "die", "dying", "dead", "someone dies");
+    }
+    if (name.equals("guns") || label.contains("gunshot")) {
+      return Set.of("gun", "guns", "gunshot", "gunshots", "firearm", "firearms");
+    }
     if (name.contains("spider") || label.contains("spider")) {
       return Set.of("spider", "spiders", "arachnid", "arachnids");
+    }
+    if (name.contains("snake") || label.contains("snake")) {
+      return Set.of("snake", "snakes", "serpent", "serpents", "rattlesnake", "cobra", "python");
+    }
+    if (name.contains("animal") || label.contains("animal")) {
+      return Set.of("animal harm", "animal cruelty", "animal injury", "animal death", "animal hurt",
+          "dog die", "dog dies", "pet dies", "pet injury");
+    }
+    if (name.contains("self harm") || label.contains("self harm")) {
+      return Set.of("self harm", "self injury", "suicide", "suicidal");
+    }
+    if (name.contains("substance") || label.contains("substance")) {
+      return Set.of("substance use", "alcohol", "drugs", "drug use", "drug abuse");
+    }
+    if (name.contains("sexual violence") || label.contains("sexual violence")) {
+      return Set.of("sexual violence", "sexual assault", "rape", "molestation");
+    }
+    if (name.contains("flashing") || label.contains("flashing")) {
+      return Set.of("flashing lights", "strobe", "strobing", "flashing images");
+    }
+    if (name.contains("loud noise") || label.contains("loud noise")) {
+      return Set.of("loud noises", "screaming", "sudden loud sound", "explosion");
+    }
+    if (name.contains("medical") || label.contains("medical")) {
+      return Set.of("medical procedure", "surgery", "injection", "needle");
     }
     return name.equals(label) ? Set.of(name) : Set.of(name, label);
   }

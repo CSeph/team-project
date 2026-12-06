@@ -83,6 +83,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     private String visibleCard = REVIEW;
 
     private SubmitWarningInputBoundary submitWarning;
+    private Runnable successfulSubmissionAction = () -> { };
 
     public enum TimingReview {
         GOOD, TOO_EARLY, TOO_LATE
@@ -123,6 +124,29 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         this.confidenceScore = confidenceScore;
         this.drafts = drafts;
 
+        warnings.setName("communityReportList");
+        warnings.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        warnings.setVisibleRowCount(7);
+        warnings.setCellRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                         boolean selected, boolean focused) {
+                super.getListCellRendererComponent(list, value, index, selected, focused);
+                if (value instanceof TriggerWarning) {
+                    TriggerWarning warning = (TriggerWarning) value;
+                    setText(warning.getSeverity().name() + "  ·  "
+                            + warning.getCategory().getDisplayName() + "  ·  "
+                            + timeRange(warning) + "  —  " + warning.getDescription());
+                }
+                return this;
+            }
+        });
+        warnings.addListSelectionListener(event -> {
+            if (!event.getValueIsAdjusting()) {
+                showSelectedWarning();
+            }
+        });
+
         setBackground(CommunityFormStyle.PAGE);
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         severity.setSelectedItem(null);
@@ -140,6 +164,11 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
 
     public void setSubmitWarning(SubmitWarningInputBoundary submitWarning) {
         this.submitWarning = submitWarning;
+    }
+
+    /** Runs after a new report is saved and the community report list refreshes successfully. */
+    public void setSuccessfulSubmissionAction(Runnable action) {
+        successfulSubmissionAction = java.util.Objects.requireNonNull(action);
     }
 
     /** Opens the warning form, offering to restore a saved draft for this movie. */
@@ -268,22 +297,30 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     }
 
     private JPanel reviewForm() {
-        JPanel panel = form("Community warnings");
+        JPanel panel = form("Reports for this movie");
         final JLabel information =
-                new JLabel("Individual reports and their reviews are available from the consolidated timeline.");
+                new JLabel("Reports for this movie appear here as soon as they are saved.");
         information.setAlignmentX(Component.LEFT_ALIGNMENT);
         panel.add(information);
-        panel.add(actions(CommunityFormStyle.action(button("Add warning", this::openSubmitForm), true)));
+        panel.add(Box.createVerticalStrut(8));
+        final JScrollPane reportList = new JScrollPane(warnings);
+        reportList.setName("communityReportListScroll");
+        reportList.setPreferredSize(new Dimension(700, 190));
+        reportList.setAlignmentX(Component.LEFT_ALIGNMENT);
+        panel.add(reportList);
+        panel.add(Box.createVerticalStrut(8));
+        field(panel, "Selected report", new JScrollPane(review));
+        panel.add(actions(CommunityFormStyle.action(button("Add a report", this::openSubmitForm), true)));
         return panel;
     }
 
     private JPanel warningForm() {
-        JPanel panel = form("Add Trigger Warning");
+        JPanel panel = form("Add a trigger report");
         DefaultListCellRenderer categoryLabel = new DefaultListCellRenderer();
         categoryLabel.putClientProperty("html.disable", Boolean.TRUE);
         categories.setRenderer(categoryLabel);
         JPanel options = fieldsRow(panel);
-        field(fieldColumn(options), "Category", categories);
+        field(fieldColumn(options), "Trigger type", categories);
         field(fieldColumn(options), "Severity", severity);
         options.setMaximumSize(new Dimension(Integer.MAX_VALUE, options.getPreferredSize().height));
         JPanel timestamps = fieldsRow(panel);
@@ -292,7 +329,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         timestamps.setMaximumSize(new Dimension(Integer.MAX_VALUE, timestamps.getPreferredSize().height));
         field(panel, "Warning description", new JScrollPane(description));
         panel.add(actions(new JButton(description.undoAction())));
-        panel.add(actions(CommunityFormStyle.action(button("Submit warning", this::submitWarning), true),
+        panel.add(actions(CommunityFormStyle.action(button("Submit report", this::submitWarning), true),
                 button("Cancel", () -> cancelWarning(() -> chooseDraftOption(
                         "What would you like to do with the saved draft?",
                         "Keep editing", "Keep saved draft", "Delete saved draft")))));
@@ -345,15 +382,14 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     public void prepareSuccessView(SubmitWarningOutputData result) {
         boolean draftRemoved = removeSavedDraft();
         clearWarning();
-        if (!refreshWarnings(result.getWarningId())) {
-            showCard(REVIEW);
-            prepareFailView("Warning submitted, but the list could not be refreshed. "
-                    + "Reopen this page to retry.");
-            return;
-        }
+        final boolean refreshed = refreshWarnings(result.getWarningId());
         showCard(REVIEW);
-        status.setText(draftRemoved ? result.getConfirmation()
-                : result.getConfirmation() + " The saved draft could not be deleted.");
+        final String confirmation = refreshed
+                ? result.getConfirmation()
+                : "Report submitted. The timeline is refreshing.";
+        status.setText(draftRemoved ? confirmation
+                : confirmation + " The saved draft could not be deleted.");
+        successfulSubmissionAction.run();
     }
 
     @Override
@@ -366,7 +402,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         try {
             items = queries.findWarningsByMediaId(movieId);
         } catch (RuntimeException exception) {
-            prepareFailView("Community warnings could not be loaded. Reopen this page to retry.");
+            prepareFailView("Reports could not be loaded. Reopen this page to retry.");
             return false;
         }
         warnings.setListData(items.toArray(new TriggerWarning[0]));
@@ -383,7 +419,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     private void showSelectedWarning() {
         TriggerWarning warning = warnings.getSelectedValue();
         if (warning == null) {
-            review.setText(warnings.getModel().getSize() == 0 ? "This movie has no community warnings yet."
+            review.setText(warnings.getModel().getSize() == 0 ? "This movie has no reports yet."
                     : "Select a trigger warning to view its details.");
             return;
         }

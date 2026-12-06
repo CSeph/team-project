@@ -258,10 +258,25 @@ public final class SupabaseHttpClient {
                     + "&order=start_millis\\.asc\\.nullslast,id\\.asc"))
             || "rest/v1/community_trigger_warnings".equals(path)
                     && query != null
-                    && query.matches(
+                    && (query.matches(
                     "select=id,media_id,author_id,description,severity,start_seconds,end_seconds,"
                             + "community_trigger_categories\\(name,display_name,description\\)"
-                            + "&media_id=eq\\." + mediaIdPattern + "&order=created_at,id");
+                            + "&media_id=eq\\." + mediaIdPattern + "&order=created_at,id")
+                    || query.matches(
+                    "select=id,media_id,author_id,category_name,description,severity,start_seconds,"
+                            + "end_seconds,"
+                            + "community_trigger_categories\\(name,display_name,description\\)"
+                            + "&media_id=eq\\." + mediaIdPattern + "&order=created_at,id")
+                    || query.matches("select=media_id&id=eq\\." + uuidPattern))
+            || "rest/v1/community_warning_display".equals(path)
+                    && query != null
+                    && (query.matches(
+                            "select=id,media_id,author_id,description,severity,start_seconds,end_seconds,"
+                                + "community_trigger_categories&media_id=eq\\." + mediaIdPattern
+                                + "&order=created_at,id")
+                        || query.matches("select=id,media_id&id=eq\\." + uuidPattern))
+            || "rest/v1/community_trigger_categories".equals(path)
+                    && "select=name,display_name,description&order=name".equals(query);
 
     final boolean validWarningReviewQuery =
             "rest/v1/community_warning_reviews".equals(path)
@@ -270,7 +285,11 @@ public final class SupabaseHttpClient {
                     || query.matches(
                     "select=id,warning_id,reviewer_id,start_timing,end_timing,description_accuracy,"
                             + "severity_accuracy&warning_id=in\\.\\(" + uuidPattern
-                            + "(," + uuidPattern + ")*\\)&order=created_at,id"));
+                            + "(," + uuidPattern + ")*\\)&order=created_at,id")
+                    || query.matches(
+                    "select=warning_id,reviewer_id,start_review,end_review,description_review,"
+                            + "severity_review&order=created_at&warning_id=in\\.\\(" + uuidPattern
+                            + "(," + uuidPattern + ")*\\)"));
 
     final boolean validQuery =
             query == null
