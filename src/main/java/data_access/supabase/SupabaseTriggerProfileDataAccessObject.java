@@ -49,14 +49,8 @@ public class SupabaseTriggerProfileDataAccessObject implements TriggerProfileDat
 
   @Override
   public List<TriggerCategory> getAvailableTriggerCategories() {
-    final List<TriggerCategory> categories = new ArrayList<>();
-
-    categories.add(new TriggerCategory("spiders", "Spiders"));
-    categories.add(new TriggerCategory("blood", "Blood"));
-    categories.add(new TriggerCategory("heights", "Heights"));
-    categories.add(new TriggerCategory("clowns", "Clowns"));
-
-    return categories;
+    // Same categories as "Add warning", so preferences and community warnings match by name.
+    return new ArrayList<>(TriggerCategoryCatalog.all());
   }
 
   @Override
