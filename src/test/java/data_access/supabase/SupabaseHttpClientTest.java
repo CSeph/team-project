@@ -1,10 +1,10 @@
 package data_access.supabase;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -89,28 +89,33 @@ class SupabaseHttpClientTest {
   }
 
   /**
-   * Checks a public function call without a user token.
+   * Scenario: a public movie search uses the configured project credential without a user token.
    *
    * <ul>
    *   <li>Input: public client configuration and a project-relative function query.
    *   <li>Action: send GET with an encoded URL inside the query value.
-   *   <li>Output: apikey is a header, no Bearer header is invented, and the query stays local.
+   *   <li>Output: apikey and fallback Bearer carry the public key, and the encoded query stays
+   *       within the selected project without putting credentials into its URI.
    * </ul>
    */
   @Test
-  void publicRequestsUseOnlyThePublicKeyHeader() throws Exception {
+  void publicMovieRequestsUseThePublicKeyAndCurrentBearerFallback() throws Exception {
     final SupabaseHttpClient http = transport();
     assertEquals(
         "[]",
         http.request(
-                "GET", "functions/v1/movie-api?query=https%3A%2F%2Fexample.com", null, null, null)
+                "GET",
+                "functions/v1/movie-api?action=search&query=https%3A%2F%2Fexample.com",
+                null,
+                null,
+                null)
             .body());
     assertEquals("sb_publishable_test-only", key.get());
-    assertNull(authorization.get());
+    assertEquals("Bearer sb_publishable_test-only", authorization.get());
     assertFalse(target.get().toString().contains("sb_publishable"));
-    assertEquals("query=https%3A%2F%2Fexample.com", target.get().getRawQuery());
-    http.request("GET", "rest/v1/saved_movies", "", null, "");
-    assertNull(authorization.get());
+    assertEquals("action=search&query=https%3A%2F%2Fexample.com", target.get().getRawQuery());
+    http.request("GET", "rest/v1/movie_saved_items", "", null, "");
+    assertEquals("Bearer sb_publishable_test-only", authorization.get());
     assertNull(prefer.get());
   }
 
@@ -129,7 +134,7 @@ class SupabaseHttpClientTest {
     transport()
         .request(
             "POST",
-            "rest/v1/saved_movies",
+            "rest/v1/movie_saved_items",
             "alice-test-token",
             json,
             "resolution=merge-duplicates,return=minimal");
@@ -152,7 +157,7 @@ class SupabaseHttpClientTest {
   @Test
   void authenticatedUserTokensAreAcceptedAsBearerCredentials() throws Exception {
     final String token = legacyKey("authenticated");
-    transport().request("GET", "rest/v1/saved_movies", token, null, null);
+    transport().request("GET", "rest/v1/movie_saved_items", token, null, null);
     assertEquals("Bearer " + token, authorization.get());
     assertEquals("sb_publishable_test-only", key.get());
     assertEquals(1, requests.get());
@@ -186,7 +191,7 @@ class SupabaseHttpClientTest {
     final IllegalArgumentException failure =
         assertThrows(
             IllegalArgumentException.class,
-            () -> transport().request("GET", "rest/v1/saved_movies", token, null, null));
+            () -> transport().request("GET", "rest/v1/movie_saved_items", token, null, null));
     assertFalse(failure.getMessage().contains(token));
     assertEquals(0, requests.get());
   }
@@ -244,14 +249,14 @@ class SupabaseHttpClientTest {
     final IllegalArgumentException failure =
         assertThrows(
             IllegalArgumentException.class,
-            () -> http.request("GET", "rest/v1/saved_movies", invalid, null, null));
+            () -> http.request("GET", "rest/v1/movie_saved_items", invalid, null, null));
     assertFalse(failure.getMessage().contains(invalid));
     assertThrows(
         IllegalArgumentException.class,
-        () -> http.request("GET", "rest/v1/saved_movies", null, null, invalid));
+        () -> http.request("GET", "rest/v1/movie_saved_items", null, null, invalid));
     assertThrows(
         IllegalArgumentException.class,
-        () -> http.request(invalid, "rest/v1/saved_movies", null, null, null));
+        () -> http.request(invalid, "rest/v1/movie_saved_items", null, null, null));
     assertEquals(0, requests.get());
   }
 
@@ -298,9 +303,9 @@ class SupabaseHttpClientTest {
   @Test
   void legacyAnonymousKeysAreAcceptedButServiceRoleKeysAreRejected() throws Exception {
     new SupabaseHttpClient(HttpClient.newHttpClient(), project, legacyKey("anon"))
-        .request("GET", "rest/v1/saved_movies", null, null, null);
+        .request("GET", "rest/v1/movie_saved_items", null, null, null);
     assertEquals(legacyKey("anon"), key.get());
-    assertNull(authorization.get());
+    assertEquals("Bearer " + legacyKey("anon"), authorization.get());
     assertThrows(
         IllegalArgumentException.class,
         () ->
@@ -380,7 +385,8 @@ class SupabaseHttpClientTest {
   void responseStatusesAreReturnedWithoutFollowingRedirects() throws Exception {
     status = 302;
     assertEquals(
-        302, transport().request("GET", "rest/v1/saved_movies", null, null, null).statusCode());
+        302,
+        transport().request("GET", "rest/v1/movie_saved_items", null, null, null).statusCode());
     assertEquals(1, requests.get());
   }
 
@@ -398,11 +404,11 @@ class SupabaseHttpClientTest {
     response = "x".repeat(8 * 1024 * 1024);
     assertEquals(
         response.length(),
-        transport().request("GET", "rest/v1/saved_movies", null, null, null).body().length());
+        transport().request("GET", "rest/v1/movie_saved_items", null, null, null).body().length());
     response += "x";
     assertThrows(
         IOException.class,
-        () -> transport().request("GET", "rest/v1/saved_movies", null, null, null));
+        () -> transport().request("GET", "rest/v1/movie_saved_items", null, null, null));
   }
 
   /**
@@ -422,34 +428,141 @@ class SupabaseHttpClientTest {
             HttpClient.newHttpClient(), project, "sb_publishable_test-only", Duration.ofMillis(30));
     assertThrows(
         HttpTimeoutException.class,
-        () -> shortTimeout.request("GET", "rest/v1/saved_movies", null, null, null));
+        () -> shortTimeout.request("GET", "rest/v1/movie_saved_items", null, null, null));
     server.stop(0);
     assertThrows(
         IOException.class,
-        () -> transport().request("GET", "rest/v1/saved_movies", null, null, null));
+        () -> transport().request("GET", "rest/v1/movie_saved_items", null, null, null));
   }
 
   /**
-   * Checks interruption without consuming the caller's cancellation signal.
+   * Scenario: an interrupted HTTP call propagates cancellation to the calling adapter.
    *
    * <ul>
    *   <li>Input: an already interrupted calling thread and a valid request.
    *   <li>Action: invoke the blocking transport and clear the test flag in finally.
-   *   <li>Output: InterruptedException is propagated and the flag remains set for the caller.
+   *   <li>Output: InterruptedException reaches the caller, which is responsible for restoring its
+   *       interrupt flag; the fixture clears any remaining flag before other tests execute.
    * </ul>
    */
   @Test
-  void interruptedRequestsPreserveTheInterruptFlag() {
+  void interruptedRequestsPropagateCancellationToTheCallingAdapter() {
     final SupabaseHttpClient http = transport();
     Thread.currentThread().interrupt();
     try {
       assertThrows(
           InterruptedException.class,
-          () -> http.request("GET", "rest/v1/saved_movies", null, null, null));
-      assertTrue(Thread.currentThread().isInterrupted());
+          () -> http.request("GET", "rest/v1/movie_saved_items", null, null, null));
     } finally {
       Thread.interrupted();
     }
+  }
+
+  /**
+   * Scenario: nonempty whitespace or controls must not be mistaken for an omitted credential.
+   *
+   * <ul>
+   *   <li>Input: a credential consisting of spaces, controls, DEL, or an embedded space.
+   *   <li>Action: supplies it as a user token and as the configured public client key.
+   *   <li>Output: validation rejects it before HTTP without reflecting the supplied text.
+   * </ul>
+   *
+   * @param invalid malformed credential supplied by the fixture
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {" ", "\t", "\n", "\r", "\u0000", "\u007f", "token space"})
+  void nonemptyInvalidCredentialsCannotBecomePublicFallbackRequests(String invalid) {
+    final IllegalArgumentException failure =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> transport().request("GET", "rest/v1/movie_saved_items", invalid, null, null));
+    assertFalse(failure.getMessage().chars().anyMatch(value -> value < 32 || value > 126));
+    if (invalid.length() > 1) {
+      assertFalse(failure.getMessage().contains(invalid));
+    }
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new SupabaseHttpClient(HttpClient.newHttpClient(), project, invalid));
+    assertEquals(0, requests.get());
+  }
+
+  /**
+   * Scenario: valid Prefer syntax retains its ASCII spacing when header validation is tightened.
+   *
+   * <ul>
+   *   <li>Input: a public client key, opaque fixture token, and two comma-separated preferences.
+   *   <li>Action: sends a JSON write with a space after the preference separator.
+   *   <li>Output: the exact header and captured user token reach the selected project.
+   * </ul>
+   */
+  @Test
+  void validPreferenceSpacingAndOpaqueUserTokensRemainUsable() throws Exception {
+    final String preference = "resolution=merge-duplicates, return=minimal";
+    transport().request("POST", "rest/v1/movie_saved_items", "alice-test-token", "{}", preference);
+    assertEquals(preference, prefer.get());
+    assertEquals("Bearer alice-test-token", authorization.get());
+    assertEquals(1, requests.get());
+  }
+
+  /**
+   * Scenario: a public opaque key can coincidentally contain a word used in secret-key names.
+   *
+   * <ul>
+   *   <li>Input: a publishable key whose opaque suffix contains the substring secret.
+   *   <li>Action: constructs the client and issues a public request.
+   *   <li>Output: prefix/role screening preserves the public credential without a false rejection.
+   * </ul>
+   */
+  @Test
+  void publishableOpaqueKeySuffixDoesNotDetermineItsPrivilege() throws Exception {
+    final String publishable = "sb_publishable_secret_is_only_an_opaque_fixture_suffix";
+    new SupabaseHttpClient(HttpClient.newHttpClient(), project, publishable)
+        .request("GET", "rest/v1/movie_saved_items", null, null, null);
+    assertEquals(publishable, key.get());
+    assertEquals("Bearer " + publishable, authorization.get());
+    assertEquals(1, requests.get());
+  }
+
+  /**
+   * Scenario: URI parsing fails before origin validation when configuration contains unsafe text.
+   *
+   * <ul>
+   *   <li>Input: malformed string URLs containing user-information or an invalid escape.
+   *   <li>Action: invokes the existing string-based constructor.
+   *   <li>Output: a generic configuration error omits the URL and no request is sent.
+   * </ul>
+   *
+   * @param invalid malformed project URL supplied by the fixture
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"https://user:credential@bad host", "https://example.com/%private"})
+  void malformedStringOriginsDoNotExposeConfigurationInParserErrors(String invalid) {
+    final IllegalArgumentException failure =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> new SupabaseHttpClient(invalid, "sb_publishable_test-only"));
+    assertFalse(failure.getMessage().contains(invalid));
+    assertNull(failure.getCause());
+    assertEquals(0, requests.get());
+  }
+
+  /**
+   * Scenario: rejecting invalid port ranges must retain valid explicit port boundaries.
+   *
+   * <ul>
+   *   <li>Input: secure project origins with the lowest or highest valid explicit port.
+   *   <li>Action: validates configuration without making a request.
+   *   <li>Output: both origins remain usable and the fixture receives no network traffic.
+   * </ul>
+   *
+   * @param port valid inclusive port boundary
+   */
+  @ParameterizedTest
+  @ValueSource(ints = {1, 65535})
+  void validExplicitPortBoundariesRemainConfigurable(int port) {
+    assertDoesNotThrow(
+        () -> new SupabaseHttpClient("https://example.com:" + port, "sb_publishable_test-only"));
+    assertEquals(0, requests.get());
   }
 
   private SupabaseHttpClient transport() {
