@@ -31,6 +31,8 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.Scrollable;
+import javax.swing.JScrollBar;
+import javax.swing.SwingUtilities;
 import use_case.search_movie.MovieResult;
 
 /**
@@ -50,6 +52,8 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
   private static final int AVATAR_SIZE = 96;
   private static final int BADGE_SIZE = 56;
   private static final int VISIBLE_HEIGHT = 650;
+  /** Tallest a preference or review list may grow before it scrolls inside its card. */
+  static final int LIST_MAX_HEIGHT = 280;
 
   private final ProfileOverviewViewModel viewModel;
 
@@ -216,6 +220,8 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
   private JPanel buildPreferencesAndReviews() {
     final JPanel row = new JPanel(new GridLayout(1, 2, GAP, 0));
     row.setOpaque(false);
+    preferenceRows.setName("preferenceRows");
+    reviewRows.setName("reviewRows");
     row.add(
         listCard("My trigger preferences", "What you asked to be protected from", preferenceRows));
     row.add(listCard("My warnings & reviews", "What you added and checked", reviewRows));
@@ -229,8 +235,34 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
     heading.add(Box.createVerticalStrut(2));
     heading.add(UiTheme.label(subtitle, Font.PLAIN, 12, UiTheme.MUTED));
     card.add(heading, BorderLayout.NORTH);
-    card.add(rows, BorderLayout.CENTER);
+    card.add(boundedList(rows), BorderLayout.CENTER);
     return card;
+  }
+
+  /**
+   * Caps a list at {@link #LIST_MAX_HEIGHT}, so a user with many reviews or preferences gets a
+   * scroll bar inside the card instead of an endlessly long profile page.
+   */
+  private static JScrollPane boundedList(JPanel rows) {
+    final BoundedListView view = new BoundedListView(rows);
+    final JScrollPane scroll =
+            new JScrollPane(
+                    view,
+                    ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                    ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+    scroll.setBorder(BorderFactory.createEmptyBorder());
+    scroll.setOpaque(false);
+    scroll.getViewport().setOpaque(false);
+    // A long list keeps the wheel to itself; a short list without a scroll bar passes it on.
+    scroll.addMouseWheelListener(
+            event -> {
+              final JScrollBar bar = scroll.getVerticalScrollBar();
+              final Component page = SwingUtilities.getAncestorOfClass(JScrollPane.class, scroll);
+              if (page != null && !bar.isVisible()) {
+                page.dispatchEvent(SwingUtilities.convertMouseEvent(scroll, event, page));
+              }
+            });
+    return scroll;
   }
 
   private JPanel buildSavedMovies() {
@@ -245,6 +277,21 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
     strip.setBorder(BorderFactory.createEmptyBorder());
     strip.setOpaque(false);
     strip.getViewport().setOpaque(false);
+    // The wheel scrolls the page; shift-wheel or a sideways swipe scrolls the saved movies.
+    strip.setWheelScrollingEnabled(false);
+    strip.addMouseWheelListener(
+            event -> {
+              final JScrollBar sideways = strip.getHorizontalScrollBar();
+              if (event.isShiftDown() && sideways.isVisible()) {
+                final double step = event.getPreciseWheelRotation() * event.getScrollAmount() * 16;
+                sideways.setValue(sideways.getValue() + (int) Math.round(step));
+                return;
+              }
+              final Component page = SwingUtilities.getAncestorOfClass(JScrollPane.class, strip);
+              if (page != null) {
+                page.dispatchEvent(SwingUtilities.convertMouseEvent(strip, event, page));
+              }
+            });
     card.add(strip, BorderLayout.CENTER);
     return card;
   }
@@ -511,6 +558,44 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
 
   public void setLogoutController(LogoutController logoutController) {
     this.logoutController = logoutController;
+  }
+
+  /** A list that fits its card's width and asks for at most {@link #LIST_MAX_HEIGHT} pixels. */
+  private static final class BoundedListView extends JPanel implements Scrollable {
+
+    private static final long serialVersionUID = 1L;
+
+    BoundedListView(JPanel rows) {
+      super(new BorderLayout());
+      setOpaque(false);
+      add(rows, BorderLayout.NORTH);
+    }
+
+    @Override
+    public Dimension getPreferredScrollableViewportSize() {
+      final Dimension size = getPreferredSize();
+      return new Dimension(size.width, Math.min(size.height, LIST_MAX_HEIGHT));
+    }
+
+    @Override
+    public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
+      return 16;
+    }
+
+    @Override
+    public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+      return visible.height;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportWidth() {
+      return true;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportHeight() {
+      return false;
+    }
   }
 
   /** A page that always fits the window's width, so the cards resize with the window. */
