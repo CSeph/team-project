@@ -1,5 +1,6 @@
 package data_access.trigger_warning;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -15,6 +16,8 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -230,9 +233,11 @@ class SupabaseCommunityWarningDataAccessObjectTest {
     }
   }
 
+  /** Checks that an empty insert response completes before duplicate IDs are reported. */
   @Test
   void savingAnAlreadyStoredWarningIdIsReportedInsteadOfFailing() throws IOException {
     AtomicReference<Integer> posts = new AtomicReference<>(0);
+    CompletableFuture<Void> emptyResponse = new CompletableFuture<>();
     HttpServer server = server();
     server.createContext(
         "/rest/v1/community_trigger_warnings",
@@ -240,7 +245,13 @@ class SupabaseCommunityWarningDataAccessObjectTest {
           posts.set(posts.get() + 1);
           exchange.getRequestBody().readAllBytes();
           if (posts.get() == 1) {
-            respond(exchange, 201, "");
+            try {
+              respond(exchange, 201, "");
+              emptyResponse.complete(null);
+            } catch (IOException error) {
+              emptyResponse.completeExceptionally(error);
+              throw error;
+            }
           } else {
             respond(
                 exchange,
@@ -266,6 +277,7 @@ class SupabaseCommunityWarningDataAccessObjectTest {
               SeverityThreshold.MEDIUM);
 
       assertTrue(alice.saveWarningIfAbsent(warning));
+      assertDoesNotThrow(() -> emptyResponse.get(5, TimeUnit.SECONDS));
       assertFalse(alice.saveWarningIfAbsent(warning));
       assertThrows(IllegalStateException.class, () -> alice.saveWarning(warning));
       assertEquals(3, posts.get().intValue());
@@ -288,7 +300,9 @@ class SupabaseCommunityWarningDataAccessObjectTest {
     byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
     try {
       exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
-      exchange.getResponseBody().write(bytes);
+      if (bytes.length > 0) {
+        exchange.getResponseBody().write(bytes);
+      }
     } finally {
       exchange.close();
     }
