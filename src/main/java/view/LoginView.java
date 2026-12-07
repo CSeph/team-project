@@ -1,5 +1,6 @@
 package view;
 
+import javax.swing.SwingUtilities;
 import interface_adapter.account.login.LoginController;
 import interface_adapter.account.login.LoginState;
 import interface_adapter.account.login.LoginViewModel;
@@ -224,13 +225,19 @@ public class LoginView extends JPanel implements LoginViewModelListener {
 
   @Override
   public void stateChanged() {
-    LoginState state = loginViewModel.getState();
+      if (loginViewModel.isResetRequested()) {
+          loginViewModel.clearResetRequest();
+          SwingUtilities.invokeLater(this::resetFields);
+          return;
+      }
 
-    if (state.getLoginError() != null) {
-      loginErrorLabel.setText(state.getLoginError());
-    } else {
-      loginErrorLabel.setText(" ");
-    }
+      LoginState state = loginViewModel.getState();
+
+      if (state.getLoginError() != null) {
+          loginErrorLabel.setText(state.getLoginError());
+      } else {
+          loginErrorLabel.setText(" ");
+      }
   }
 
   public void setLoginController(LoginController loginController) {

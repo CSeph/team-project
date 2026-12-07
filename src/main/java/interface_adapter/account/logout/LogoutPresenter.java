@@ -8,7 +8,6 @@ import interface_adapter.profile_overview.ProfileOverviewState;
 import interface_adapter.profile_overview.ProfileOverviewViewModel;
 import use_case.account.logout.LogoutOutputBoundary;
 import use_case.account.logout.LogoutOutputData;
-import view.LoginView;
 
 /** The Presenter for the Logout Use Case. */
 public class LogoutPresenter implements LogoutOutputBoundary {
@@ -17,7 +16,6 @@ public class LogoutPresenter implements LogoutOutputBoundary {
   private ViewManagerModel viewManagerModel;
   private LoginViewModel loginViewModel;
   private final ProfileOverviewViewModel profileOverviewViewModel;
-  private final LoginView loginView;
 
   /**
    * Connects logout completion to account/profile resets and navigation back to the login view.
@@ -32,29 +30,36 @@ public class LogoutPresenter implements LogoutOutputBoundary {
       ViewManagerModel viewManagerModel,
       LoggedInViewModel loggedInViewModel,
       LoginViewModel loginViewModel,
-      LoginView loginView,
       ProfileOverviewViewModel profileOverviewViewModel) {
     this.viewManagerModel = viewManagerModel;
     this.loggedInViewModel = loggedInViewModel;
     this.loginViewModel = loginViewModel;
-    this.loginView = loginView;
     this.profileOverviewViewModel = profileOverviewViewModel;
   }
 
   @Override
   public void prepareSuccessView(LogoutOutputData response) {
+
+    // Clear the logged-in account state.
     final LoggedInState loggedInState = loggedInViewModel.getState();
     loggedInState.setUsername("");
+    loggedInState.setPassword("");
+    loggedInState.setPasswordError(null);
+
     loggedInViewModel.setState(loggedInState);
     loggedInViewModel.notifyStateChanged();
 
-    loginView.resetFields();
+    // Request the login view to clear its input fields.
+    loginViewModel.requestReset();
 
-    this.viewManagerModel.setState(LoginViewModel.VIEW_NAME);
-    this.viewManagerModel.notifyViewChanged();
+    // Navigate back to the login screen.
+    viewManagerModel.setState(LoginViewModel.VIEW_NAME);
+    viewManagerModel.notifyViewChanged();
 
+    // Clear the previous user's profile information.
     final ProfileOverviewState profileState = profileOverviewViewModel.getState();
     profileState.reset();
+
     profileOverviewViewModel.setState(profileState);
     profileOverviewViewModel.notifyStateChanged();
   }

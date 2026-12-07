@@ -301,7 +301,6 @@ public class AppBuilder {
             viewManagerModel,
             loggedInViewModel,
             loginViewModel,
-            loginView,
             profileOverviewViewModel);
 
     final LogoutInputBoundary interactor =

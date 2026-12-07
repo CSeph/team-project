@@ -12,6 +12,7 @@ public class LoginViewModel {
 
   private LoginState state = new LoginState();
 
+  private boolean resetRequested = false;
   // Getter
   public LoginState getState() {
     return this.state;
@@ -42,5 +43,18 @@ public class LoginViewModel {
     for (LoginViewModelListener listener : listeners) {
       listener.stateChanged();
     }
+  }
+
+  public void requestReset() {
+    resetRequested = true;
+    notifyStateChanged();
+  }
+
+  public boolean isResetRequested() {
+    return resetRequested;
+  }
+
+  public void clearResetRequest() {
+    resetRequested = false;
   }
 }
