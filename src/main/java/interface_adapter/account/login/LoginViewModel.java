@@ -13,7 +13,9 @@ public class LoginViewModel {
   private LoginState state = new LoginState();
 
   private boolean resetRequested = false;
+
   // Getter
+
   public LoginState getState() {
     return this.state;
   }

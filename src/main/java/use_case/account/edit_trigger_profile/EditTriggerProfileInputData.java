@@ -38,7 +38,11 @@ public class EditTriggerProfileInputData {
     this.newUsername = newUsername;
     this.newPassword = newPassword;
     this.selectedProfilePicturePath = selectedProfilePicturePath;
-    this.triggerProfile = triggerProfile;
+    if (triggerProfile == null) {
+      this.triggerProfile = null;
+    } else {
+      this.triggerProfile = new TriggerProfile(triggerProfile);
+    }
   }
 
   // Getters
@@ -59,6 +63,10 @@ public class EditTriggerProfileInputData {
   }
 
   public TriggerProfile getTriggerProfile() {
-    return triggerProfile;
+    if (triggerProfile == null) {
+      return null;
+    } else {
+      return new TriggerProfile(triggerProfile);
+    }
   }
 }

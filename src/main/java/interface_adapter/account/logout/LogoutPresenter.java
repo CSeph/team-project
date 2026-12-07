@@ -23,7 +23,6 @@ public class LogoutPresenter implements LogoutOutputBoundary {
    * @param viewManagerModel navigation model that selects the login view
    * @param loggedInViewModel signed-in account state cleared after logout
    * @param loginViewModel login model retained by the existing application composition
-   * @param loginView login form whose previous input fields are cleared
    * @param profileOverviewViewModel profile state cleared before another account is displayed
    */
   public LogoutPresenter(

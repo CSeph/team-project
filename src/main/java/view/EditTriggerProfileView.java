@@ -52,7 +52,6 @@ import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
-import use_case.account.edit_trigger_profile.EditTriggerProfileInputData;
 
 /** The View for when the user is editing his/her/their Trigger Profile. */
 public class EditTriggerProfileView extends JPanel implements EditTriggerProfileViewModelListener {
@@ -604,8 +603,11 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
 
     // Save account settings and trigger preferences together.
     controller.savePreferences(
-        new EditTriggerProfileInputData(
-            currentUsername, newUsername, newPassword, selectedProfilePicturePath, updatedProfile));
+            currentUsername,
+            newUsername,
+            newPassword,
+            selectedProfilePicturePath,
+            updatedProfile);
   }
 
   private static class PlaceholderTextField extends JTextField {

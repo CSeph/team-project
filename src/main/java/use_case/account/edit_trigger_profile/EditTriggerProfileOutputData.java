@@ -2,6 +2,7 @@ package use_case.account.edit_trigger_profile;
 
 import entity.TriggerCategory;
 import entity.TriggerProfile;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Output Data for the Edit Trigger Profile Use Case. */
@@ -24,18 +25,26 @@ public class EditTriggerProfileOutputData {
    */
   public EditTriggerProfileOutputData(
       List<TriggerCategory> availableTriggers, TriggerProfile triggerProfile, String username) {
-    this.availableTriggers = availableTriggers;
-    this.triggerProfile = triggerProfile;
+    this.availableTriggers = new ArrayList<>(availableTriggers);
+    if (triggerProfile == null) {
+      this.triggerProfile = null;
+    } else {
+      this.triggerProfile = new TriggerProfile(triggerProfile);
+    }
     this.username = username;
   }
 
   // Getters
   public List<TriggerCategory> getAvailableTriggers() {
-    return availableTriggers;
+    return new ArrayList<>(availableTriggers);
   }
 
   public TriggerProfile getTriggerProfile() {
-    return triggerProfile;
+    if (triggerProfile == null) {
+      return null;
+    } else {
+      return new TriggerProfile(triggerProfile);
+    }
   }
 
   public String getUsername() {
