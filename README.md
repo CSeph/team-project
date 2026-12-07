@@ -31,14 +31,16 @@ The readme should include information such as:
 ### _Wenxiao_
 - As a user, I want to submit a trigger warning for a selected piece of media so that I can help other users know when potentially difficult content occurs.
 - As a user, I want to select Other and describe the content when the existing categories do not fit, so that I can still report the trigger warning.
+- As a user, I want to submit a review on an individual user's trigger warning so that I can help make the single consolidated trigger warning for that event more accurate.
 ### _Catherine_
-- As a user, I want to see a single consolidated warning for each trigger event so that I can understand what happens without having to read multiple reports of the same event.
-- As a user, I want to see a confidence score for each trigger warning so that I can judge how reliable the warning is.
-- As a user, I want to submit feedback on the accuracy of a trigger warning so that I can help improve the reliability of warnings for other users.
+- As a user, I want to see a timeline of consolidated trigger warnings on a piece of media's page, with each triggering event shown only once so that I can understand when triggers occur without reading multiple duplicate warnings.
+- As a user, I want to expand a consolidated warning to see each report that contributed to it, so I can understand what other viewers reported.
+- As a user, I want to review an individual user-submitted report so that I can help improve the warning's accuracy.
+- As a user, I want to filter the timeline by multiple trigger types, starting from my saved profile choices, so I can focus on warnings that matter to me.
 ### _Emirhan_
-- As a user, I want to upload subtitle files for my movies so that the app can find the trigger warnings I selected.
-- As a user, I want to be able to see when each trigger warning start and end, so that i can skip or prepare myself.
-- As a user, I want to be able to see a confidence score for thr trigger warnings, to see how reliable each of them is.
+- As a user, I want to upload subtitle files for my movies so that the app can create the trigger warnings I need.
+- As a user, I want to be able to see when each trigger warning start and end, so that I can skip or prepare myself.
+- As a user, I want to be able to see a confidence score for the trigger warnings, to see how reliable each of them is.
 - As a user, I want to select which trigger warning that I want to accept or reject.
 ### _Toby_
 - As a user, I want to view the details about the media presented to me so I can know if it fits my preferences
@@ -233,13 +235,13 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 
 **Trigger:** The user selects a movie.
 
-**Success outcome:** The system displays the selected movie's details, along with its trigger warning timeline and the options to add a new trigger or see reviews.
+**Success outcome:** The movie page displays its metadata and consolidated trigger timeline, with an action to add a trigger report. Reports are not opened in a separate movie-wide list page.
 
 **Main success scenario:**
 1. The user selects a movie.
 2. The system retrieves the movie's details from the movie database.
 3. The system displays the movie's image, title, description, and additional metadata (e.g., release year, genre, runtime).
-4. The system displays the movie's trigger warning timeline (Use Case 9) and the options to add a new trigger (Use Case 12) or comment on a warning (Use Case 14).
+4. The system displays the movie's trigger warning timeline (Use Case 10) and allows the user to add a new trigger (Use Case 13)
 
 **Extensions:**
 - **2a.** The system cannot retrieve the movie's details.
@@ -317,65 +319,68 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 - **3c.** The authenticated saved-movie connection has not been connected yet.
   1. The system displays the not-connected message described in Use Case 7 and does not claim to remove the movie from Supabase.
 
-## 4) Catherine — Trigger Warning Timeline & Reviews
+## 4) Catherine — Trigger Warning Timeline
 
-### Use Case 9: View and Review Consolidated Trigger Warnings
+### Use Case 9: View Consolidated Trigger Timeline
 
 **Primary actor:** User viewing the selected media
 
 **Preconditions:**
-- The user has searched for and selected a piece of media.
-- The selected media's page is loading.
-- Trigger reports associated with the selected media are available in the system.
+- The user has selected a piece of media.
 
-**Trigger:** The selected media's page begins loading.
+**Trigger:** The user opens the selected media's page.
 
-**Success outcome:** The system returns and displays the latest consolidated trigger warnings, including their descriptions, timestamps, confidence scores, and contributing reports.
+**Success outcome:** The user sees the current consolidated warnings for the selected movie, with profile warning types selected by default, timed events in chronological order, and untimed provider reports in a separate hideable section.
 
 **Main success scenario:**
-1. The system retrieves current user-submitted and Does the Dog Die reports for the selected media.
-2. The system consolidates reports that describe the same trigger event and retains separate events for different categories.
-3. For each timed warning, the system stores tightest, widest, and weighted-average location estimates together.
-4. The system writes an optional per-user cache; cache failures do not prevent reports from appearing.
-5. The system selects a location estimate using the user's sensitivity for each category: low uses tightest, high uses widest, and medium or unset uses weighted average.
-6. The timeline checks the user's saved trigger types by default. A searchable checkbox menu supports multiple types, Select all, and Deselect all; a separate All triggers button shows every type.
-7. Does the Dog Die reports appear as untimed warnings. Unmatched provider categories map to Other.
-8. The timeline reports both the visible count and the unfiltered total across all sources and warning types.
-9. A warning can be expanded when at least one user submitted a contributing report. Its details view lists every report used to build that consolidated warning.
-
-The displayed confidence is the application's consolidation score. It combines the number of reports, how closely their reports agree, and attached user reviews. It is a heuristic score, not a probability supplied by Does the Dog Die.
+1. The user opens the selected movie page.
+2. The system retrieves current user-submitted reports and Does the Dog Die reports for the movie.
+3. The system loads the shared trigger categories from the database so categories stay consistent across profile settings, the report form, and the timeline.
+4. The system consolidates reports for the same event while keeping different trigger categories as separate events.
+5. The system loads the user's saved trigger types and sensitivity settings.
+6. The system selects the profile's trigger types by default (all available types if the profile has no selected types), applies each type's saved severity threshold, and chooses each timed event's bound from that type's sensitivity: low uses Tightest, medium uses Average, and high uses Widest.
+7. The system displays timed events chronologically and Does the Dog Die reports without timestamps underneath; the untimed section can be hidden.
+8. The system shows visible counts and totals across all trigger types and sources.
 
 **Extensions:**
-- **1a.** No trigger reports are available for the selected media.
-  1. The system returns an empty collection of warnings.
-  2. The system informs the user that no trigger warnings are currently available.
-  3. The use case ends.
+- **2a.** No current reports are available.
+  1. The system displays an empty timeline and explains that no reports are available; it does not imply that the movie has no triggering content.
+- **2b.** The optional timeline cache cannot be saved.
+  1. The system continues displaying the current reports fetched for this movie.
+- **6a.** The user changes the trigger type or severity filters.
+  1. The system opens a searchable checkbox menu with **Select all** and **Deselect all** controls.
+  2. The user can select several types; an empty selection shows no types.
+  3. The system filters the current timeline and preserves the movie page's scroll position.
+- **6b.** The user clears filters.
+  1. The system restores the profile's selected types, clears the severity threshold, and returns the time-bound selector to **My profile**.
+- **6c.** The user chooses a time bound.
+  1. **Tightest** shows the narrowest agreed estimate; **Average** shows the weighted average; **Widest** spans the outer reported range; **My profile** chooses a bound from the user's saved sensitivity.
+- **8a.** No warnings match the filters.
+  1. The system tells the user that no trigger warnings were found, without implying that the media is free of triggering content.
+  2. The user may change or clear the filter.
 
-### Use Case 10: Submit Trigger Warning Feedback
+The displayed consolidation score reflects report count, agreement between reports, and attached reviews. It is a heuristic, not a probability supplied by Does the Dog Die.
 
-**Primary actor:** User providing feedback
+### Use Case 10: View Consolidated Trigger Warning Details
+
+**Primary actor:** User viewing a consolidated trigger warning
 
 **Preconditions:**
-- The user opened a consolidated warning and can see one of its contributing user-submitted reports.
-- The selected individual report exists in the system.
+- The user is viewing the trigger timeline of a piece of media (Use Case 9).
+- The timeline shows a consolidated warning that has at least one user-submitted report (which makes the **Expand reports** button viewable).
 
-**Trigger:** The user chooses **Review this report** on an individual community report.
+**Trigger:** The user selects **Expand reports** on a consolidated warning.
 
-**Success outcome:** The user's feedback is recorded against the selected individual community report.
+**Success outcome:** The user sees the consolidated warning and its contributing reports, with a **Review this report** button on each user-submitted report to begin the review flow (Use Case 13).
 
 **Main success scenario:**
-1. The user opens a consolidated warning from the movie timeline.
-2. The system displays the contributing individual reports.
-3. The user chooses to review one community report.
-4. The system presents timing, description, and severity ratings for that report.
-5. The user selects one or more ratings and submits them.
-6. The system records the review against the individual report and marks affected timelines stale.
-7. The system confirms that the review was submitted.
+1. The user selects **Expand reports** on a consolidated warning.
+2. The system loads and displays the consolidated warning and its contributing reports.
+3. Each user-submitted report has a **Review this report** button to start the review flow (Use Case 13), and the user may otherwise return to the timeline.
 
 **Extensions:**
-- **5a.** The system cannot record the feedback.
-  1. The system informs the user that the feedback could not be submitted and that they may try again.
-  2. The use case ends without recording the feedback.
+- **2a.** The consolidated warning or its contributing reports cannot be loaded.
+  1. The system shows an error and lets the user retry or return to the timeline.
 
 ## 5) Emirhan — Upload Your Own Media
 
@@ -416,11 +421,7 @@ with their categories, timestamps, confidence score, and the ability to accept o
   1. The system informs the user that no potential triggers were found.
   2. The use case ends.
 
-## 6) Wenxiao — Community Trigger Warnings
-
-This section follows the Community numbering in the updated use-case draft. Catherine owns viewing consolidated warnings and reviewing their contributing individual reports (UC10 and UC11 in that draft, titled “View and Review Consolidated Trigger Warnings” and “Submit Trigger Warning Feedback” above). Viewing warning details requires no feedback or comment. Accuracy feedback is optional and separate from Text comments (UC14).
-
-The shared Supabase database has tables for categories, warnings, comments, likes, and individual warning reviews. The Supabase data access adapter uses the current app user’s Supabase Auth access token. Drafts are saved locally. Returning from Community reloads the movie's consolidated timeline so new reports appear. Authors can choose Post anonymously and mark Contains spoilers; named reports display username and reviewer stats, while anonymous reports hide them. Authors can delete their own reports and signed-in users can like reports once. When opening a consolidated warning on the movie page, its contributing individual reports appear in the details dialog, where signed-in users can submit at most one accuracy review per user-submitted report. Answers are stored in Supabase; the UI shows confirmation or retry/duplicate feedback.
+## 6) Wenxiao — Submit a New Trigger & Review Form
 
 ### Use Case 12: Submit Trigger Warning
 
@@ -468,36 +469,33 @@ The shared Supabase database has tables for categories, warnings, comments, like
 
 **Viewing a spoiler-marked warning:** Readers can see the category, severity, and timestamps. The description stays hidden in the list preview and when the details first open. In the details, the reader can select “Reveal spoiler” to read it.
 
-### Use Case 14: Comment on a Trigger Warning
+### Use Case 13: Review an Individual User Report
 
-**Implementation status:** The comment use case and storage support are implemented. The comment form and display are pending.
-
-**Primary actor:** A signed-in user who wants to add context to a warning.
+**Primary actor:** User reviewing one contributing report
 
 **Preconditions:**
+- The user has expanded a consolidated event (Use Case 10).
+- At least one contributing report was submitted by a user.
 
-- The user is signed in.
-- The user is viewing an existing warning.
+**Trigger:** The user selects **Review this report** on one individual user report.
 
-**Trigger:** The user selects “Add Comment” for the warning.
-
-**Success outcome:** The system saves and displays the comment under the selected warning.
+**Success outcome:** The review is saved against that individual report and the movie timeline is marked for refresh.
 
 **Main success scenario:**
-
-1. The system displays the comment form.
-2. The user writes and submits a comment.
-3. The system checks that the comment contains text and has at most 1,000 characters.
-4. The system saves the comment under the selected warning and records the signed-in user as its author.
-5. The system displays the comment under the warning.
+1. The user expands a consolidated event and reads its contributing reports.
+2. The user selects **Review this report** on the specific report they want to assess.
+3. The system presents optional ratings for the report's timing, description, and severity.
+4. The user submits one or more ratings.
+5. The system saves the review against that report ID and invalidates the affected timeline cache.
+6. The system confirms the review and returns the user to the expanded report details.
 
 **Extensions:**
-
-- **3a.** The comment is empty or too long.
-  1. The system identifies the validation issue.
-  2. The user edits the comment and returns to step 2.
-- **4a.** The system cannot save the comment.
-  1. The system reports the failure and keeps the comment text so the user can retry or cancel.
+- **2a.** The selected report came from Does the Dog Die.
+  1. The system does not offer a review action for provider reports.
+- **4a.** The user submits no ratings.
+  1. The system does not save an empty review and leaves the report details open.
+- **5a.** The review cannot be saved.
+  1. The system reports the failure and leaves the details available for retry.
 
 ---
 ## Minimal Viable Product (MVP)
@@ -511,28 +509,94 @@ The shared Supabase database has tables for categories, warnings, comments, like
 | Toby | View Movie Details |
 | Toby | Add Movie to Saved Movies |
 | Toby | Remove Saved Movie from Profile |
-| Catherine | View and Review Consolidated Trigger Warnings |
-| Catherine | Submit Trigger Warning Feedback |
+| Catherine | View Consolidated Trigger Timeline |
+| Catherine | View Consolidated Trigger Warning Details |
 | Emirhan | Analyze Uploaded Subtitles |
 | Wenxiao | Submit Trigger Warning |
-| Wenxiao | Comment on a Trigger Warning (comment interface pending) |
+| Wenxiao | Review an Individual User Report |
 ---
 ## Entities
-### Entity 1
-### Entity 2
-(Add additional entities as needed.)
+### Account
+- **`User`**: Represents a registered user account, holding login credentials, an optional profile picture, and a `TriggerProfile`.
+- **`UserFactory`**: Factory for creating `User` instances.
+
+### Media & Warnings
+- **`Media`**: Interface representing a piece of media (such as a movie or book) with an ID, title, description, and genres.
+- **`Movie`**: Implements `Media`, storing movie metadata (title, release year, genres, rating, overview, poster) and associated warnings.
+- **`MovieWarning`**: Represents a trigger warning report returned from DoesTheDogDie, including category, description, optional timestamps, and severity.
+- **`TriggerLocation`**: Interface representing where a trigger occurs in a piece of media, with implementations for timed intervals (`TimeSpanLocation`), or untimed/whole-media warnings (`UnspecifiedLocation`).
+- **`TriggerWarning`**: Interface representing a trigger warning with a category, severity, `TriggerLocation`, and description.
+- **`TriggerWarningEntry`**: Implements `TriggerWarning` for an individual user- or API-submitted report, along with its author, source, and attached `WarningReview` feedback.
+- **`WarningReview`**: Stores user feedback on a `TriggerWarningEntry` (start/end timing feedback and description/severity accuracy).
+- **`ConsolidatedTriggerWarning`**: Implements `TriggerWarning` for an algorithm-generated warning combining one or more `TriggerWarningEntry` reports with a confidence score.
+- **`MediaTimelineState`**: Holds a media item's cached `ConsolidatedTriggerWarning` list and an `outOfDate` flag indicating whether consolidation needs to be re-run.
+
+### Trigger Profile & Subtitle Analysis
+- **`TriggerProfile`**: Stores a user's saved trigger preferences and account activity counts.
+- **`TriggerPreference`**: Pairs a `TriggerCategory` with a user's `SeverityThreshold` and `WarningResponse`.
+- **`TriggerCategory`**: Identifies a trigger category by its internal name and display label.
+- **`SeverityThreshold`**: Enum defining sensitivity levels (`LOW`, `MEDIUM`, `HIGH`).
+- **`WarningResponse`**: Enum defining how a trigger is handled (`SHOW_WARNING`, `SKIP_CONTENT`, `MUTE_CONTENT`).
+- **`CaptionSegment`**: Represents a single timed subtitle cue (start time, end time, and text).
+- **`TriggerDetection`**: Represents a trigger detected inside a `CaptionSegment`, including category, matched term, and confidence score.
+
 ---
-## API Usage
-**API Name:**
-**Documentation:** [Link]
-**How it is used in the program:**
+## Architecture
+This project follows Clean Architecture. See [ARCHITECTURE.md](ARCHITECTURE.md) for an overview of the layer boundaries, package layout, composition root, and how to trace a feature end-to-end.
+
 ---
-## All graphics including Design Diagrams, UML Class Diagrams and Sequence Diagrams are in the folder 'Project Visuals'
+
+## Graphics
+All graphics including Design Diagrams, UML Class Diagrams and Sequence Diagrams are in the folder 'Project Visuals.'
+
+---
+## Movie API and Supabase
+
+The default application uses the Supabase movie proxy configured in
+`src/main/resources/movie-supabase.properties`. That file contains public connection settings; the
+Does the Dog Die API key remains in the server's Edge secret and is not bundled with the app.
+Guest movie searches are available, while private account features use the signed-in Supabase
+session. Runtime overrides are `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and
+`SUPABASE_MOVIE_FUNCTION`.
+
+Run `mvn -Psupabase clean verify`, then start the app with
+`java -jar target/TeamProject-1.0-SNAPSHOT.jar`. A direct provider setup is available for local
+development when Supabase settings are absent; it uses `DDD_API_KEY` or
+`src/main/resources/movie-api.properties`. A configured proxy failure does not fall back to direct
+provider requests.
+
+The movie API is [Does the Dog Die](https://www.doesthedogdie.com/api/3.0). Its reports are combined
+with user reports on the movie timeline. The Supabase database stores shared trigger categories,
+user reports, per-report reviews, saved movies, preferences, and the optional timeline cache.
+
+Profile settings, the report form, and timeline filters use the same category rows from
+`community_trigger_categories`. Does the Dog Die topics are mapped to those categories; unmatched
+topics are assigned to Other.
+
+The timeline fetches current reports whenever a movie page opens. `media_timelines` and
+`consolidated_warnings` are an optional per-account cache; cache failures do not stop current
+reports from appearing. A submitted or edited user report invalidates cached timelines so other
+accounts see the updated data. Apply
+`supabase/migrations/20261205150000_community_report_timeline_invalidation.sql` to enable that
+invalidation. Review storage is defined in
+`supabase/migrations/20261205140000_community_warning_reviews.sql`.
+
+The category filter is a searchable multi-select with **Select all** and **Deselect all**; clearing
+filters restores the profile's selected types. Timed events use the bound selected by the user's
+profile sensitivity. Does the Dog Die reports without timestamps appear in the hideable untimed
+section. The displayed consolidation score is a heuristic based on report count, report agreement,
+and reviews; it is not a probability supplied by Does the Dog Die.
+
+See the run configuration above for how to launch the Supabase-backed app.
+
 ---
 ## How to Run
 
 Open `pom.xml` as a Maven project in IntelliJ and select a Java SDK version 11 or newer.
 Open `src/main/java/app/Main.java` and click the Run arrow beside `main` to start the application.
+
+For Checkstyle, formatting, and tests, follow the [Java quality checks guide](code/checkstyle/README.md).
+The quality tools run with Maven on JDK 11; the guide covers macOS, Linux, Windows, and IntelliJ.
 
 `SupabaseConfig` loads the existing `movie-supabase.properties` resource without manually entering
 environment variables. Deployment overrides remain available through `SUPABASE_URL` and
@@ -544,47 +608,18 @@ To inspect hosted records, open the project's **Table Editor** and choose `profi
 `trigger_preferences`; Auth accounts are under **Authentication → Users**. On this branch, new
 saved movies use `movie_saved_items`, and submitted warnings use `community_trigger_warnings`.
 Existing CSV/TSV files remain untouched and are not automatically imported. Warning drafts stay local;
-community warning comments remain separate from individual report reviews.
-
-The trigger timeline cache is scoped to the signed-in owner in `media_timelines` and
-`consolidated_warnings`. Each consolidated row stores tightest, widest, and weighted-average location
-objects. The viewer chooses one from that user's category sensitivity without replacing the other
-two estimates. A low sensitivity uses the tightest estimate, high uses the widest, and medium or
-unset uses the weighted average. A missing, stale, or incomplete set of estimates is rebuilt from
-current reports and all three estimates are saved together for that user.
-
-The timeline's **Time bounds** filter applies one choice to all timed warnings: **My profile**,
-**Tightest**, **Average**, or **Widest**. Untimed warnings remain in their separate, hideable section.
-The searchable **Trigger warning types** menu starts with the types saved in the user's profile and
-supports multiple selections with **Select all** and **Deselect all** controls. The adjacent **All
-triggers** button selects every type. **Clear filters** restores the profile's saved types, clears
-the severity threshold, and returns time bounds to **My profile**. An empty type selection shows no
-warnings. Changing filters keeps the movie page at its current scroll position.
-
-Timed consolidated warnings appear in a chronological timeline with a fixed-width time column;
-untimed consolidated warnings are listed underneath. Provider-only warnings do not offer a details
-action. Once a warning with user submissions is expanded, its details view lists every contributing
-report. Only user-submitted reports have a review button, and it appears on the individual report
-inside the details view. Apply `supabase/migrations/20261205140000_community_warning_reviews.sql` after the
-timeline cache migration to enable review storage. Apply
-`supabase/migrations/20261205150000_community_report_timeline_invalidation.sql` as well so every
-account's cached timeline is refreshed when a shared report is added or edited. Profile settings,
-the report form, and timeline filters load category names and display labels from
-`community_trigger_categories`; populate that table with the shared category list before use.
-
-The standard `mvn package` lifecycle currently compiles legacy account/profile tests that do not
-match the current account interfaces. To package the runnable app while those tests are being
-updated, use `mvn -Dcheckstyle.skip=true -Dmaven.test.skip=true package`, then run
-`java -jar target/TeamProject-1.0-SNAPSHOT.jar` on a computer with a graphical desktop.
+comment submission and accuracy-review integration remain unchanged.
 
 ---
-## Notes
-Link to Slides: https://docs.google.com/presentation/d/17c_46VmWSpbKd_MX34flg0v0Y5wzYPyVLOiRjhtNk8g/edit?usp=sharing
-
-Link to Figma: https://www.figma.com/design/lfOflhqLBI4IXYdahOSp75/CSC207?node-id=0-1&t=gU9uKzAxIxzfKBMN-1
 
 ## Additional Project Information
 
-- **Movie API integration on twang:** `AppBuilder.addSearchMovieUseCase()` installs live movie search and selected details. [MovieJsonOutput](src/main/java/interface_adapter/movie_api/MovieJsonOutput.java) provides movie search and details as JSON using API field names. [MovieMetadataPanel](src/main/java/view/MovieMetadataPanel.java) is a reusable Swing details panel.
-- **API credential:** The DTDD key is stored in the Supabase `movie-api` Edge Function secret named `dtdd`. The application contains public connection settings (`src/main/resources/movie-supabase.properties`).
-- **Profile pictures:** Pictures are stored locally in `profile_pictures/` and do not synchronize across devices.
+- **Link to Slides:** https://docs.google.com/presentation/d/17c_46VmWSpbKd_MX34flg0v0Y5wzYPyVLOiRjhtNk8g/edit?usp=sharing
+- **Link to Figma:** https://www.figma.com/design/lfOflhqLBI4IXYdahOSp75/CSC207?node-id=0-1&t=gU9uKzAxIxzfKBMN-1  
+- **Integration outputs:** [MovieJsonOutput](src/main/java/interface_adapter/movie_api/MovieJsonOutput.java)
+  provides movie search and details as JSON using API field names.
+  [MovieMetadataPanel](src/main/java/view/MovieMetadataPanel.java) is a reusable Swing details panel.
+- **API credential:** The DTDD key is stored in the Supabase `movie-api` Edge Function secret named
+  `dtdd`. The application contains public connection settings.
+- **Profile pictures:** Pictures are stored locally in `profile_pictures/` and do not synchronize
+  across devices.

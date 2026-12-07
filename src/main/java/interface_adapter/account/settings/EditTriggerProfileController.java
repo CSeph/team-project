@@ -1,5 +1,6 @@
 package interface_adapter.account.settings;
 
+import entity.TriggerProfile;
 import use_case.account.edit_trigger_profile.EditTriggerProfileInputBoundary;
 import use_case.account.edit_trigger_profile.EditTriggerProfileInputData;
 
@@ -23,11 +24,24 @@ public class EditTriggerProfileController {
   }
 
   /**
-   * Requests the interactor to save the user's updated trigger preferences.
+   * Requests the interactor to save the user's updated trigger preferences and account information.
    *
-   * @param inputData The input data containing the updated account settings and trigger profile.
+   * @param currentUsername the user's current username
+   * @param newUsername the requested username
+   * @param newPassword the requested password
+   * @param selectedProfilePicturePath the selected picture path
+   * @param triggerProfile the updated trigger profile
    */
-  public void savePreferences(EditTriggerProfileInputData inputData) {
+  public void savePreferences(
+      String currentUsername,
+      String newUsername,
+      String newPassword,
+      String selectedProfilePicturePath,
+      TriggerProfile triggerProfile) {
+
+    EditTriggerProfileInputData inputData =
+        new EditTriggerProfileInputData(
+            currentUsername, newUsername, newPassword, selectedProfilePicturePath, triggerProfile);
     interactor.savePreferences(inputData);
   }
 }

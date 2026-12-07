@@ -11,6 +11,8 @@ public final class SavedMoviesOutputData {
   private final List<Movie> savedMovies;
 
   /**
+   * Creates an outcome with an immutable saved-movie collection.
+   *
    * @param username existing account name supplied by the application boundary
    * @param movieId provider identity selected by the view
    * @param saved committed membership of the selected identity
@@ -26,6 +28,8 @@ public final class SavedMoviesOutputData {
   }
 
   /**
+   * Returns the account that owns this outcome.
+   *
    * @return the account that owns this outcome
    */
   public String getUsername() {
@@ -33,6 +37,8 @@ public final class SavedMoviesOutputData {
   }
 
   /**
+   * Returns the selected movie's provider identifier.
+   *
    * @return the selected provider movie identifier
    */
   public String getMovieId() {
@@ -40,6 +46,8 @@ public final class SavedMoviesOutputData {
   }
 
   /**
+   * Indicates whether the selected movie belongs to the saved collection.
+   *
    * @return whether the selected movie belongs to the saved collection
    */
   public boolean isSaved() {
@@ -47,6 +55,8 @@ public final class SavedMoviesOutputData {
   }
 
   /**
+   * Returns the immutable saved-movie collection snapshot.
+   *
    * @return the immutable saved-movie collection snapshot
    */
   public List<Movie> getSavedMovies() {

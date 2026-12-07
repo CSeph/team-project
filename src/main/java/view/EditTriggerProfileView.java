@@ -14,7 +14,6 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -23,6 +22,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -32,6 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -53,7 +54,6 @@ import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
-import use_case.account.edit_trigger_profile.EditTriggerProfileInputData;
 
 /** The View for when the user is editing his/her/their Trigger Profile. */
 public class EditTriggerProfileView extends JPanel implements EditTriggerProfileViewModelListener {
@@ -83,6 +83,22 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
 
   // Trigger preferences
   private final JPanel triggerPanel = new JPanel();
+  // Paging: show a few categories at a time so 129 of them stay easy to browse.
+  private static final int TRIGGERS_PER_PAGE = 6;
+  private final JPanel pagerPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 0));
+  private int currentPage;
+  private String lastQuery = "";
+  // Names of categories subtitle analysis has keyword rules for; given by the app at startup.
+  private Set<String> autoDetectedNames = Set.of();
+  private final JLabel autoDetectedLegend =
+      UiTheme.label(
+          AUTO_DETECTED
+              + " = also found by subtitle analysis. Every category filters community"
+              + " warnings.",
+          Font.PLAIN,
+          12,
+          UiTheme.MUTED);
+  static final String AUTO_DETECTED = "Auto-detected in subtitles";
   private final JTextField searchField = new PlaceholderTextField(20, "Search for a Trigger");
   private final JLabel errorLabel = new JLabel();
   private final Map<TriggerCategory, TriggerEditor> editors = new HashMap<>();
@@ -104,41 +120,15 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     setLayout(new BorderLayout());
     setBackground(background);
 
-    // Navigation bar
-    JPanel navbar = new JPanel(new BorderLayout());
-
-    navbar.setBackground(navy);
-    navbar.setPreferredSize(new Dimension(400, 85));
-
-    navbar.setBorder(BorderFactory.createEmptyBorder(15, 30, 15, 30));
-
-    JLabel appLogo = new JLabel("Trigger");
-    appLogo.setForeground(Color.WHITE);
-    appLogo.setFont(new Font("Arial", Font.BOLD, 24));
-
-    // Navbar remains fixed.
-    navbar.add(appLogo, BorderLayout.WEST);
-    add(navbar, BorderLayout.NORTH);
-
-    // Back button below the navigation bar
-    JButton backButton = new JButton("← Back");
-    backButton.setForeground(navy);
-    backButton.setFont(new Font("Arial", Font.BOLD, 16));
-    backButton.setFocusPainted(false);
-    backButton.setBorderPainted(false);
-    backButton.setContentAreaFilled(false);
-    backButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
-
+    // Shared navy top bar; Back sits on the right like the other screens' actions.
+    JButton backButton = UiTheme.flatButton(new JButton("← Back"), Color.WHITE, UiTheme.NAVY_LIGHT);
     backButton.addActionListener(
         event -> {
           if (cancelAction != null) {
             cancelAction.run();
           }
         });
-
-    JPanel backPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 30, 10));
-    backPanel.setBackground(background);
-    backPanel.add(backButton);
+    add(new TopBar("Trigger Warning", backButton), BorderLayout.NORTH);
 
     // Main page content
     JPanel contentPanel = new JPanel();
@@ -177,6 +167,10 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     searchPanel.setBackground(background);
     searchPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
     searchPanel.add(searchField);
+    autoDetectedLegend.setBorder(BorderFactory.createEmptyBorder(6, 2, 0, 0));
+    autoDetectedLegend.setAlignmentX(Component.LEFT_ALIGNMENT);
+    autoDetectedLegend.setVisible(false);
+    searchPanel.add(autoDetectedLegend);
 
     contentPanel.add(searchPanel);
     contentPanel.add(Box.createVerticalStrut(15));
@@ -191,6 +185,12 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     triggerPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
     contentPanel.add(triggerPanel);
+    contentPanel.add(Box.createVerticalStrut(10));
+
+    pagerPanel.setBackground(background);
+    pagerPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+    pagerPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+    contentPanel.add(pagerPanel);
     contentPanel.add(Box.createVerticalStrut(20));
 
     // Error message
@@ -231,7 +231,6 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     pageScrollPane.getViewport().setBackground(background);
     JPanel centerPanel = new JPanel(new BorderLayout());
     centerPanel.setBackground(background);
-    centerPanel.add(backPanel, BorderLayout.NORTH);
     centerPanel.add(pageScrollPane, BorderLayout.CENTER);
 
     add(centerPanel, BorderLayout.CENTER);
@@ -306,15 +305,8 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     pictureLayer.setPreferredSize(new Dimension(130, 130));
     profilePicturePreview.setBounds(5, 5, 115, 115);
 
-    JButton editPictureButton = new JButton("✎");
-    editPictureButton.setBounds(88, 88, 34, 34);
-    editPictureButton.setFont(new Font("Arial", Font.BOLD, 18));
-
-    editPictureButton.setForeground(navy);
-    editPictureButton.setBackground(blue);
-    editPictureButton.setFocusPainted(false);
-    editPictureButton.setBorder(BorderFactory.createLineBorder(Color.WHITE, 2));
-    editPictureButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+    JButton editPictureButton = new PenButton(38, "Change photo");
+    editPictureButton.setBounds(86, 86, 38, 38);
     editPictureButton.addActionListener(event -> chooseProfilePicture());
 
     pictureLayer.add(profilePicturePreview, JLayeredPane.DEFAULT_LAYER);
@@ -328,11 +320,11 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     JPanel accountFields = new JPanel(new GridLayout(0, 2, 15, 15));
     accountFields.setBackground(Color.WHITE);
     accountFields.add(new JLabel("Username:"));
-    accountFields.add(usernameField);
+    accountFields.add(RoundedFieldBorder.apply(usernameField));
     accountFields.add(new JLabel("New password:"));
-    accountFields.add(newPasswordField);
+    accountFields.add(RoundedFieldBorder.apply(newPasswordField));
     accountFields.add(new JLabel("Confirm new password:"));
-    accountFields.add(confirmPasswordField);
+    accountFields.add(RoundedFieldBorder.apply(confirmPasswordField));
 
     JPanel content = new JPanel(new BorderLayout(25, 0));
     content.setBackground(Color.WHITE);
@@ -470,10 +462,12 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
   // Initialize trigger editors
   private void initializeEditors(EditTriggerProfileState state) {
     editors.clear();
+    currentPage = 0;
     TriggerProfile profile = state.getTriggerProfile();
     for (TriggerCategory category : state.getAvailableCategories()) {
       TriggerPreference preference = profile.getPreference(category);
-      TriggerEditor editor = new TriggerEditor(category);
+      TriggerEditor editor =
+          new TriggerEditor(category, autoDetectedNames.contains(category.getName()));
 
       if (preference != null && preference.isSelected()) {
         editor.setSelected();
@@ -505,20 +499,109 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     exactMatches.sort(entity.TriggerCategoryCatalog.displayOrder());
     similarMatches.sort(entity.TriggerCategoryCatalog.displayOrder());
 
+    // A new search starts again from the first page.
+    if (!query.equals(lastQuery)) {
+      lastQuery = query;
+      currentPage = 0;
+    }
+
+    final List<TriggerCategory> shown;
     if (!exactMatches.isEmpty()) {
-      for (TriggerCategory category : exactMatches) {
-        triggerPanel.add(editors.get(category));
-      }
+      shown = exactMatches;
     } else if (!similarMatches.isEmpty()) {
       triggerPanel.add(new JLabel("No exact matches. Did you mean:"));
-      for (TriggerCategory category : similarMatches) {
-        triggerPanel.add(editors.get(category));
-      }
+      shown = similarMatches;
     } else {
       triggerPanel.add(new JLabel("No triggers found."));
+      shown = List.of();
     }
+
+    final int pageCount = Math.max(1, (shown.size() + TRIGGERS_PER_PAGE - 1) / TRIGGERS_PER_PAGE);
+    currentPage = Math.min(currentPage, pageCount - 1);
+    final int from = currentPage * TRIGGERS_PER_PAGE;
+    final int to = Math.min(from + TRIGGERS_PER_PAGE, shown.size());
+    for (TriggerCategory category : shown.subList(from, to)) {
+      triggerPanel.add(editors.get(category));
+    }
+    renderPager(pageCount);
+
     triggerPanel.revalidate();
     triggerPanel.repaint();
+  }
+
+  /** Draws Previous, the page numbers (with "..." for long runs) and Next under the list. */
+  private void renderPager(int pageCount) {
+    pagerPanel.removeAll();
+    if (pageCount > 1) {
+      pagerPanel.add(pageButton("Previous", currentPage - 1, currentPage > 0, false));
+      for (int page : visiblePages(currentPage, pageCount)) {
+        if (page < 0) {
+          pagerPanel.add(new JLabel("..."));
+        } else {
+          pagerPanel.add(
+              pageButton(String.valueOf(page + 1), page, page != currentPage, page == currentPage));
+        }
+      }
+      pagerPanel.add(pageButton("Next", currentPage + 1, currentPage < pageCount - 1, false));
+    }
+    pagerPanel.revalidate();
+    pagerPanel.repaint();
+  }
+
+  private JButton pageButton(String text, int targetPage, boolean enabled, boolean current) {
+    final JButton button =
+        current
+            ? UiTheme.flatButton(new JButton(text), Color.WHITE, UiTheme.BLUE)
+            : UiTheme.flatButton(new JButton(text), navy, Color.WHITE);
+    button.setEnabled(enabled || current);
+    if (enabled) {
+      button.addActionListener(
+          event -> {
+            currentPage = targetPage;
+            renderTriggers();
+            SwingUtilities.invokeLater(
+                () -> triggerPanel.scrollRectToVisible(new Rectangle(0, 0, 1, 1)));
+          });
+    }
+    return button;
+  }
+
+  /**
+   * Marks the categories subtitle analysis can detect, so users can tell them apart from categories
+   * that only filter community warnings.
+   *
+   * @param names category names with keyword rules
+   */
+  public void setAutoDetectedCategoryNames(Set<String> names) {
+    autoDetectedNames = Set.copyOf(names);
+    autoDetectedLegend.setVisible(!autoDetectedNames.isEmpty());
+  }
+
+  /**
+   * Chooses which page numbers to show: always the first and last page, plus the pages next to the
+   * current one; -1 marks a gap shown as "...".
+   *
+   * @param current the current page, counted from 0
+   * @param pageCount how many pages there are
+   * @return page indexes in order, with -1 for each gap
+   */
+  static List<Integer> visiblePages(int current, int pageCount) {
+    final List<Integer> pages = new ArrayList<>();
+    for (int page = 0; page < pageCount; page++) {
+      final boolean edge = page == 0 || page == pageCount - 1;
+      final boolean near = Math.abs(page - current) <= 1;
+      if (edge || near) {
+        final int gap = pages.isEmpty() ? 0 : page - pages.get(pages.size() - 1) - 1;
+        if (gap == 1) {
+          // Showing the one missing page is clearer than "..." standing for it.
+          pages.add(page - 1);
+        } else if (gap > 1) {
+          pages.add(-1);
+        }
+        pages.add(page);
+      }
+    }
+    return pages;
   }
 
   // Search similarity
@@ -637,8 +720,7 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
 
     // Save account settings and trigger preferences together.
     controller.savePreferences(
-        new EditTriggerProfileInputData(
-            currentUsername, newUsername, newPassword, selectedProfilePicturePath, updatedProfile));
+        currentUsername, newUsername, newPassword, selectedProfilePicturePath, updatedProfile);
   }
 
   private static class PlaceholderTextField extends JTextField {
@@ -738,7 +820,7 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
 
     private final JPanel settingsPanel = new JPanel();
 
-    private TriggerEditor(TriggerCategory category) {
+    private TriggerEditor(TriggerCategory category, boolean autoDetected) {
       this.category = category;
       setLayout(new BorderLayout(10, 10));
       setBackground(Color.WHITE);
@@ -753,6 +835,13 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
       JPanel heading = new JPanel(new BorderLayout());
       heading.setBackground(Color.WHITE);
       heading.add(selectedCheckBox, BorderLayout.WEST);
+      if (autoDetected) {
+        final JLabel badge = UiTheme.label(AUTO_DETECTED, Font.BOLD, 12, UiTheme.GREEN);
+        badge.setOpaque(true);
+        badge.setBackground(UiTheme.GREEN_SOFT);
+        badge.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
+        heading.add(badge, BorderLayout.EAST);
+      }
       add(heading, BorderLayout.NORTH);
 
       settingsPanel.setLayout(new BoxLayout(settingsPanel, BoxLayout.Y_AXIS));

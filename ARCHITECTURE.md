@@ -45,7 +45,7 @@ app  ──▶  view / data_access / detection
 |---|---|
 | `src/test/java/` | Unit, integration, Swing panel, architecture (`ApiCsvArchitectureTest`), and packaged-JAR (`PackagedMovieApplicationIntegrationTest`) tests. |
 | `src/main/resources/` | Sample subtitle file (`sample.srt`) and the template API config (`movie-api.properties.example`). |
-| `Plan/` | PlantUML diagrams for timeline loading/filtering, warning details, and trigger warning entities. |
+| `Project Visuals/` | PlantUML class, flow, and sequence diagrams (`uml-trigger-class-diagram.puml`, `uml-sequence-diagram-account.puml`, `movie-use-cases/*.puml`). Timeline diagrams: `uml-sequence-uc7-timeline.puml`, `uml-sequence-uc8-warning-details.puml`, `uml-timeline-class-diagram.puml`, `uml-trigger-warning-class-diagram.puml`. |
 | `code/checkstyle/` | Checkstyle rules, suppressions baseline, and Spotless setup docs (`code/checkstyle/README.md`). |
 
 ---
@@ -74,6 +74,6 @@ users select multiple warning types, reset to their saved profile types, or show
 loads all contributing entries for the details view. If the optional consolidated row is missing,
 the Supabase adapter reconstructs the event from current reports. Provider-only events have no
 details action because there is no user-submitted report ID to open this view from.
-The matching sequence and class diagrams are in `Plan/uml-sequence-uc7-timeline.puml`,
-`Plan/uml-sequence-uc8-warning-details.puml`, `Plan/uml-timeline-class-diagram.puml`, and
-`Plan/uml-trigger-warning-class-diagram.puml`.
+The matching sequence and class diagrams are in `Project Visuals/uml-sequence-uc7-timeline.puml`,
+`Project Visuals/uml-sequence-uc8-warning-details.puml`, `Project Visuals/uml-timeline-class-diagram.puml`, and
+`Project Visuals/uml-trigger-warning-class-diagram.puml`.

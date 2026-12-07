@@ -11,6 +11,8 @@ public final class MovieDetailsInteractor implements MovieDetailsInputBoundary {
   private final MovieDetailsOutputBoundary output;
 
   /**
+   * Creates a movie details interactor with its retrieval and output boundaries.
+   *
    * @param movies movie retrieval port injected by composition
    * @param output response DTO or output port supplied by the caller
    * @throws NullPointerException if either injected boundary is null
@@ -22,6 +24,8 @@ public final class MovieDetailsInteractor implements MovieDetailsInputBoundary {
   }
 
   /**
+   * Validates the selection and presents the matching movie or a retrieval failure.
+   *
    * @param id provider identity supplied by the selecting caller
    */
   @Override

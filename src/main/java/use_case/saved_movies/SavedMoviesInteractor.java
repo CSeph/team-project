@@ -24,6 +24,8 @@ public class SavedMoviesInteractor implements SavedMoviesInputBoundary {
   private final SavedMoviesOutputBoundary presenter;
 
   /**
+   * Creates an interactor with persistence and presentation boundaries.
+   *
    * @param savedMoviesDataAccess application persistence and session boundary
    * @param presenter application output boundary updated after an operation
    * @throws NullPointerException if either injected boundary is null
@@ -35,6 +37,8 @@ public class SavedMoviesInteractor implements SavedMoviesInputBoundary {
   }
 
   /**
+   * Loads saved-collection membership after validating the request owner and movie identifier.
+   *
    * @param username account captured when the selection was submitted
    * @param movieId provider identity selected by the view
    */
@@ -44,6 +48,8 @@ public class SavedMoviesInteractor implements SavedMoviesInputBoundary {
   }
 
   /**
+   * Saves a movie for the active request owner and verifies its saved membership.
+   *
    * @param username account captured when Save was clicked
    * @param movie already-loaded movie supplied by the input boundary
    */
@@ -57,6 +63,8 @@ public class SavedMoviesInteractor implements SavedMoviesInputBoundary {
   }
 
   /**
+   * Removes a movie for the active request owner and verifies its absence.
+   *
    * @param username account captured when Remove was clicked
    * @param movieId provider identity selected by the view
    */
@@ -66,6 +74,8 @@ public class SavedMoviesInteractor implements SavedMoviesInputBoundary {
   }
 
   /**
+   * Validates the request, applies its operation, and presents a verified collection or failure.
+   *
    * @param username immutable request owner captured by the controller, not a fresh session lookup
    * @param movieId provider identity selected by the view
    * @param expectedMembership required result for a save/removal, or null for a read-only lookup
@@ -112,6 +122,8 @@ public class SavedMoviesInteractor implements SavedMoviesInputBoundary {
   }
 
   /**
+   * Validates an account's saved movies and returns an immutable collection snapshot.
+   *
    * @param username captured owner whose collection is requested
    * @return validated immutable movie snapshots
    * @throws IllegalStateException if the port returns an invalid collection

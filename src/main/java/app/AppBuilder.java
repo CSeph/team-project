@@ -4,6 +4,7 @@ import data_access.InMemoryAnalysisResultsDataAccessObject;
 import data_access.SrtCaptionSource;
 import data_access.account.SupabaseSavedMoviesDataAccessObject;
 import data_access.account.TriggerPreferencesAdapter;
+import data_access.profile.CommunityActivitySummaries;
 import data_access.profile.CurrentUserSelectedTriggersDataAccessObject;
 import data_access.profile.InMemoryProfileDataAccessObject;
 import data_access.profile.LocalProfilePictureStore;
@@ -19,12 +20,14 @@ import data_access.supabase.SupabaseProfileDataAccessObject;
 import data_access.supabase.SupabaseSession;
 import data_access.supabase.SupabaseSignupUserDataAccessObject;
 import data_access.supabase.SupabaseTriggerProfileDataAccessObject;
+import data_access.supabase.TriggerCategoryCatalog;
 import data_access.timeline.RuleBasedTriggerCategoryMapper;
 import data_access.timeline.SupabaseTimelineDataAccess;
 import data_access.trigger_warning.SupabaseCommunityWarningDataAccessObject;
 import data_access.trigger_warning.SupabaseDetectionWarningDataAccessObject;
 import detection.DefaultLexicon;
 import detection.KeywordTriggerDetector;
+import entity.TriggerCategory;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.ViewManagerModelListener;
 import interface_adapter.account.logged_in.ChangePasswordController;
@@ -62,12 +65,14 @@ import interface_adapter.timeline.WarningDetailsPresenter;
 import interface_adapter.timeline.WarningDetailsViewModel;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
-import java.awt.FlowLayout;
+import java.awt.Color;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ForkJoinPool;
+import java.util.stream.Collectors;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
@@ -110,7 +115,9 @@ import view.MovieMetadataPanel;
 import view.ProfileOverviewView;
 import view.SearchMovieView;
 import view.SignupView;
+import view.TopBar;
 import view.TriggerTimelinePanel;
+import view.UiTheme;
 import view.ViewManager;
 import view.WarningDetailsPage;
 
@@ -182,6 +189,9 @@ public class AppBuilder {
 
   /** Creates the card-layout container used by subsequent feature installation calls. */
   public AppBuilder() {
+    // Start every screen from the full Supabase category list (kept in code so it works before
+    // sign-in and offline); signed-in reads then replace it with the live table.
+    entity.TriggerCategoryCatalog.replaceFromDatabase(TriggerCategoryCatalog.all());
     cardPanel.setLayout(cardLayout);
   }
 
@@ -316,11 +326,7 @@ public class AppBuilder {
 
     final LogoutOutputBoundary output =
         new LogoutPresenter(
-            viewManagerModel,
-            loggedInViewModel,
-            loginViewModel,
-            loginView,
-            profileOverviewViewModel);
+            viewManagerModel, loggedInViewModel, loginViewModel, profileOverviewViewModel);
 
     final LogoutInputBoundary interactor =
         new LogoutInteractor(
@@ -434,6 +440,7 @@ public class AppBuilder {
         () -> viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME));
 
     final JButton back = new JButton("Back to movie details");
+    UiTheme.flatButton(back, Color.WHITE, UiTheme.NAVY_LIGHT);
 
     back.addActionListener(
         event -> {
@@ -442,12 +449,9 @@ public class AppBuilder {
           }
         });
 
-    final JPanel navigation = new JPanel(new FlowLayout(FlowLayout.LEADING));
-
-    navigation.add(back);
-
     communityCard.removeAll();
-    communityCard.add(navigation, BorderLayout.NORTH);
+    // Same navy top bar as the other screens; the button returns to the movie.
+    communityCard.add(new TopBar("Trigger Warning", back), BorderLayout.NORTH);
     communityCard.add(warnings, BorderLayout.CENTER);
 
     activeCommunityWarnings = warnings;
@@ -640,12 +644,22 @@ public class AppBuilder {
             supabaseAuthDataAccessObject,
             supabaseChangePasswordDataAccessObject());
 
+    // "My warnings & reviews": the warnings this account added and the reviews it gave.
+    final CommunityActivitySummaries communityActivity =
+        new CommunityActivitySummaries(
+            () -> {
+              final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
+              return session == null ? null : communityWarningStore(session);
+            },
+            username -> savedMovies().getSavedMovies(username));
+
     final LoggedInUserProfileDataAccessObject profileData =
         new LoggedInUserProfileDataAccessObject(
             supabaseAuthDataAccessObject,
             triggerProfileDataAccess,
-            InMemoryProfileDataAccessObject.withSampleUser(),
-            profilePictures);
+            new InMemoryProfileDataAccessObject(null, List.of(), List.of(), List.of()),
+            profilePictures,
+            communityActivity::forUser);
 
     final OverviewInteractor interactor =
         new OverviewInteractor(
@@ -842,6 +856,11 @@ public class AppBuilder {
     editTriggerProfileViewModel = new EditTriggerProfileViewModel();
 
     editTriggerProfileView = new EditTriggerProfileView(editTriggerProfileViewModel);
+    // Plain names only, so the view never depends on the detection package.
+    editTriggerProfileView.setAutoDetectedCategoryNames(
+        DefaultLexicon.forCategories(TriggerCategoryCatalog.all()).keySet().stream()
+            .map(TriggerCategory::getName)
+            .collect(Collectors.toSet()));
 
     editTriggerProfileView.setLoginController(loginController);
 

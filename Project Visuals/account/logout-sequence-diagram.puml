@@ -1,0 +1,48 @@
+@startuml
+skinparam dpi 100
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+hide footbox
+
+title Use Case 2 - Logout
+
+autonumber
+
+actor User
+participant "ProfileOverviewView" as View
+participant "LogoutController" as Controller
+participant "LogoutInteractor" as Interactor
+participant "LogoutUserDataAccessInterface" as DAOInterface
+participant "SupabaseAuthDataAccessObject" as AuthDAO
+participant "LogoutPresenter" as Presenter
+participant "ViewManagerModel" as ViewManager
+participant "LoginView" as LoginView
+
+== Request logout ==
+
+User -> View : Click Sign Out
+View -> Controller : execute()
+Controller -> Interactor : execute()
+
+== End authentication session ==
+
+Interactor -> DAOInterface : getCurrentUsername()
+DAOInterface --> Interactor : Return username
+
+Interactor -> DAOInterface : logout()
+DAOInterface -> AuthDAO : logout()
+AuthDAO -> AuthDAO : Clear current session
+AuthDAO --> DAOInterface : Logout completed
+DAOInterface --> Interactor : Logout completed
+
+== Return to logged-out screen ==
+
+Interactor -> Presenter : prepareSuccessView()
+Presenter -> ViewManager : setState(LoginViewModel.VIEW_NAME)
+Presenter -> ViewManager : notifyViewChanged()
+ViewManager -> LoginView : Display login screen
+LoginView --> User : Show login screen
+
+@enduml

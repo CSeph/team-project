@@ -8,6 +8,8 @@ public final class MovieDetailsOutputData {
   private final Movie movie;
 
   /**
+   * Creates an output object containing the selected movie.
+   *
    * @param movie immutable movie supplied by a provider or use case
    * @throws NullPointerException if movie is null
    */
@@ -16,6 +18,8 @@ public final class MovieDetailsOutputData {
   }
 
   /**
+   * Returns the movie retrieved by the details interactor.
+   *
    * @return immutable movie returned by the details interactor
    */
   public Movie getMovie() {

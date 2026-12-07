@@ -12,7 +12,10 @@ public class LoginViewModel {
 
   private LoginState state = new LoginState();
 
+  private boolean resetRequested = false;
+
   // Getter
+
   public LoginState getState() {
     return this.state;
   }
@@ -42,5 +45,20 @@ public class LoginViewModel {
     for (LoginViewModelListener listener : listeners) {
       listener.stateChanged();
     }
+  }
+
+  /** Requests that the view reset its fields. */
+  public void requestReset() {
+    resetRequested = true;
+    notifyStateChanged();
+  }
+
+  public boolean isResetRequested() {
+    return resetRequested;
+  }
+
+  /** Clears the pending reset request. */
+  public void clearResetRequest() {
+    resetRequested = false;
   }
 }
