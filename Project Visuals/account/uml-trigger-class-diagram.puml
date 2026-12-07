@@ -1,4 +1,3 @@
-
 @startuml
 skinparam dpi 100
 skinparam classAttributeIconSize 0
@@ -24,12 +23,6 @@ title Account Management - Use Cases 1-3 (Selected Members)
 ' Use Case 2 - Login to an Account
 ' Use Case 3 - Edit Trigger Profile Settings
 '
-' Logout is a related account action, but is documented under
-' the Profile Overview use case rather than Use Case 1-3.
-'
-' Selected account classes and members are shown.
-' Profile picture saving uses local storage, not Supabase Storage.
-
 ' =====================================================
 ' FRAMEWORKS & DRIVERS - VIEWS
 ' =====================================================
@@ -37,35 +30,58 @@ title Account Management - Use Cases 1-3 (Selected Members)
 package "Frameworks & Drivers\nSwing - Views" as Views #E8F4FA {
 
   class SignupView {
-    - viewModel: SignupViewModel
+    - signupViewModel: SignupViewModel
+    - usernameInputField: JTextField
+    - passwordInputField: JPasswordField
+    - repeatPasswordInputField: JPasswordField
     - signupController: SignupController
-    + SignupView(viewModel: SignupViewModel)
-    + setSignupController(controller: SignupController): void
-    + actionPerformed(event: ActionEvent): void
-    + stateChanged(): void
-  }
-
-  class LoginView {
-    - viewModel: LoginViewModel
     - loginController: LoginController
-    + LoginView(viewModel: LoginViewModel)
-    + setLoginController(controller: LoginController): void
-    + actionPerformed(event: ActionEvent): void
+    - signUp: JButton
+    - toLogin: JButton
+    - usernameErrorLabel: JLabel
+    - passwordErrorLabel: JLabel
+    - repeatPasswordErrorLabel: JLabel
+    + actionPerformed(evt: ActionEvent): void
     + stateChanged(): void
+    + setSignupController(controller: SignupController): void
+    + setLoginController(controller: LoginController): void
+    + resetFields(): void
   }
-
+  class LoginView {
+    - loginViewModel: LoginViewModel
+    - usernameInputField: JTextField
+    - passwordInputField: JPasswordField
+    - loginErrorLabel: JLabel
+    - logIn: JButton
+    - signUp: JButton
+    - loginController: LoginController
+    + actionPerformed(evt: ActionEvent): void
+    + stateChanged(): void
+    + setLoginController(loginController: LoginController): void
+    + resetFields(): void
+  }
   class EditTriggerProfileView {
     - viewModel: EditTriggerProfileViewModel
     - loginController: LoginController
     - controller: EditTriggerProfileController
-    + EditTriggerProfileView(viewModel: EditTriggerProfileViewModel)
+    - usernameField: JTextField
+    - newPasswordField: JPasswordField
+    - confirmPasswordField: JPasswordField
+    - selectedProfilePicture: File
+    - displayedUsername: String
+    - displayedProfilePicturePath: String
+    - displayedTriggerProfile: TriggerProfile
+    - currentPage: int
+    - lastQuery: String
+    - autoDetectedNames: Set<String>
+    - editors: Map<TriggerCategory, TriggerEditor>
+    - cancelAction: Runnable
     + setController(controller: EditTriggerProfileController): void
-    + loadPreferences(): void
-    + savePreferences(): void
-    + discardChanges(): void
+    + setLoginController(controller: LoginController): void
+    + setCancelAction(cancelAction: Runnable): void
     + stateChanged(): void
+    + setAutoDetectedCategoryNames(names: Set<String>): void
   }
-
 }
 
 ' =====================================================
@@ -90,7 +106,7 @@ package "Interface Adapters\nRequest" as Request #E8F5E9 {
   class EditTriggerProfileController {
     - interactor: EditTriggerProfileInputBoundary
     + loadPreferences(): void
-    + savePreferences(currentUsername: String, newUsername: String, newPassword: String, selectedProfilePicturePath: String, triggerProfile: TriggerProfile): void
+    + savePreferences(inputData: EditTriggerProfileInputData): void
   }
 
   class ChangePasswordController {
@@ -106,27 +122,92 @@ package "Interface Adapters\nRequest" as Request #E8F5E9 {
 package "Interface Adapters\nPresentation" as Presentation #E8F5E9 {
 
   class SignupPresenter {
+    - signupViewModel: SignupViewModel
+    - viewManagerModel: ViewManagerModel
+    + prepareSuccessView(response: SignupOutputData): void
+    + prepareFailView(error: String): void
+    + prepareFailView(error: String, field: SignupField): void
+    + switchToLoginView(): void
   }
 
   class SignupViewModel {
+    {static} + TITLE_LABEL: String
+    {static} + USERNAME_LABEL: String
+    {static} + PASSWORD_LABEL: String
+    {static} + REPEAT_PASSWORD_LABEL: String
+    {static} + SIGNUP_BUTTON_LABEL: String
+    {static} + TO_LOGIN_BUTTON_LABEL: String
+    {static} + VIEW_NAME: String
+    - listeners: List<SignupViewModelListener>
+    - state: SignupState
+    - resetRequested: boolean
+    + getState(): SignupState
+    + setState(state: SignupState): void
+    + addListener(listener: SignupViewModelListener): void
+    + notifyStateChanged(): void
+    + requestReset(): void
+    + isResetRequested(): boolean
+    + clearResetRequest(): void
   }
 
   class LoginPresenter {
+    - loginViewModel: LoginViewModel
+    - loggedInViewModel: LoggedInViewModel
+    - viewManagerModel: ViewManagerModel
+    + prepareSuccessView(response: LoginOutputData): void
+    + prepareFailView(error: String): void
+    + switchToSignupView(): void
+    + switchToSearchMovieView(): void
   }
 
   class LoginViewModel {
+    {static} + VIEW_NAME: String
+    - listeners: List<LoginViewModelListener>
+    - state: LoginState
+    - resetRequested: boolean
+    + getState(): LoginState
+    + setState(state: LoginState): void
+    + addListener(listener: LoginViewModelListener): void
+    + notifyStateChanged(): void
+    + requestReset(): void
+    + isResetRequested(): boolean
+    + clearResetRequest(): void
   }
 
   class EditTriggerProfilePresenter {
+    - viewModel: EditTriggerProfileViewModel
+    - viewSwitcher: ViewSwitcher
+    - refreshProfileOverview: Runnable
+    + prepareSuccessView(outputData: EditTriggerProfileOutputData): void
+    + prepareSaveSuccessView(): void
+    + prepareFailView(errorMessage: String): void
   }
 
   class EditTriggerProfileViewModel {
+    {static} + VIEW_NAME: String
+    - listeners: List<EditTriggerProfileViewModelListener>
+    - state: EditTriggerProfileState
+    + getState(): EditTriggerProfileState
+    + setState(state: EditTriggerProfileState): void
+    + addListener(listener: EditTriggerProfileViewModelListener): void
+    + notifyStateChanged(): void
   }
 
   class ChangePasswordPresenter {
+    - loggedInViewModel: LoggedInViewModel
+    + prepareSuccessView(outputData: ChangePasswordOutputData): void
+    + prepareFailView(error: String): void
   }
 
   class LoggedInViewModel {
+    {static} + VIEW_NAME: String
+    - listeners: List<LoggedInViewModelListener>
+    - state: LoggedInState
+    + getState(): LoggedInState
+    + setState(state: LoggedInState): void
+    + addListener(listener: LoggedInViewModelListener): void
+    + notifyStateChanged(): void
+    + notifyPasswordChangeUpdate(): void
   }
 }
 
@@ -142,11 +223,14 @@ package "Application Business Rules\nuse_case.account" as Application #FFF0DA {
 
   interface SignupInputBoundary {
     + execute(inputData: SignupInputData): void
+    + switchToLoginView(): void
   }
 
   interface SignupOutputBoundary {
     + prepareSuccessView(outputData: SignupOutputData): void
     + prepareFailView(message: String): void
+    + prepareFailView(message: String, field: SignupField): void
+    + switchToLoginView(): void
   }
 
   interface SignupUserDataAccessInterface {
@@ -159,20 +243,31 @@ package "Application Business Rules\nuse_case.account" as Application #FFF0DA {
     + execute(inputData: SignupInputData): void
   }
 
-  class SignupInputData
-  class SignupOutputData
-
+  class SignupInputData {
+    - username: String
+    - password: String
+    - repeatPassword: String
+    + getRepeatPassword(): String
+  }
+  class SignupOutputData {
+    - username: String
+    + getUsername(): String
+  }
   ' -------------------------------
   ' USE CASE 2 - LOGIN
   ' -------------------------------
 
   interface LoginInputBoundary {
     + execute(inputData: LoginInputData): void
+    + switchToSignupView(): void
+    + switchToSearchMovieView(): void
   }
 
   interface LoginOutputBoundary {
     + prepareSuccessView(outputData: LoginOutputData): void
     + prepareFailView(message: String): void
+    + switchToSignupView(): void
+    + switchToSearchMovieView(): void
   }
 
   interface LoginAuthenticationDataAccessInterface {
@@ -185,9 +280,14 @@ package "Application Business Rules\nuse_case.account" as Application #FFF0DA {
     + execute(inputData: LoginInputData): void
   }
 
-  class LoginInputData
-  class LoginOutputData
-
+  class LoginInputData {
+    - username: String
+    - password: String
+  }
+  class LoginOutputData {
+    - username: String
+    + getUsername(): String
+  }
   ' -------------------------------
   ' USE CASE 3 - EDIT TRIGGER PROFILE
   ' -------------------------------
@@ -199,11 +299,13 @@ package "Application Business Rules\nuse_case.account" as Application #FFF0DA {
 
   interface EditTriggerProfileOutputBoundary {
     + prepareSuccessView(outputData: EditTriggerProfileOutputData)
+    + prepareSaveSuccessView(): void
     + prepareFailView(message: String)
   }
 
   interface TriggerProfileDataAccessInterface {
     + getCurrentUsername(): String
+    + getAvailableTriggerCategories(): List<TriggerCategory>
     + getTriggerProfile(username: String): TriggerProfile
     + saveTriggerProfile(username: String, triggerProfile: TriggerProfile)
     + saveAccountSettings(...)
@@ -216,9 +318,26 @@ package "Application Business Rules\nuse_case.account" as Application #FFF0DA {
     + savePreferences(inputData: EditTriggerProfileInputData)
   }
 
-  class EditTriggerProfileInputData
-  class EditTriggerProfileOutputData
-
+  class EditTriggerProfileInputData {
+    - currentUsername: String
+    - newUsername: String
+    - newPassword: String
+    - selectedProfilePicturePath: String
+    - triggerProfile: TriggerProfile
+    + getCurrentUsername(): String
+    + getNewUsername(): String
+    + getNewPassword(): String
+    + getSelectedProfilePicturePath(): String
+    + getTriggerProfile(): TriggerProfile
+  }
+  class EditTriggerProfileOutputData {
+    - availableTriggers: List<TriggerCategory>
+    - triggerProfile: TriggerProfile
+    - username: String
+    + getAvailableTriggers(): List<TriggerCategory>
+    + getTriggerProfile(): TriggerProfile
+    + getUsername(): String
+  }
   ' -------------------------------
   ' RELATED PASSWORD CHANGE
   ' -------------------------------
@@ -375,12 +494,18 @@ package "Enterprise Business Rules\nentity" as Enterprise #FFF8D5 {
     - accountCreated: LocalDateTime
     - numLikes: int
     - numMovieRatings: int
-    - preferences: Map
+    - preferences: Map<TriggerCategory, TriggerPreference>
+    + getAccountCreated(): LocalDateTime
+    + getNumLikes(): int
+    + getNumMovieRatings(): int
     + getPreference(category: TriggerCategory): TriggerPreference
-    + getPreferences(): Map
-    + addPreference(category, preference)
-    + removePreference(category)
-    + setPreferences(preferences)
+    + getPreferences(): Map<TriggerCategory, TriggerPreference>
+    + setPreferences(newPreferences: Map<TriggerCategory, TriggerPreference>): void
+    + removePreference(category: TriggerCategory): void
+    + addPreference(category: TriggerCategory, preference: TriggerPreference): void
+    + hasPreference(category: TriggerCategory): boolean
+    + increaseLikes(): void
+    + increaseMovieRatings(numMovieRatings: int): void
   }
 
   class TriggerPreference {
@@ -392,10 +517,23 @@ package "Enterprise Business Rules\nentity" as Enterprise #FFF8D5 {
     + getSeverityThreshold(): SeverityThreshold
     + getWarningResponse(): WarningResponse
     + isSelected(): boolean
-    + selected()
+    + selected(): void
   }
 
-  class TriggerCategory
+  class TriggerCategory {
+    {static} + OTHER: TriggerCategory
+    - name: String
+    - displayName: String
+    - description: String
+    + community(name: String, description: String): TriggerCategory
+    + isCommunityCreated(): boolean
+    + getDescription(): String
+    + getName(): String
+    + getDisplayName(): String
+    + equals(o: Object): boolean
+    + hashCode(): int
+    + toString(): String
+  }
   enum SeverityThreshold
   enum WarningResponse
 }
@@ -541,12 +679,4 @@ EditTriggerProfileInteractor ..> EditTriggerProfileOutputData
 ChangePasswordController ..> ChangePasswordInputData
 ChangePasswordInteractor ..> ChangePasswordOutputData
 
-' =====================================================
-' NOTES
-' =====================================================
-
-note bottom of LoginView
-  Represents the screen shown
-  when a user is not logged in.
-end note
 @enduml
