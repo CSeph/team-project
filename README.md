@@ -38,10 +38,11 @@ The readme should include information such as:
 - As a user, I want to review an individual user-submitted report so that I can help improve the warning's accuracy.
 - As a user, I want to filter the timeline by multiple trigger types, starting from my saved profile choices, so I can focus on warnings that matter to me.
 ### _Emirhan_
-- As a user, I want to upload subtitle files for my movies so that the app can create the trigger warnings I need.
-- As a user, I want to be able to see when each trigger warning start and end, so that I can skip or prepare myself.
-- As a user, I want to be able to see a confidence score for the trigger warnings, to see how reliable each of them is.
-- As a user, I want to select which trigger warning that I want to accept or reject.
+- As a user, I want to upload a subtitle file for a movie so that the app can find the triggers I selected in my profile.
+- As a user, I want to see when each potential trigger starts and ends so that I can skip it or prepare myself.
+- As a user, I want to see a confidence score for each potential trigger so that I know how reliable it is.
+- As a user, I want to accept or reject each potential trigger so that false matches are ignored and only the accepted ones are saved as warnings for other users.
+- As a user, I want the preview to pause before a trigger and let me watch, skip, or mute it so that I am not caught off guard.
 ### _Toby_
 - As a user, I want to view the details about the media presented to me so I can know if it fits my preferences
 - As a user, I want to be able to quickly navigate to media that I previously found interesting
@@ -386,40 +387,53 @@ The displayed consolidation score reflects report count, agreement between repor
 
 ### Use Case 11: Analyze Uploaded Subtitles
 
-**Primary actor: User wanting to see the trigger warnings**
+**Primary actor:** A user who wants to know where triggers occur in a movie.
 
 **Preconditions:**
-- The user has a subtitle file (SRT) for the media
-- The user has selected the categories of triggers they want in their profile
+- The user has an SRT subtitle file for the movie.
+- To save warnings, the user is signed in and opened Analyze from a movie's details page.
 
+**Trigger:** The user selects **Analyze subtitles** on a movie's details page (or **Upload** from Explore) and chooses an SRT file.
 
-**Trigger:** The user uploads the subtitle file for analyze.
-
-**Success outcome:** The system displays the potential triggers according to the user's selected triggers, 
-with their categories, timestamps, confidence score, and the ability to accept or reject.
+**Success outcome:** The user sees the potential triggers for their selected categories, with timestamps and confidence scores, can preview the movie's captions with pauses before triggers, and saves the accepted triggers as community warnings for the movie.
 
 **Main success scenario:**
-1. The user uploads an SRT subtitle file.
+1. The user chooses an SRT subtitle file and selects **Analyze**.
 2. The system parses the file into timestamped caption segments.
-3. The system retrieves the user's selected triggers.
-4. The system checks each caption segment for the user's selected triggers.
-5. The system displays the potential triggers in time order, marked as potential rather than guaranteed.
-6. The user accepts or rejects each potential trigger.
-7. The system keeps the accepted triggers as warnings for the media.
-
+3. The system retrieves the user's selected trigger categories and their warning responses (show warning, skip, or mute) from their profile.
+4. The system checks each caption segment for the selected categories and gives each match a confidence score.
+5. The system displays the potential triggers in time order with start and end times, category, caption, matched word, confidence, and the user's warning response, marked as potential rather than guaranteed.
+6. The user reviews the triggers in the **Playback Preview**, which pauses before each trigger according to the user's warning response.
+7. The user accepts or rejects each potential trigger (all are accepted by default); rejected triggers are ignored in the preview.
+8. The user selects **Save accepted warnings**.
+9. The system saves the accepted triggers as community warnings for the movie, where other users can see them.
 
 **Extensions:**
 - **1a.** The file cannot be read.
-  1. The system informs the user that the file could not be opened.
-  2. The user can upload another file.
-- **2a.** The file is not a valid SRT file (e.g., malformed timestamps).
-  1. The system informs the user that the file format is invalid or not supported.
-  2. The use case ends.
-- **3a.** The user has not selected any triggers.
-  1. The system checks for all available trigger categories instead.
+  1. The system shows "Could not open the file" and the user can choose another file.
+- **2a.** The file is not a valid SRT file (e.g., malformed timestamps) or has no captions.
+  1. The system informs the user that the file is invalid and the use case ends.
+- **3a.** The user has not selected any trigger categories.
+  1. The system checks all available categories instead.
 - **4a.** No potential triggers are found.
-  1. The system informs the user that no potential triggers were found.
-  2. The use case ends.
+  1. The system shows "No potential triggers were found." and the use case ends.
+- **6a.** The trigger's response is **show warning**.
+  1. The preview pauses before it and offers **Watch**, **Skip**, **Mute**, or **Not a trigger**.
+- **6b.** The trigger's response is **skip**.
+  1. The preview pauses and offers **Skip** (default), **Watch anyway**, or **Not a trigger**.
+- **6c.** The trigger's response is **mute**.
+  1. The preview does not pause and hides that caption.
+- **6d.** The user selects **Not a trigger**.
+  1. The system rejects that trigger (continue with step 7).
+- **8a.** No movie is selected, or the results belong to a different movie.
+  1. Saving is disabled until the current movie's subtitles are analyzed.
+- **8b.** The user is not signed in.
+  1. The system shows "Sign in to save warnings."
+- **8c.** No triggers are accepted.
+  1. The system shows "Accept at least one trigger first."
+- **9a.** Saving fails partway (e.g., network error).
+  1. The system reports how many warnings could not be saved.
+  2. The user selects **Save** again; only the remaining warnings are saved, and none are saved twice.
 
 ## 6) Wenxiao — Submit a New Trigger & Review Form
 

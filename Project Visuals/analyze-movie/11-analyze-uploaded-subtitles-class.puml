@@ -1,0 +1,210 @@
+@startuml
+skinparam dpi 100
+skinparam classAttributeIconSize 0
+skinparam nodesep 30
+skinparam ranksep 50
+skinparam packageStyle rectangle
+skinparam package {
+  FontColor black
+  BorderColor white
+  TitleAlignment right
+}
+skinparam class {
+  BackgroundColor white
+  FontColor black
+  BorderColor black
+}
+hide empty members
+left to right direction
+
+title Use Case 11 - Analyze Uploaded Subtitles (Selected Members)
+
+package "Frameworks & Drivers" as FD #E8F4FA {
+  class AnalyzeView {
+    - viewModel: AnalyzeViewModel
+    - movieId: String
+    + setMovie(id: String, title: String): void
+    + setAnalyzeController(controller: AnalyzeController): void
+    + setSaveDetectionsController(controller: SaveDetectionsController): void
+  }
+  class PlaybackPanel {
+    + updateTimeline(timeline: PlaybackTimeline): void
+  }
+  class SrtCaptionSource {
+    + load(path: String): List<CaptionSegment>
+  }
+  class CurrentUserSelectedTriggersDataAccessObject {
+    + getSelectedTriggers(): List<TriggerCategory>
+    + getWarningResponses(): Map<TriggerCategory, WarningResponse>
+  }
+  class InMemoryAnalysisResultsDataAccessObject
+  class SupabaseDetectionWarningDataAccessObject {
+    + getCurrentUserId(): String
+    + saveWarning(warning: TriggerWarning): void
+  }
+}
+
+package "Interface Adapters" as IA #E8F5E9 {
+  class AnalyzeController {
+    + execute(filePath: String, categories: List<TriggerCategory>, mediaId: String): void
+  }
+  class SaveDetectionsController {
+    + execute(mediaId: String, acceptedRows: List<Integer>): void
+  }
+  class AnalyzePresenter {
+    + prepareSuccessView(outputData: AnalyzeOutputData): void
+    + prepareFailView(errorMessage: String): void
+  }
+  class SaveDetectionsPresenter {
+    + prepareSuccessView(savedCount: int): void
+    + prepareFailView(errorMessage: String): void
+  }
+  class AnalyzeViewModel {
+    + getState(): AnalyzeState
+    + setState(state: AnalyzeState): void
+    + notifyStateChanged(): void
+  }
+  class AnalyzeState {
+    - rows: List<DetectionRow>
+    - timeline: PlaybackTimeline
+    - analyzedMediaId: String
+    - message: String
+    - saveMessage: String
+  }
+  class PlaybackTimeline {
+    + withRejected(rejected: Set<Integer>): PlaybackTimeline
+    + withDecision(itemIndex: int, action: Action): PlaybackTimeline
+    + nextPrompt(fromMillis: long, toMillis: long): Prompt
+    + frameAt(millis: long): PlaybackFrame
+  }
+}
+
+package "Application Business Rules" as UC #FDF3E1 {
+  interface AnalyzeInputBoundary {
+    + execute(inputData: AnalyzeInputData): void
+  }
+  class AnalyzeInteractor {
+    + execute(inputData: AnalyzeInputData): void
+  }
+  interface AnalyzeOutputBoundary {
+    + prepareSuccessView(outputData: AnalyzeOutputData): void
+    + prepareFailView(errorMessage: String): void
+  }
+  class AnalyzeInputData {
+    - filePath: String
+    - selectedCategories: List<TriggerCategory>
+    - mediaId: String
+  }
+  class AnalyzeOutputData {
+    - detections: List<TriggerDetection>
+    - warningResponses: Map<TriggerCategory, WarningResponse>
+    - segments: List<CaptionSegment>
+    - mediaId: String
+  }
+  interface CaptionSource {
+    + load(path: String): List<CaptionSegment>
+  }
+  interface TriggerDetector {
+    + detect(segments: List<CaptionSegment>): List<TriggerDetection>
+  }
+  interface SelectedTriggersDataAccessInterface {
+    + getSelectedTriggers(): List<TriggerCategory>
+    + getWarningResponses(): Map<TriggerCategory, WarningResponse>
+  }
+  interface AnalysisResultsDataAccessInterface {
+    + saveLatest(mediaId: String, detections: List<TriggerDetection>): void
+    + getLatest(): List<TriggerDetection>
+    + getLatestMediaId(): String
+    + markSaved(index: int): void
+    + isSaved(index: int): boolean
+    + getWarningId(index: int): String
+    + setWarningId(index: int, warningId: String): void
+  }
+  interface SaveDetectionsInputBoundary {
+    + execute(inputData: SaveDetectionsInputData): void
+  }
+  class SaveDetectionsInteractor {
+    + execute(inputData: SaveDetectionsInputData): void
+  }
+  interface SaveDetectionsOutputBoundary {
+    + prepareSuccessView(savedCount: int): void
+    + prepareFailView(errorMessage: String): void
+  }
+  class SaveDetectionsInputData {
+    - mediaId: String
+    - acceptedIndexes: List<Integer>
+  }
+  interface SaveDetectionsDataAccessInterface {
+    + getCurrentUserId(): String
+    + saveWarning(warning: TriggerWarning): void
+  }
+  class KeywordTriggerDetector {
+    - lexicon: Map<TriggerCategory, List<String>>
+    - scorer: ConfidenceScorer
+    + detect(segments: List<CaptionSegment>): List<TriggerDetection>
+  }
+  interface ConfidenceScorer {
+    + score(matchedTerms: List<String>, captionText: String): double
+  }
+  class HeuristicConfidenceScorer {
+    + score(matchedTerms: List<String>, captionText: String): double
+  }
+}
+
+package "Enterprise Business Rules" as EN #FBE9E7 {
+  class CaptionSegment {
+    - startMillis: long
+    - endMillis: long
+    - text: String
+  }
+  class TriggerDetection {
+    - category: TriggerCategory
+    - segment: CaptionSegment
+    - matchedTerm: String
+    - confidence: double
+  }
+  class TriggerCategory
+  class TriggerWarning
+}
+
+' implementations
+AnalyzeInteractor ..|> AnalyzeInputBoundary
+SaveDetectionsInteractor ..|> SaveDetectionsInputBoundary
+AnalyzePresenter ..|> AnalyzeOutputBoundary
+SaveDetectionsPresenter ..|> SaveDetectionsOutputBoundary
+KeywordTriggerDetector ..|> TriggerDetector
+HeuristicConfidenceScorer ..|> ConfidenceScorer
+SrtCaptionSource ..|> CaptionSource
+CurrentUserSelectedTriggersDataAccessObject ..|> SelectedTriggersDataAccessInterface
+InMemoryAnalysisResultsDataAccessObject ..|> AnalysisResultsDataAccessInterface
+SupabaseDetectionWarningDataAccessObject ..|> SaveDetectionsDataAccessInterface
+
+' dependencies
+AnalyzeView --> AnalyzeController
+AnalyzeView --> SaveDetectionsController
+AnalyzeView --> AnalyzeViewModel
+AnalyzeView *-- PlaybackPanel
+AnalyzeController --> AnalyzeInputBoundary
+SaveDetectionsController --> SaveDetectionsInputBoundary
+AnalyzePresenter --> AnalyzeViewModel
+SaveDetectionsPresenter --> AnalyzeViewModel
+AnalyzeViewModel *-- AnalyzeState
+AnalyzeState --> PlaybackTimeline
+AnalyzeInteractor --> CaptionSource
+AnalyzeInteractor --> TriggerDetector
+AnalyzeInteractor --> SelectedTriggersDataAccessInterface
+AnalyzeInteractor --> AnalysisResultsDataAccessInterface
+AnalyzeInteractor --> AnalyzeOutputBoundary
+SaveDetectionsInteractor --> AnalysisResultsDataAccessInterface
+SaveDetectionsInteractor --> SaveDetectionsDataAccessInterface
+SaveDetectionsInteractor --> SaveDetectionsOutputBoundary
+KeywordTriggerDetector --> ConfidenceScorer
+TriggerDetection --> CaptionSegment
+TriggerDetection --> TriggerCategory
+SaveDetectionsInteractor ..> TriggerWarning : creates
+
+' layout: stack layers top to bottom
+FD -[hidden]down- IA
+IA -[hidden]down- UC
+UC -[hidden]down- EN
+@enduml
