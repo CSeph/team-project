@@ -146,13 +146,14 @@ public final class TriggerWarning {
   }
 
   /**
-   * Checks whether the timestamps can be stored on a warning. Both may be null for an entire-movie
-   * warning. Otherwise, the start must be nonnegative and the end must be at or after the start.
-   * The submission form applies a stricter rule and requires the end to be after the start.
+   * Checks whether the timestamps are valid for a warning entity. Both may be null for an
+   * entire-movie warning. Otherwise, the start must be nonnegative and the end must be at or after
+   * the start. The submission form applies a stricter rule and requires the end to be after the
+   * start.
    *
    * @param startSeconds start timestamp in seconds, or null for the entire movie
    * @param endSeconds end timestamp in seconds, or null for the entire movie
-   * @return whether the timestamps represent a valid stored range
+   * @return whether the timestamps represent a valid range for a warning entity
    */
   public static boolean isValidTimeRange(Integer startSeconds, Integer endSeconds) {
     if (startSeconds == null || endSeconds == null) {
@@ -199,10 +200,12 @@ public final class TriggerWarning {
     return category;
   }
 
+  /** Returns the start time in seconds, or null for an entire-movie warning. */
   public Integer getStartSeconds() {
     return startSeconds;
   }
 
+  /** Returns the end time in seconds, or null for an entire-movie warning. */
   public Integer getEndSeconds() {
     return endSeconds;
   }
