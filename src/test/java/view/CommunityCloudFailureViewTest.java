@@ -151,12 +151,11 @@ class CommunityCloudFailureViewTest {
                   "Previously loaded warning",
                   SeverityThreshold.LOW));
           final CommunityWarningsView view = open(store);
-          assertFalse(hasVisibleButton(view, "View warning details"));
           store.failReads = true;
           view.openReviewForm("second");
           find(view, JLabel.class, label -> label.getText().contains("could not be loaded"));
           assertFalse(hasVisibleButton(view, "Back to warning"));
-          assertFalse(hasVisibleButton(view, "View warning details"));
+          assertFalse(hasEnabledButton(view, "View warning details"));
         });
   }
 
@@ -189,6 +188,13 @@ class CommunityCloudFailureViewTest {
 
   private static JButton button(Container root, String caption) {
     return find(root, JButton.class, value -> caption.equals(value.getText()));
+  }
+
+  private static boolean hasEnabledButton(Container root, String caption) {
+    return visible(root)
+        .filter(JButton.class::isInstance)
+        .map(JButton.class::cast)
+        .anyMatch(value -> caption.equals(value.getText()) && value.isEnabled());
   }
 
   private static boolean hasVisibleButton(Container root, String caption) {

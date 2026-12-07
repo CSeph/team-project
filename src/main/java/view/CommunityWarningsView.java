@@ -557,6 +557,9 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     try {
       items = queries.findWarningsByMediaId(movieId);
     } catch (RuntimeException exception) {
+      // Never leave an outdated warning selected that could still be opened.
+      warnings.setListData(new TriggerWarning[0]);
+      openReview.setEnabled(false);
       prepareFailView("Community warnings could not be loaded. Reopen this page to retry.");
       return false;
     }

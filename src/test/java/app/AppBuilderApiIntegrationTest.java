@@ -231,12 +231,15 @@ class AppBuilderApiIntegrationTest {
   }
 
   private void assertMovieSearchAndDetailsOnly() {
-    assertEquals(3, cloud.movieRequests().size());
+    // Search, details and ratings for the page, then the timeline reloads the provider reports.
+    assertEquals(5, cloud.movieRequests().size());
     for (java.net.URI request : cloud.movieRequests()) {
       assertEquals("/functions/v1/movie-api", request.getPath());
     }
     assertEquals("action=search&query=Cloud+Fixture", cloud.movieRequests().get(0).getRawQuery());
     assertEquals("action=details&id=90001", cloud.movieRequests().get(1).getRawQuery());
     assertEquals("action=ratings&id=90001", cloud.movieRequests().get(2).getRawQuery());
+    assertEquals("action=details&id=90001", cloud.movieRequests().get(3).getRawQuery());
+    assertEquals("action=ratings&id=90001", cloud.movieRequests().get(4).getRawQuery());
   }
 }

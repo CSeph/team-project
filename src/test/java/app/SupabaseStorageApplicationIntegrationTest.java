@@ -354,7 +354,8 @@ class SupabaseStorageApplicationIntegrationTest {
       } else if ("/rest/v1/community_trigger_categories".equals(path)) {
         owner(exchange);
         final JSONArray categories = new JSONArray();
-        for (String name : List.of("death", "guns", "self_harm", "substance_use")) {
+        for (String name :
+            List.of("blood", "death", "guns", "self_harm", "spiders", "substance_use")) {
           categories.put(
               new JSONObject()
                   .put("name", name)
@@ -366,6 +367,11 @@ class SupabaseStorageApplicationIntegrationTest {
         assertEquals("POST", exchange.getRequestMethod());
         assertEquals(warnings.get(0).getString("id"), body.getString("report_id"));
         respond(exchange, 200, Boolean.toString(ALICE.equals(owner(exchange))));
+      } else if ("/rest/v1/community_warning_reviews".equals(path)
+          && "GET".equals(exchange.getRequestMethod())) {
+        // The timeline and in-page details read existing reviews for any signed-in user.
+        owner(exchange);
+        respond(exchange, 200, "[]");
       } else if ("/rest/v1/community_warning_reviews".equals(path)) {
         assertEquals(BOB, owner(exchange));
         assertEquals("POST", exchange.getRequestMethod());
@@ -420,14 +426,6 @@ class SupabaseStorageApplicationIntegrationTest {
         } else {
           assertEquals("POST", exchange.getRequestMethod());
           assertNotNull(batch);
-          respond(exchange, 201, "");
-        }
-      } else if ("/rest/v1/community_warning_reviews".equals(path)) {
-        owner(exchange);
-        if ("GET".equals(exchange.getRequestMethod())) {
-          respond(exchange, 200, "[]");
-        } else {
-          assertEquals("POST", exchange.getRequestMethod());
           respond(exchange, 201, "");
         }
       } else {
@@ -557,8 +555,8 @@ class SupabaseStorageApplicationIntegrationTest {
 
   private void warningRequest(HttpExchange exchange, JSONObject body, Map<String, String> query)
       throws IOException {
-    final String owner = owner(exchange);
     if ("POST".equals(exchange.getRequestMethod())) {
+      final String owner = owner(exchange);
       warningWrites.incrementAndGet();
       assertEquals(MOVIE_ID, body.getString("media_id"));
       assertEquals("violence", body.getString("category_name"));
@@ -693,7 +691,7 @@ class SupabaseStorageApplicationIntegrationTest {
             saveMovie(application, "write-failures".equals(args[0]));
             if (bob) {
               SwingUtilities.invokeAndWait(
-                  () -> named(application, "communityWarningsButton", JButton.class).doClick());
+                  () -> named(application, "addTriggerWarningButton", JButton.class).doClick());
               final CommunityWarningsView community =
                   first(application, CommunityWarningsView.class);
               assertTrue(all(community, JList.class).get(0).getModel().getSize() == 1);
@@ -1099,20 +1097,18 @@ class SupabaseStorageApplicationIntegrationTest {
         SwingUtilities.invokeAndWait(
             () -> {
               assertTrue(labels(community).contains("Trigger warning submitted successfully."));
-              assertTrue(all(community, JList.class).isEmpty());
-              assertTrue(
-                  all(community, JButton.class).stream()
-                      .noneMatch(value -> value.getText().contains("Review")));
+              assertAuthorCannotReview(community);
               button(community.getParent().getParent(), "Back to movie details").doClick();
-              named(application, "communityWarningsButton", JButton.class).doClick();
-              final CommunityWarningsView reopened =
-                  first(application, CommunityWarningsView.class);
-              assertTrue(all(reopened, JList.class).isEmpty());
-              assertTrue(
-                  all(reopened, JButton.class).stream()
-                      .noneMatch(value -> value.getText().contains("Review")));
             });
       }
+    }
+
+    /** The in-page review form is present, but an author can never submit a review of their own. */
+    private static void assertAuthorCannotReview(CommunityWarningsView view) {
+      assertTrue(
+          all(view, JButton.class).stream()
+              .filter(value -> value.getText().equals("Submit review"))
+              .noneMatch(JButton::isEnabled));
     }
 
     private static void signOut(JPanel application) throws Exception {
