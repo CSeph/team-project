@@ -1,3 +1,4 @@
+
 @startuml
 skinparam dpi 100
 skinparam classAttributeIconSize 0
@@ -35,11 +36,35 @@ title Account Management - Use Cases 1-3 (Selected Members)
 
 package "Frameworks & Drivers\nSwing - Views" as Views #E8F4FA {
 
-  class SignupView
+  class SignupView {
+    - viewModel: SignupViewModel
+    - signupController: SignupController
+    + SignupView(viewModel: SignupViewModel)
+    + setSignupController(controller: SignupController): void
+    + actionPerformed(event: ActionEvent): void
+    + stateChanged(): void
+  }
 
-  class LoginView
+  class LoginView {
+    - viewModel: LoginViewModel
+    - loginController: LoginController
+    + LoginView(viewModel: LoginViewModel)
+    + setLoginController(controller: LoginController): void
+    + actionPerformed(event: ActionEvent): void
+    + stateChanged(): void
+  }
 
-  class EditTriggerProfileView
+  class EditTriggerProfileView {
+    - viewModel: EditTriggerProfileViewModel
+    - loginController: LoginController
+    - controller: EditTriggerProfileController
+    + EditTriggerProfileView(viewModel: EditTriggerProfileViewModel)
+    + setController(controller: EditTriggerProfileController): void
+    + loadPreferences(): void
+    + savePreferences(): void
+    + discardChanges(): void
+    + stateChanged(): void
+  }
 
 }
 
@@ -65,7 +90,7 @@ package "Interface Adapters\nRequest" as Request #E8F5E9 {
   class EditTriggerProfileController {
     - interactor: EditTriggerProfileInputBoundary
     + loadPreferences(): void
-    + savePreferences(inputData: EditTriggerProfileInputData): void
+    + savePreferences(currentUsername: String, newUsername: String, newPassword: String, selectedProfilePicturePath: String, triggerProfile: TriggerProfile): void
   }
 
   class ChangePasswordController {
@@ -520,22 +545,8 @@ ChangePasswordInteractor ..> ChangePasswordOutputData
 ' NOTES
 ' =====================================================
 
-note bottom of LocalProfilePictureStore
-  Profile pictures are saved locally
-  in the profile_pictures directory.
-  This is not a Supabase Storage upload.
-end note
-
 note bottom of LoginView
   Represents the screen shown
   when a user is not logged in.
 end note
-
-legend bottom
-  <|..  Implements an interface
-  -->   Stored field reference / association
-  ..>   Uses, creates, or calls target
-  -[hidden]->  Layout-only relationship
-endlegend
-
 @enduml
