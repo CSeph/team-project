@@ -501,9 +501,9 @@ public class AppBuilder {
     final TimelinePresenter timelinePresenter = new TimelinePresenter(timelineViewModel);
     final SupabaseTimelineDataAccess timelineDataAccess =
         new SupabaseTimelineDataAccess(
-            SupabaseConfig.SUPABASE_URL,
-            SupabaseConfig.SUPABASE_KEY,
+            new SupabaseHttpClient(SupabaseConfig.SUPABASE_URL, SupabaseConfig.SUPABASE_KEY),
             new RuleBasedTriggerCategoryMapper(triggerProfiles.getAvailableTriggerCategories()),
+            movies.detailsSource(),
             this::timelineAccessToken,
             supabaseAuthDataAccessObject::getCurrentUserId);
     final ViewTimelineInteractor timelineInteractor =

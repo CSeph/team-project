@@ -60,6 +60,7 @@ import javax.swing.event.DocumentListener;
 public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
   private static final int GAP = 12;
   private static final Color TIMELINE_COLOR = new Color(118, 129, 145);
+  private static final int FILTER_HEIGHT = 34;
 
   private final TimelineViewModel viewModel;
   private final TimelineController timelineController;
@@ -89,6 +90,8 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
   private final JButton providerNext = new JButton("›");
   private final JButton toggleUntimed = new JButton("Hide");
   private String knownMediaId = "";
+  // Set by every fresh load so the next result re-applies the signed-in user's profile filter.
+  private volatile boolean resetFiltersOnNextResult;
   private String selectedTimeBound = "My profile";
   private boolean untimedExpanded = true;
   private boolean updatingFilters;
@@ -118,7 +121,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
                 + "more."));
     categoryFilterButton.setName("timelineWarningTypeFilter");
     categoryFilterButton.setFont(UiTheme.font(Font.PLAIN, 13f));
-    categoryFilterButton.setPreferredSize(new Dimension(132, 34));
+    categoryFilterButton.setPreferredSize(new Dimension(132, FILTER_HEIGHT));
     categoryFilterButton.addActionListener(event -> showCategoryPopup());
     UiTheme.flatButton(categoryFilterButton, UiTheme.NAVY, Color.WHITE);
     filtersPanel.add(categoryFilterButton);
@@ -127,7 +130,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
             "Minimum severity",
             "Show warnings at this severity or higher. Any severity includes every report."));
     severityFilter.setName("timelineSeverityFilter");
-    severityFilter.setPreferredSize(new Dimension(125, 34));
+    styleFilterControl(severityFilter, 125);
     severityFilter.addActionListener(
         event -> {
           if (!updatingFilters) {
@@ -142,12 +145,15 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
                 + "weighted middle, Widest covers all reports, and My profile follows your "
                 + "sensitivity."));
     timeBoundFilter.setName("timelineTimeBoundFilter");
-    timeBoundFilter.setPreferredSize(new Dimension(115, 34));
+    styleFilterControl(timeBoundFilter, 115);
     filtersPanel.add(timeBoundFilter);
     final JButton clearFilters = new JButton("Clear filters");
     clearFilters.setName("clearTimelineFilters");
     clearFilters.addActionListener(event -> clearFilters());
-    filtersPanel.add(UiTheme.flatButton(clearFilters, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT));
+    UiTheme.flatButton(clearFilters, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT);
+    clearFilters.setPreferredSize(
+        new Dimension(clearFilters.getPreferredSize().width, FILTER_HEIGHT));
+    filtersPanel.add(clearFilters);
     timeBoundFilter.addActionListener(
         event -> {
           if (!updatingFilters) {
@@ -228,7 +234,8 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
   static JLabel providerAttributionLabel() {
     final JLabel attribution =
         new JLabel(
-            "<html><a href='https://www.doesthedogdie.com'>Powered by DoesTheDogDie.com</a></html>");
+            "<html><a href='https://www.doesthedogdie.com'>Powered by"
+                + " DoesTheDogDie.com</a></html>");
     attribution.setName("doesTheDogDieAttribution");
     attribution.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     attribution.addMouseListener(
@@ -293,6 +300,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
 
   /** Loads the consolidated warnings for the selected movie. */
   public void showTimeline(String mediaId, String username) {
+    resetFiltersOnNextResult = true;
     timelineController.loadTimeline(mediaId, username);
   }
 
@@ -300,6 +308,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
   public void showAllWarnings() {
     final String mediaId = viewModel.getState().getMediaId();
     if (mediaId != null && !mediaId.isBlank()) {
+      resetFiltersOnNextResult = false;
       selectAllWarningTypes();
     }
   }
@@ -330,11 +339,18 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
       statusLabel.setText(warningSummary(state));
     }
 
+    final boolean loaded = !state.isLoading() && state.getErrorMessage() == null;
+    final boolean resetFilters = newMovie || (loaded && resetFiltersOnNextResult);
+    if (resetFilters && loaded) {
+      resetFiltersOnNextResult = false;
+    }
     if (newMovie) {
       knownMediaId = state.getMediaId();
       profileLocations.clear();
-      profileCategories = state.getActiveCategories();
       providerPage = 0;
+    }
+    if (resetFilters) {
+      profileCategories = state.getActiveCategories();
     }
     knownCategories.clear();
     knownCategories.addAll(TriggerCategoryCatalog.all());
@@ -350,7 +366,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
         applyTimeBound(warning);
       }
     }
-    if (newMovie) {
+    if (resetFilters) {
       selectedCategories.clear();
       if (!profileCategories.isEmpty()) {
         selectedCategories.addAll(profileCategories);
@@ -384,13 +400,26 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
 
     int sectionRow = 0;
     warningSections.add(sectionTitle("Timed triggers"), stackConstraints(sectionRow++, 0));
-    if (timed.isEmpty()) {
+    final int hidden = Math.max(0, state.getTotalWarningCount() - state.getWarnings().size());
+    if (loaded && hidden > 0) {
+      warningSections.add(hiddenWarningsHint(hidden), stackConstraints(sectionRow++, GAP));
+    }
+    if (loaded && state.getWarnings().isEmpty() && state.getTotalWarningCount() == 0) {
+      warningSections.add(
+          sectionMessage(
+              "<html>No one has reported a timed trigger for this movie yet, and Does the Dog"
+                  + " Die has no reports for it. Use \"+ Add trigger warning\" to add"
+                  + " the first one.</html>"),
+          stackConstraints(sectionRow++, 0));
+    } else if (timed.isEmpty()) {
       warningSections.add(
           sectionMessage("No timed triggers match these warning types."),
           stackConstraints(sectionRow++, 0));
     } else {
-      for (ConsolidatedTriggerWarning warning : timed) {
-        warningSections.add(timedWarning(warning), stackConstraints(sectionRow++, 0));
+      for (int index = 0; index < timed.size(); index++) {
+        warningSections.add(
+            timedWarning(timed.get(index), index == 0, index == timed.size() - 1),
+            stackConstraints(sectionRow++, 0));
       }
     }
 
@@ -454,7 +483,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     }
   }
 
-  private JPanel timedWarning(ConsolidatedTriggerWarning warning) {
+  private JPanel timedWarning(ConsolidatedTriggerWarning warning, boolean first, boolean last) {
     final JPanel row = new JPanel(new BorderLayout(8, 0));
     row.setAlignmentX(Component.LEFT_ALIGNMENT);
     row.setOpaque(false);
@@ -472,7 +501,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     time.setPreferredSize(timeSize);
     time.setMaximumSize(timeSize);
     rail.add(time, BorderLayout.WEST);
-    rail.add(new TimelineMarker(), BorderLayout.CENTER);
+    rail.add(new TimelineMarker(first, last), BorderLayout.CENTER);
     row.add(rail, BorderLayout.WEST);
     final JPanel cardSlot = new JPanel(new BorderLayout());
     cardSlot.setOpaque(false);
@@ -566,6 +595,32 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     return label;
   }
 
+  /** Tells the viewer that filters hide some reports, with one click to show them all. */
+  private JPanel hiddenWarningsHint(int hidden) {
+    final JPanel hint =
+        new UiTheme.RoundedPanel(new BorderLayout(GAP, 0), UiTheme.BLUE_SOFT, 12, 10);
+    hint.setName("hiddenWarningsHint");
+    final String source = profileCategories.isEmpty() ? "your filters" : "your profile filter";
+    hint.add(
+        UiTheme.label(
+            hidden + (hidden == 1 ? " warning is" : " warnings are") + " hidden by " + source + ".",
+            java.awt.Font.PLAIN,
+            13f,
+            UiTheme.BLUE_TEXT),
+        BorderLayout.CENTER);
+    final JButton showAll = new JButton("Show all");
+    showAll.setName("showAllWarnings");
+    showAll.addActionListener(
+        event -> {
+          updatingFilters = true;
+          severityFilter.setSelectedItem("Any severity");
+          updatingFilters = false;
+          selectAllWarningTypes();
+        });
+    hint.add(UiTheme.flatButton(showAll, UiTheme.CARD, UiTheme.BLUE), BorderLayout.EAST);
+    return hint;
+  }
+
   private static JLabel sectionMessage(String message) {
     final JLabel label = UiTheme.label(message, java.awt.Font.PLAIN, 13f, UiTheme.MUTED);
     label.setBorder(BorderFactory.createEmptyBorder(0, 8, 8, 8));
@@ -577,7 +632,20 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     label.setOpaque(false);
     label.add(UiTheme.label(title, java.awt.Font.PLAIN, 13f, UiTheme.TEXT));
     label.add(helpLabel(explanation));
-    return label;
+    // Same height as the controls, with the text vertically centred, so the row lines up.
+    final JPanel row = new JPanel(new java.awt.GridBagLayout());
+    row.setOpaque(false);
+    row.add(label);
+    row.setPreferredSize(new Dimension(label.getPreferredSize().width, FILTER_HEIGHT));
+    return row;
+  }
+
+  /** Gives every filter control the same height, font, and white face. */
+  private static void styleFilterControl(JComponent control, int width) {
+    control.setFont(UiTheme.font(Font.PLAIN, 13f));
+    control.setBackground(Color.WHITE);
+    control.setForeground(UiTheme.NAVY);
+    control.setPreferredSize(new Dimension(width, FILTER_HEIGHT));
   }
 
   private static JLabel helpLabel(String explanation) {
@@ -845,8 +913,14 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
         });
   }
 
+  /** One dot on the timeline; the line starts at the first dot and ends at the last one. */
   private static final class TimelineMarker extends JPanel {
-    private TimelineMarker() {
+    private final boolean first;
+    private final boolean last;
+
+    private TimelineMarker(boolean first, boolean last) {
+      this.first = first;
+      this.last = last;
       setOpaque(false);
       setPreferredSize(new java.awt.Dimension(22, 24));
     }
@@ -859,8 +933,12 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
       final int x = getWidth() / 2;
       final int center = 13;
       drawing.setColor(TIMELINE_COLOR);
-      drawing.drawLine(x, 0, x, center - 5);
-      drawing.drawLine(x, center + 5, x, getHeight());
+      if (!first) {
+        drawing.drawLine(x, 0, x, center - 5);
+      }
+      if (!last) {
+        drawing.drawLine(x, center + 5, x, getHeight());
+      }
       drawing.fillOval(x - 5, center - 5, 10, 10);
       drawing.dispose();
     }
