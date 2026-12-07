@@ -219,6 +219,11 @@
                                     <testInclude>**/CommunityWarningsViewTest.java</testInclude>
                                     <testInclude>**/SavedMoviesViewIntegrationTest.java</testInclude>
                                     <testInclude>**/MovieMetadataPanelIntegrationTest.java</testInclude>
+                                    <testInclude>**/SupabaseTimelineDataAccessTest.java</testInclude>
+                                    <testInclude>**/ReviewWarningInteractorTest.java</testInclude>
+                                    <testInclude>**/SmartWarningConsolidatorTest.java</testInclude>
+                                    <testInclude>**/ViewTimelineInteractorTest.java</testInclude>
+                                    <testInclude>**/ViewWarningDetailsInteractorTest.java</testInclude>
                                     <testInclude>**/SavedMoviesInteractorTest.java</testInclude>
                                     <testInclude>**/SupabaseConfigTest.java</testInclude>
                                     <testInclude>**/SupabaseStorageApplicationIntegrationTest.java</testInclude>
@@ -239,6 +244,11 @@
                                     <include>**/CommunityWarningsViewTest.java</include>
                                     <include>**/SavedMoviesViewIntegrationTest.java</include>
                                     <include>**/MovieMetadataPanelIntegrationTest.java</include>
+                                    <include>**/SupabaseTimelineDataAccessTest.java</include>
+                                    <include>**/ReviewWarningInteractorTest.java</include>
+                                    <include>**/SmartWarningConsolidatorTest.java</include>
+                                    <include>**/ViewTimelineInteractorTest.java</include>
+                                    <include>**/ViewWarningDetailsInteractorTest.java</include>
                                     <include>**/SavedMoviesInteractorTest.java</include>
                                     <include>**/SupabaseConfigTest.java</include>
                                     <include>**/SupabaseStorageApplicationIntegrationTest.java</include>

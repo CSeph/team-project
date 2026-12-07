@@ -3,6 +3,7 @@ package app;
 import data_access.InMemoryAnalysisResultsDataAccessObject;
 import data_access.SrtCaptionSource;
 import data_access.account.SupabaseSavedMoviesDataAccessObject;
+import data_access.account.TriggerPreferencesAdapter;
 import data_access.profile.CommunityActivitySummaries;
 import data_access.profile.CurrentUserSelectedTriggersDataAccessObject;
 import data_access.profile.InMemoryProfileDataAccessObject;
@@ -20,6 +21,8 @@ import data_access.supabase.SupabaseSession;
 import data_access.supabase.SupabaseSignupUserDataAccessObject;
 import data_access.supabase.SupabaseTriggerProfileDataAccessObject;
 import data_access.supabase.TriggerCategoryCatalog;
+import data_access.timeline.RuleBasedTriggerCategoryMapper;
+import data_access.timeline.SupabaseTimelineDataAccess;
 import data_access.trigger_warning.SupabaseCommunityWarningDataAccessObject;
 import data_access.trigger_warning.SupabaseDetectionWarningDataAccessObject;
 import detection.DefaultLexicon;
@@ -54,6 +57,12 @@ import interface_adapter.profile_overview.ProfileOverviewController;
 import interface_adapter.profile_overview.ProfileOverviewPresenter;
 import interface_adapter.profile_overview.ProfileOverviewViewModel;
 import interface_adapter.search_movie.SearchMovieViewModel;
+import interface_adapter.timeline.TimelineController;
+import interface_adapter.timeline.TimelinePresenter;
+import interface_adapter.timeline.TimelineViewModel;
+import interface_adapter.timeline.WarningDetailsController;
+import interface_adapter.timeline.WarningDetailsPresenter;
+import interface_adapter.timeline.WarningDetailsViewModel;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
@@ -62,6 +71,7 @@ import java.awt.event.WindowEvent;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ForkJoinPool;
 import java.util.stream.Collectors;
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -86,11 +96,18 @@ import use_case.account.signup.SignupInteractor;
 import use_case.account.signup.SignupOutputBoundary;
 import use_case.analyze.AnalyzeInteractor;
 import use_case.mainpage_overview.OverviewInteractor;
+import use_case.review_warning.ReviewWarningInputData;
+import use_case.review_warning.ReviewWarningInteractor;
+import use_case.review_warning.ReviewWarningOutputBoundary;
 import use_case.save_detections.SaveDetectionsInteractor;
 import use_case.saved_movies.SavedMoviesDataAccessInterface;
 import use_case.submit_warning.SubmitWarningInteractor;
+import use_case.timeline.SmartWarningConsolidator;
+import use_case.timeline.ViewTimelineInteractor;
+import use_case.timeline.ViewWarningDetailsInteractor;
 import view.AnalyzeView;
 import view.CommunityWarningsView;
+import view.CommunityWarningsView.AccuracyReviewAction;
 import view.EditTriggerProfileView;
 import view.LoggedInView;
 import view.LoginView;
@@ -99,8 +116,10 @@ import view.ProfileOverviewView;
 import view.SearchMovieView;
 import view.SignupView;
 import view.TopBar;
+import view.TriggerTimelinePanel;
 import view.UiTheme;
 import view.ViewManager;
+import view.WarningDetailsPage;
 
 /** Assembles the account, movie, profile, community, and Analyze Swing features. */
 public class AppBuilder {
@@ -108,6 +127,7 @@ public class AppBuilder {
   private static final String COMMUNITY_VIEW = "community warnings";
 
   private CommunityWarningsView activeCommunityWarnings;
+  private java.util.function.Consumer<String> timelineSubmissionRefresh = mediaId -> {};
   private final JPanel communityCard = new JPanel(new BorderLayout());
 
   private final CommunityWarningsView.Drafts communityDrafts =
@@ -169,6 +189,9 @@ public class AppBuilder {
 
   /** Creates the card-layout container used by subsequent feature installation calls. */
   public AppBuilder() {
+    // Start every screen from the full Supabase category list (kept in code so it works before
+    // sign-in and offline); signed-in reads then replace it with the live table.
+    entity.TriggerCategoryCatalog.replaceFromDatabase(TriggerCategoryCatalog.all());
     cardPanel.setLayout(cardLayout);
   }
 
@@ -369,6 +392,10 @@ public class AppBuilder {
   }
 
   private void showCommunityWarnings(String movieId, boolean openSubmitForm) {
+    showCommunityWarnings(movieId, openSubmitForm, null);
+  }
+
+  private void showCommunityWarnings(String movieId, boolean openSubmitForm, String warningId) {
 
     supabaseSignupDataAccessObject();
 
@@ -376,8 +403,8 @@ public class AppBuilder {
     if (session == null) {
       JOptionPane.showMessageDialog(
           cardPanel,
-          "Sign in to access community warnings.",
-          "Community warnings",
+          "Sign in to add a trigger report.",
+          "Trigger reports",
           JOptionPane.INFORMATION_MESSAGE);
       return;
     }
@@ -392,22 +419,40 @@ public class AppBuilder {
               session.getUserId(),
               communityWarnings,
               null,
-              (id, start, end, description, severity) ->
-                  communityWarnings.saveAccuracyReview(id, start, end, description, severity),
+              (id, start, end, description, severity) -> {
+                communityWarnings.saveAccuracyReview(id, start, end, description, severity);
+                timelineSubmissionRefresh.accept(movieId);
+              },
               communityDrafts);
+      warnings.setReturnToMovieAction(
+          () -> viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME));
       warnings.setLikeAction(communityWarnings::likeWarning);
       warnings.setDeleteActions(
-          communityWarnings::ownsWarning, communityWarnings::deleteOwnWarning);
+          communityWarnings::ownsWarning,
+          id -> {
+            final boolean deleted = communityWarnings.deleteOwnWarning(id);
+            if (deleted) {
+              timelineSubmissionRefresh.accept(movieId);
+            }
+            return deleted;
+          });
     } catch (RuntimeException exception) {
       JOptionPane.showMessageDialog(
           cardPanel,
-          "Community warnings could not be loaded. Please try again.",
-          "Community warnings",
+          "Reports could not be loaded. Please try again.",
+          "Trigger reports",
           JOptionPane.ERROR_MESSAGE);
       return;
     }
 
     warnings.setSubmitWarning(new SubmitWarningInteractor(communityWarnings, warnings));
+    warnings.setSuccessfulSubmissionAction(
+        () -> {
+          timelineSubmissionRefresh.accept(movieId);
+          viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME);
+        });
+    warnings.setCancelSubmissionAction(
+        () -> viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME));
 
     final JButton back = new JButton("Back to movie details");
     UiTheme.flatButton(back, Color.WHITE, UiTheme.NAVY_LIGHT);
@@ -433,10 +478,12 @@ public class AppBuilder {
 
     if (openSubmitForm) {
       warnings.openSubmitForm();
+    } else if (warningId != null) {
+      warnings.openReviewForm(warningId);
     }
   }
 
-  /** Installs movie search, metadata, saving, community navigation, and session-reset callbacks. */
+  /** Installs movie search, metadata, timeline, saving, and session-reset callbacks. */
   public AppBuilder addSearchMovieUseCase() {
 
     final MovieApiFactory movies = MovieApiFactory.fromConfiguration();
@@ -455,25 +502,112 @@ public class AppBuilder {
 
     cardPanel.add(communityCard, COMMUNITY_VIEW);
 
-    movieDetails.setCommunityActions(
-        id -> showCommunityWarnings(id, true), id -> showCommunityWarnings(id, false));
-    movieDetails.setCommunityTimelineLoader(
-        id -> {
-          final SupabaseSession session = supabaseAuthDataAccessObject.getCurrentSession();
-          return session == null ? null : communityWarningStore(session).findWarningsByMediaId(id);
-        });
-    viewManagerModel.addListener(
-        () -> {
-          if (MovieMetadataViewModel.VIEW_NAME.equals(viewManagerModel.getCurrentViewName())) {
-            movieDetails.refreshCommunityTimeline();
-          }
-        });
-
+    movieDetails.setReportActions(id -> showCommunityWarnings(id, true), null);
     movieDetails.setAnalyzeAction(
         (id, title) -> {
           analyzeView.setMovie(id, title);
           viewSwitcher.switchTo(AnalyzeViewModel.VIEW_NAME);
         });
+
+    final SupabaseTriggerProfileDataAccessObject triggerProfiles =
+        new SupabaseTriggerProfileDataAccessObject(
+            supabaseHttpClient,
+            supabaseAuthDataAccessObject,
+            supabaseChangePasswordDataAccessObject());
+    final TimelineViewModel timelineViewModel = new TimelineViewModel();
+    final TimelinePresenter timelinePresenter = new TimelinePresenter(timelineViewModel);
+    final SupabaseTimelineDataAccess timelineDataAccess =
+        new SupabaseTimelineDataAccess(
+            new SupabaseHttpClient(SupabaseConfig.SUPABASE_URL, SupabaseConfig.SUPABASE_KEY),
+            new RuleBasedTriggerCategoryMapper(triggerProfiles.getAvailableTriggerCategories()),
+            movies.detailsSource(),
+            this::timelineAccessToken,
+            supabaseAuthDataAccessObject::getCurrentUserId);
+    final ViewTimelineInteractor timelineInteractor =
+        new ViewTimelineInteractor(
+            timelineDataAccess,
+            new TriggerPreferencesAdapter(triggerProfiles),
+            new SmartWarningConsolidator(),
+            timelinePresenter);
+    final WarningDetailsViewModel detailsViewModel = new WarningDetailsViewModel();
+    final WarningDetailsPresenter detailsPresenter = new WarningDetailsPresenter(detailsViewModel);
+    final ViewWarningDetailsInteractor detailsInteractor =
+        new ViewWarningDetailsInteractor(timelineDataAccess, detailsPresenter);
+    final TriggerTimelinePanel timelinePanel =
+        new TriggerTimelinePanel(timelineViewModel, new TimelineController(timelineInteractor));
+    final ReviewWarningInteractor reviewInteractor =
+        new ReviewWarningInteractor(
+            timelineDataAccess,
+            new ReviewWarningOutputBoundary() {
+              @Override
+              public void presentSuccess() {
+                final var selectedConsolidated = detailsViewModel.getState().getWarning();
+                ForkJoinPool.commonPool()
+                    .execute(
+                        () -> {
+                          final String mediaId = timelineViewModel.getState().getMediaId();
+                          timelineDataAccess.markTimelineOutOfDate(mediaId);
+                          timelinePanel.showTimeline(
+                              mediaId, supabaseAuthDataAccessObject.getCurrentUsername());
+                          if (selectedConsolidated != null) {
+                            detailsInteractor.openDetails(selectedConsolidated.getId());
+                          }
+                        });
+              }
+
+              @Override
+              public void presentFailure(String message) {
+                throw new IllegalArgumentException(message);
+              }
+            });
+    final AccuracyReviewAction submitReview =
+        (warningId, startTime, endTime, description, severity) ->
+            reviewInteractor.review(
+                new ReviewWarningInputData(
+                    warningId,
+                    supabaseAuthDataAccessObject.getCurrentUserId(),
+                    startTime == null ? null : entity.review.TimingReview.valueOf(startTime.name()),
+                    endTime == null ? null : entity.review.TimingReview.valueOf(endTime.name()),
+                    description == null
+                        ? null
+                        : entity.review.AccuracyReview.valueOf(description.name()),
+                    severity == null
+                        ? null
+                        : entity.review.AccuracyReview.valueOf(severity.name())));
+    final WarningDetailsPage detailsPage =
+        new WarningDetailsPage(
+            detailsViewModel,
+            () -> supabaseAuthDataAccessObject.getCurrentUserId() != null,
+            supabaseAuthDataAccessObject::getCurrentUserId,
+            submitReview,
+            () -> viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME));
+    detailsPage.setReportDetailsAction(
+        warningId ->
+            showCommunityWarnings(timelineViewModel.getState().getMediaId(), false, warningId));
+    cardPanel.add(detailsPage, WarningDetailsViewModel.VIEW_NAME);
+    timelinePanel.setWarningDetailsController(
+        new WarningDetailsController(detailsInteractor),
+        detailsViewModel,
+        () -> {
+          detailsPage.showDetails();
+          viewSwitcher.switchTo(WarningDetailsViewModel.VIEW_NAME);
+        });
+    movieDetails.setTriggerTimelinePanel(
+        timelinePanel, supabaseAuthDataAccessObject::getCurrentUsername);
+    timelineSubmissionRefresh =
+        mediaId ->
+            ForkJoinPool.commonPool()
+                .execute(
+                    () -> {
+                      try {
+                        timelineDataAccess.markTimelineOutOfDate(mediaId);
+                      } catch (RuntimeException ignored) {
+                        // An unavailable optional cache must not prevent reloading shared reports.
+                      }
+                      timelinePanel.showTimeline(
+                          mediaId, supabaseAuthDataAccessObject.getCurrentUsername());
+                      timelinePanel.showAllWarnings();
+                    });
 
     if (searchSessionObserver == null) {
 
@@ -500,6 +634,14 @@ public class AppBuilder {
     }
 
     return this;
+  }
+
+  /** Returns the current unexpired token for timeline requests. */
+  private String timelineAccessToken() {
+    final SupabaseSession active = supabaseAuthDataAccessObject.getCurrentSession();
+    return active == null || !active.getExpiresAt().isAfter(java.time.Instant.now())
+        ? null
+        : active.getAccessToken();
   }
 
   /** Returns the composed card panel after selecting and announcing the login card. */

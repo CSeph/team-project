@@ -69,7 +69,8 @@ class CommunityCloudFailureViewTest {
    * <ul>
    *   <li>Input: selected category/severity, valid timing, typed text, and a rejecting store.
    *   <li>Action: presses the existing Submit warning button.
-   *   <li>Output: the error is visible, the form and text remain editable, and no entry is saved.
+   *   <li>Output: the error and editable text remain visible, no entry is saved, and success
+   *       navigation is not invoked.
    * </ul>
    */
   @Test
@@ -79,6 +80,8 @@ class CommunityCloudFailureViewTest {
           final FailingStore store = new FailingStore();
           store.failWrites = true;
           final CommunityWarningsView view = open(store);
+          final List<String> navigation = new ArrayList<>();
+          view.setSuccessfulSubmissionAction(() -> navigation.add("submitted"));
           fillWarning(view);
           button(view, "Submit warning").doClick(0);
           find(
@@ -88,6 +91,7 @@ class CommunityCloudFailureViewTest {
           assertEquals("Keep these edits", text(view).getText());
           assertTrue(hasVisibleButton(view, "Submit warning"));
           assertTrue(store.saved.isEmpty());
+          assertTrue(navigation.isEmpty());
         });
   }
 
@@ -151,12 +155,11 @@ class CommunityCloudFailureViewTest {
                   "Previously loaded warning",
                   SeverityThreshold.LOW));
           final CommunityWarningsView view = open(store);
-          assertTrue(button(view, "View warning details").isEnabled());
           store.failReads = true;
           view.openReviewForm("second");
           find(view, JLabel.class, label -> label.getText().contains("could not be loaded"));
           assertFalse(hasVisibleButton(view, "Back to warning"));
-          assertTrue(hasVisibleButton(view, "View warning details"));
+          assertFalse(hasEnabledButton(view, "View warning details"));
         });
   }
 
@@ -189,6 +192,13 @@ class CommunityCloudFailureViewTest {
 
   private static JButton button(Container root, String caption) {
     return find(root, JButton.class, value -> caption.equals(value.getText()));
+  }
+
+  private static boolean hasEnabledButton(Container root, String caption) {
+    return visible(root)
+        .filter(JButton.class::isInstance)
+        .map(JButton.class::cast)
+        .anyMatch(value -> caption.equals(value.getText()) && value.isEnabled());
   }
 
   private static boolean hasVisibleButton(Container root, String caption) {

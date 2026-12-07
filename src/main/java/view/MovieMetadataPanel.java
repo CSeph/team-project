@@ -1,24 +1,24 @@
 package view;
 
-import entity.TriggerWarning;
 import entity.movie.Movie;
 import interface_adapter.movie_details.MovieMetadataViewModel;
 import interface_adapter.saved_movies.SavedMoviesController;
 import interface_adapter.saved_movies.SavedMoviesViewModel;
 import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.util.List;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.Rectangle;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ForkJoinPool;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import java.util.function.Function;
+import java.util.function.Supplier;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -26,16 +26,14 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.SwingWorker;
-import javax.swing.plaf.basic.BasicSplitPaneUI;
 import use_case.movie_details.MovieDetailsInputBoundary;
 
 /**
- * OUTPUT 2: embeddable selected-movie summary with a separate community-report component.
+ * OUTPUT 2: embeddable selected-movie summary with its trigger timeline.
  *
  * <ul>
  *   <li>Input: the application supplies a metadata view model and movie-details input boundary.
@@ -51,25 +49,24 @@ public final class MovieMetadataPanel extends JPanel {
   private static final int GAP = 12;
   private static final int POSTER_WIDTH = 180;
   private static final int POSTER_HEIGHT = 240;
-  // The window packs to its tallest screen; keep this one no taller than before the TopBar.
-  private static final int MAX_PREFERRED_HEIGHT = 780;
   private final MovieMetadataViewModel viewModel;
   private final MovieDetailsInputBoundary input;
   private final JLabel title = new JLabel("Select a movie");
   private final JLabel poster = new JLabel("No poster available", SwingConstants.CENTER);
   private final JLabel status = new JLabel(" ");
   private final JLabel savedMovieStatus = new JLabel(" ");
-  private final JButton addWarningButton = new JButton("Add Trigger Warning");
-  private final JButton communityWarningsButton = new JButton("View community reports");
+  private final JButton addWarningButton = new JButton("＋  Add trigger warning");
   private final JButton analyzeSubtitlesButton = new JButton("Analyze subtitles");
+  private final JPanel reportActions = new JPanel(new FlowLayout(FlowLayout.CENTER, GAP, 4));
   private final JButton saveMovieButton = new JButton("Save this movie");
   private final JTextArea description = textArea("description");
   private final JTextArea metadata = textArea("metadata");
-  private final MovieReportsPanel reports;
-  private final CommunityWarningTimeline timeline = new CommunityWarningTimeline();
-  private Function<String, List<TriggerWarning>> communityWarnings;
-  private Movie timelineMovie;
-  private SwingWorker<List<TriggerWarning>, Void> timelineLoad;
+  private final JPanel pageContent = new ScrollableColumn();
+  private final JScrollPane pageBody;
+  private TriggerTimelinePanel triggerTimelinePanel;
+  private Supplier<String> timelineUsername = () -> null;
+  private String lastTimelineMediaId;
+  private String lastDisplayedMovieId;
   private Runnable backAction = () -> {};
   private Runnable savingUnavailableAction;
   private SavedMoviesController savedMoviesController;
@@ -119,74 +116,76 @@ public final class MovieMetadataPanel extends JPanel {
       BiConsumer<String, String> descriptionViewer) {
     this.viewModel = Objects.requireNonNull(viewModel);
     this.input = Objects.requireNonNull(input);
-    reports = new MovieReportsPanel(descriptionViewer);
     setName("movieMetadataPanel");
-    // Shared navy top bar above a padded page of white cards, like the other screens.
-    setLayout(new BorderLayout());
-    setBackground(UiTheme.PAGE);
+    setLayout(new BorderLayout(GAP, GAP));
+    setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP));
     title.setName("movieTitle");
-    title.setFont(UiTheme.font(Font.BOLD, 24));
-    title.setForeground(UiTheme.TEXT);
+    title.setFont(UiTheme.font(Font.BOLD, 28f));
+    title.setForeground(UiTheme.NAVY);
     poster.setName("moviePoster");
     poster.setPreferredSize(new Dimension(POSTER_WIDTH, POSTER_HEIGHT));
     poster.setOpaque(true);
-    poster.setBackground(UiTheme.ROW);
-    poster.setForeground(UiTheme.MUTED);
+    poster.setBackground(UiTheme.NAVY_LIGHT);
+    poster.setForeground(java.awt.Color.WHITE);
+    poster.setFont(UiTheme.font(Font.BOLD, 16f));
     status.setName("movieStatus");
     final JButton back = new JButton("Back to search");
-    UiTheme.flatButton(back, Color.WHITE, UiTheme.NAVY_LIGHT);
     back.addActionListener(event -> backAction.run());
-    add(new TopBar("Trigger Warning", back), BorderLayout.NORTH);
-
-    final JPanel page = new JPanel(new BorderLayout(GAP, GAP));
-    page.setBackground(UiTheme.PAGE);
-    page.setBorder(BorderFactory.createEmptyBorder(GAP + 8, GAP + 12, GAP, GAP + 12));
-    page.add(title, BorderLayout.NORTH);
-
+    add(
+        new TopBar(
+            "Trigger Warning", UiTheme.flatButton(back, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT)),
+        BorderLayout.NORTH);
     final JPanel text = new JPanel();
     text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
     text.setOpaque(false);
-    text.add(sectionHeading("Description"));
-    text.add(plainScroll(description));
-    text.add(Box.createVerticalStrut(GAP));
-    text.add(sectionHeading("Details"));
-    text.add(plainScroll(metadata));
-    final JPanel summary = UiTheme.card(new BorderLayout(GAP + 8, GAP));
+    final JLabel descriptionHeading = UiTheme.label("Overview", Font.BOLD, 15f, UiTheme.NAVY);
+    final JLabel detailsHeading = UiTheme.label("Movie details", Font.BOLD, 15f, UiTheme.NAVY);
+    title.setAlignmentX(LEFT_ALIGNMENT);
+    descriptionHeading.setAlignmentX(LEFT_ALIGNMENT);
+    detailsHeading.setAlignmentX(LEFT_ALIGNMENT);
+    description.setAlignmentX(LEFT_ALIGNMENT);
+    metadata.setAlignmentX(LEFT_ALIGNMENT);
+    description.setBackground(UiTheme.CARD);
+    metadata.setBackground(UiTheme.CARD);
+    description.setForeground(UiTheme.TEXT);
+    metadata.setForeground(UiTheme.MUTED);
+    text.add(title);
+    text.add(Box.createVerticalStrut(12));
+    text.add(descriptionHeading);
+    text.add(Box.createVerticalStrut(6));
+    text.add(description);
+    text.add(Box.createVerticalStrut(14));
+    text.add(detailsHeading);
+    text.add(Box.createVerticalStrut(4));
+    text.add(metadata);
+    final JPanel summary = UiTheme.card(new BorderLayout(GAP, GAP));
+    summary.setAlignmentX(LEFT_ALIGNMENT);
+    reportActions.setName("movieReportActions");
     summary.add(poster, BorderLayout.WEST);
     summary.add(text, BorderLayout.CENTER);
-
-    final JPanel communityActions = new JPanel(new FlowLayout(FlowLayout.LEADING, GAP, 4));
     addWarningButton.setName("addTriggerWarningButton");
-    communityWarningsButton.setName("communityWarningsButton");
     addWarningButton.setVisible(false);
-    communityWarningsButton.setVisible(false);
-    communityActions.add(CommunityFormStyle.action(addWarningButton, true));
-    communityActions.add(CommunityFormStyle.action(communityWarningsButton, false));
+    reportActions.add(CommunityFormStyle.action(addWarningButton, true));
     analyzeSubtitlesButton.setName("analyzeSubtitlesButton");
     analyzeSubtitlesButton.setVisible(false);
-    communityActions.add(CommunityFormStyle.action(analyzeSubtitlesButton, false));
-    communityActions.setOpaque(false);
-    final JPanel reportSection = UiTheme.card(new BorderLayout(0, GAP));
-    reportSection.add(timeline, BorderLayout.NORTH);
-    reportSection.add(reports, BorderLayout.CENTER);
-    reportSection.add(communityActions, BorderLayout.SOUTH);
-
-    final JSplitPane body = new JSplitPane(JSplitPane.VERTICAL_SPLIT, summary, reportSection);
-    body.setResizeWeight(0.6);
-    // A plain gap between the two cards instead of the Metal divider's dotted grip.
-    final BasicSplitPaneUI plainDivider = new BasicSplitPaneUI();
-    body.setUI(plainDivider);
-    plainDivider.getDivider().setBorder(null);
-    body.setBorder(null);
-    body.setOpaque(false);
-    body.setDividerSize(GAP);
-    page.add(body, BorderLayout.CENTER);
-
+    reportActions.add(CommunityFormStyle.action(analyzeSubtitlesButton, false));
+    reportActions.setOpaque(false);
+    summary.add(reportActions, BorderLayout.SOUTH);
+    pageContent.setLayout(new GridBagLayout());
+    pageContent.setBackground(UiTheme.PAGE);
+    pageContent.setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP));
+    pageContent.add(summary, sectionConstraints(0, 0.0, new Insets(0, 0, GAP, 0)));
+    pageBody = new JScrollPane(pageContent);
+    pageBody.setName("moviePageBody");
+    pageBody.setBorder(BorderFactory.createEmptyBorder());
+    pageBody.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_ALWAYS);
+    pageBody.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+    pageBody.getViewport().setBackground(UiTheme.PAGE);
+    pageBody.getVerticalScrollBar().setUnitIncrement(18);
+    add(pageBody, BorderLayout.CENTER);
     final JPanel footer = new JPanel(new BorderLayout());
-    footer.setOpaque(false);
     final JPanel messages = new JPanel();
     messages.setLayout(new BoxLayout(messages, BoxLayout.Y_AXIS));
-    messages.setOpaque(false);
     messages.add(status);
     savedMovieStatus.setName("savedMovieStatus");
     messages.add(savedMovieStatus);
@@ -194,25 +193,11 @@ public final class MovieMetadataPanel extends JPanel {
     saveMovieButton.setName("saveMovieButton");
     saveMovieButton.setVisible(false);
     saveMovieButton.setEnabled(false);
-    UiTheme.flatButton(saveMovieButton, Color.WHITE, UiTheme.BLUE);
     saveMovieButton.addActionListener(event -> changeSavedMovie());
     footer.add(saveMovieButton, BorderLayout.EAST);
-    page.add(footer, BorderLayout.SOUTH);
-    add(page, BorderLayout.CENTER);
+    add(footer, BorderLayout.SOUTH);
     viewModel.addListener(this::refresh);
     refresh();
-  }
-
-  /**
-   * Caps the preferred height so this screen does not make the whole window taller; the split pane
-   * shares whatever height the window actually has.
-   *
-   * @return the preferred size, at most {@value #MAX_PREFERRED_HEIGHT} pixels tall
-   */
-  @Override
-  public Dimension getPreferredSize() {
-    final Dimension size = super.getPreferredSize();
-    return new Dimension(size.width, Math.min(size.height, MAX_PREFERRED_HEIGHT));
   }
 
   /**
@@ -329,12 +314,43 @@ public final class MovieMetadataPanel extends JPanel {
       return;
     }
     final Movie movie = viewModel.getMovie();
+    if (movie != null && !viewModel.isLoading() && !movie.getId().equals(lastDisplayedMovieId)) {
+      lastDisplayedMovieId = movie.getId();
+      pageBody.getViewport().setViewPosition(new java.awt.Point(0, 0));
+    }
     if (movie != null) {
       if (savedMoviesViewModel.isSaved()) {
         savedMoviesController.remove(movie.getId());
       } else {
         savedMoviesController.save(movie);
       }
+    }
+  }
+
+  private static final class ScrollableColumn extends JPanel implements Scrollable {
+    @Override
+    public Dimension getPreferredScrollableViewportSize() {
+      return getPreferredSize();
+    }
+
+    @Override
+    public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+      return 18;
+    }
+
+    @Override
+    public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
+      return Math.max(18, visibleRect.height - 18);
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportWidth() {
+      return true;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportHeight() {
+      return false;
     }
   }
 
@@ -379,11 +395,9 @@ public final class MovieMetadataPanel extends JPanel {
             : plainLabel(model.getErrorMessage()));
   }
 
-  /** Connects Community actions to the currently displayed movie. */
-  // Community actions receive the selected movie ID from the details panel.
-  public void setCommunityActions(Consumer<String> addWarning, Consumer<String> viewWarnings) {
-    connectCommunityAction(addWarningButton, addWarning);
-    connectCommunityAction(communityWarningsButton, viewWarnings);
+  /** Connects report actions to the currently displayed movie. */
+  public void setReportActions(Consumer<String> addReport, Consumer<String> viewReports) {
+    connectReportAction(addWarningButton, addReport);
     refresh();
   }
 
@@ -403,65 +417,42 @@ public final class MovieMetadataPanel extends JPanel {
     refresh();
   }
 
-  /** Supplies a movie-scoped loader for signed-in Community warnings. */
-  public void setCommunityTimelineLoader(Function<String, List<TriggerWarning>> loader) {
-    communityWarnings = loader;
-    refreshCommunityTimeline();
+  /** Retains the earlier embedding API while callers migrate to report terminology. */
+  @Deprecated
+  public void setCommunityActions(Consumer<String> addReport, Consumer<String> viewReports) {
+    setReportActions(addReport, viewReports);
   }
 
-  /** Reloads warnings when returning to the selected movie. */
-  public void refreshCommunityTimeline() {
-    if (timelineLoad != null) {
-      timelineLoad.cancel(true);
-      timelineLoad = null;
-    }
-    final Movie movie = viewModel.isLoading() ? null : viewModel.getMovie();
-    timelineMovie = movie;
-    timeline.setVisible(movie != null && communityWarnings != null);
-    timeline.setWarnings(null, 0);
-    if (!timeline.isVisible()) {
-      return;
-    }
-    timeline.setStatus("Loading community warnings…");
-    timelineLoad =
-        new SwingWorker<>() {
-          @Override
-          protected List<TriggerWarning> doInBackground() {
-            return communityWarnings.apply(movie.getId());
-          }
-
-          @Override
-          protected void done() {
-            if (timelineLoad != this || isCancelled()) {
-              return;
-            }
-            try {
-              timeline.setWarnings(get(), runtimeSeconds(movie));
-            } catch (ExecutionException error) {
-              timeline.setStatus("Community warnings could not be loaded.");
-            } catch (InterruptedException error) {
-              Thread.currentThread().interrupt();
-            }
-          }
-        };
-    timelineLoad.execute();
+  /** Adds the timeline below the movie summary. */
+  public void setTriggerTimelinePanel(
+      TriggerTimelinePanel panel, Supplier<String> currentUsername) {
+    triggerTimelinePanel = Objects.requireNonNull(panel);
+    timelineUsername = Objects.requireNonNull(currentUsername);
+    pageContent.add(panel, sectionConstraints(1, 1.0, new Insets(0, 0, 0, 0)));
+    pageContent.revalidate();
+    pageContent.repaint();
+    refresh();
   }
 
-  private static double runtimeSeconds(Movie movie) {
-    Object seconds = movie.getApiData().get("runtimeSeconds");
-    if (seconds instanceof Number && ((Number) seconds).doubleValue() > 0) {
-      return ((Number) seconds).doubleValue();
-    }
-    Object minutes = movie.getApiData().get("runtimeMinutes");
-    return minutes instanceof Number && ((Number) minutes).doubleValue() > 0
-        ? ((Number) minutes).doubleValue() * 60
-        : 0;
+  private static GridBagConstraints sectionConstraints(int row, double weighty, Insets insets) {
+    final GridBagConstraints constraints = new GridBagConstraints();
+    constraints.gridx = 0;
+    constraints.gridy = row;
+    constraints.weightx = 1.0;
+    constraints.weighty = weighty;
+    constraints.fill = GridBagConstraints.HORIZONTAL;
+    constraints.anchor = GridBagConstraints.NORTH;
+    constraints.insets = insets;
+    return constraints;
   }
 
-  private void connectCommunityAction(JButton button, Consumer<String> action) {
-    button.setVisible(true);
+  private void connectReportAction(JButton button, Consumer<String> action) {
     for (var listener : button.getActionListeners()) {
       button.removeActionListener(listener);
+    }
+    button.setVisible(action != null);
+    if (action == null) {
+      return;
     }
     button.addActionListener(
         event -> {
@@ -491,10 +482,21 @@ public final class MovieMetadataPanel extends JPanel {
       return;
     }
     final Movie movie = viewModel.getMovie();
-    final boolean canOpenCommunity = movie != null && !viewModel.isLoading();
-    addWarningButton.setEnabled(canOpenCommunity);
-    communityWarningsButton.setEnabled(canOpenCommunity);
-    analyzeSubtitlesButton.setEnabled(canOpenCommunity);
+    if (triggerTimelinePanel != null) {
+      triggerTimelinePanel.setVisible(movie != null && !viewModel.isLoading());
+    }
+    if (movie == null || viewModel.isLoading()) {
+      lastTimelineMediaId = null;
+    } else if (triggerTimelinePanel != null && !movie.getId().equals(lastTimelineMediaId)) {
+      lastTimelineMediaId = movie.getId();
+      final String mediaId = movie.getId();
+      final String username = timelineUsername.get();
+      pageBody.getViewport().setViewPosition(new java.awt.Point(0, 0));
+      ForkJoinPool.commonPool().execute(() -> triggerTimelinePanel.showTimeline(mediaId, username));
+    }
+    final boolean canOpenMovie = movie != null && !viewModel.isLoading();
+    addWarningButton.setEnabled(canOpenMovie);
+    analyzeSubtitlesButton.setEnabled(canOpenMovie);
     title.setText(movie == null ? "Select a movie" : plainLabel(movie.getTitle()));
     description.setText(movie == null ? "" : movie.getOverview());
     metadata.setText(movie == null ? "" : metadataText(movie));
@@ -502,10 +504,6 @@ public final class MovieMetadataPanel extends JPanel {
     metadata.setCaretPosition(0);
     PosterImages.load(
         poster, movie == null ? null : movie.getPosterUrl(), POSTER_WIDTH, POSTER_HEIGHT);
-    reports.setReports(movie == null ? List.of() : movie.getWarnings());
-    if (timelineMovie != (viewModel.isLoading() ? null : movie)) {
-      refreshCommunityTimeline();
-    }
     if (viewModel.isLoading()) {
       status.setText("Loading movie information…");
     } else if (viewModel.getErrorMessage() != null) {
@@ -513,12 +511,15 @@ public final class MovieMetadataPanel extends JPanel {
     } else if (movie != null && "unavailable".equals(movie.getWarningFetchStatus())) {
       status.setText(
           plainLabel(
-              "Movie loaded; trigger reports unavailable. " + movie.getWarningFetchMessage()));
+              movie.getWarnings().isEmpty()
+                  ? "Movie loaded; detailed trigger reports are unavailable. "
+                      + movie.getWarningFetchMessage()
+                  : "Detailed trigger reports are unavailable; provider category totals are "
+                      + "shown."));
     } else if (movie != null && "not_requested".equals(movie.getWarningFetchStatus())) {
-      status.setText("Trigger reports have not been requested for this sample movie.");
+      status.setText("Reports have not been requested for this movie.");
     } else {
-      status.setText(
-          movie == null ? " " : movie.getWarnings().size() + " positive trigger reports.");
+      status.setText(movie == null ? " " : "Trigger totals are shown in the timeline below.");
     }
     refreshSavedMovie();
   }
@@ -560,10 +561,10 @@ public final class MovieMetadataPanel extends JPanel {
       detail(result, "Runtime", fields.get("runtimeSeconds") + " Seconds");
     }
     if (nonnegativeNumber(fields.get("numRatings"))) {
-      detail(result, "Community Ratings", fields.get("numRatings"));
+      detail(result, "Ratings", fields.get("numRatings"));
     }
     if (nonnegativeNumber(fields.get("numComments"))) {
-      detail(result, "Community Comments", fields.get("numComments"));
+      detail(result, "Comments", fields.get("numComments"));
     }
     return result.toString();
   }
@@ -654,26 +655,6 @@ public final class MovieMetadataPanel extends JPanel {
    */
   static JPanel descriptionContent(String text) {
     return MovieReportsPanel.descriptionContent(text);
-  }
-
-  /** A bold heading above one part of the summary card. */
-  private static JLabel sectionHeading(String text) {
-    final JLabel heading = UiTheme.label(text, Font.BOLD, 15, UiTheme.TEXT);
-    heading.setAlignmentX(Component.LEFT_ALIGNMENT);
-    heading.setBorder(BorderFactory.createEmptyBorder(0, 0, 6, 0));
-    return heading;
-  }
-
-  /** Wraps read-only text in a borderless scroll pane on the white card. */
-  private static JScrollPane plainScroll(JTextArea area) {
-    area.setBackground(UiTheme.CARD);
-    area.setForeground(UiTheme.TEXT);
-    area.setFont(UiTheme.font(Font.PLAIN, 14));
-    final JScrollPane scroll = new JScrollPane(area);
-    scroll.setBorder(BorderFactory.createEmptyBorder());
-    scroll.getViewport().setBackground(UiTheme.CARD);
-    scroll.setAlignmentX(Component.LEFT_ALIGNMENT);
-    return scroll;
   }
 
   /**

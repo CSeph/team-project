@@ -1,0 +1,47 @@
+@startuml
+autonumber
+
+actor User
+participant TriggerTimelinePanel
+participant WarningDetailsController
+participant ViewWarningDetailsInteractor
+participant "SupabaseTimelineDataAccess" as DAO
+participant WarningDetailsPresenter
+participant WarningDetailsViewModel
+participant WarningDetailsDialog
+
+== Expand reports for a consolidated warning ==
+
+note over User, TriggerTimelinePanel
+  The Expand reports action is available only when the
+  consolidated warning includes a user-submitted report.
+  It opens from that raw report ID, even when a provider
+  report was first in the consolidated event.
+end note
+User -> TriggerTimelinePanel: Expand reports
+TriggerTimelinePanel -> WarningDetailsController: openDetails(firstUserReportId)
+WarningDetailsController -> ViewWarningDetailsInteractor: openDetails(reportId)
+ViewWarningDetailsInteractor -> DAO: getConsolidatedWarning(reportId)
+alt consolidated row is cached
+  DAO --> ViewWarningDetailsInteractor: ConsolidatedTriggerWarning
+else cache is missing
+  DAO -> DAO: Find the report's media ID
+  DAO -> DAO: Reload reports and reconsolidate the media
+  DAO --> ViewWarningDetailsInteractor: event containing reportId
+end
+ViewWarningDetailsInteractor -> DAO: getEntriesByIds(mediaId, contributorIds)
+DAO --> ViewWarningDetailsInteractor: all contributing user and provider reports
+ViewWarningDetailsInteractor -> WarningDetailsPresenter: presentDetails(warning, entries)
+WarningDetailsPresenter -> WarningDetailsViewModel: update state
+WarningDetailsViewModel --> WarningDetailsDialog: notify observers
+WarningDetailsDialog --> User: Show event summary and every contributing report
+
+== Provider-only warning ==
+
+note over User, TriggerTimelinePanel
+  A warning with only Does the Dog Die reports has no
+  Expand reports action because it has no contributing
+  user-submitted report ID to open this view from.
+end note
+
+@enduml

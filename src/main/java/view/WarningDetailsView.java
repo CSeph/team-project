@@ -9,6 +9,8 @@ import static view.SwingTheme.SURFACE;
 import static view.SwingTheme.TINT;
 
 import entity.TriggerWarning;
+import entity.location.TimeSpanLocation;
+import entity.warning.TriggerWarningEntry;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -74,6 +76,8 @@ final class WarningDetailsView extends JPanel {
   private String warningId;
   private final JLabel reviewStatus = label(" ", 12, Font.PLAIN, MUTED);
   private Function<String, OptionalInt> confidenceScore;
+  private final JButton previous = new JButton("Back to warning");
+  private Runnable returnToMovieAction;
 
   WarningDetailsView(Runnable back, boolean signedIn, AccuracyReviewAction submitAccuracy) {
     super(new BorderLayout(0, 10));
@@ -81,8 +85,15 @@ final class WarningDetailsView extends JPanel {
     setBorder(BorderFactory.createEmptyBorder(16, 24, 16, 24));
 
     JPanel header = stack();
-    JButton previous = CommunityFormStyle.action(new JButton("Back to warning"), false);
-    previous.addActionListener(event -> back.run());
+    CommunityFormStyle.action(previous, false);
+    previous.addActionListener(
+        event -> {
+          if (returnToMovieAction == null) {
+            back.run();
+          } else {
+            returnToMovieAction.run();
+          }
+        });
     append(header, previous, 10);
     append(header, label("Trigger warning details", 28, Font.BOLD, INK), 0);
     add(header, BorderLayout.NORTH);
@@ -181,7 +192,11 @@ final class WarningDetailsView extends JPanel {
     JButton cancel = CommunityFormStyle.action(new JButton("Cancel review"), false);
     applySubmitStyle();
     submitReview.addPropertyChangeListener("enabled", event -> applySubmitStyle());
-    cancel.addActionListener(event -> resetReview());
+    cancel.addActionListener(
+        event -> {
+          resetReview();
+          finishReview();
+        });
     actions.add(submitReview);
     actions.add(cancel);
 
@@ -216,6 +231,7 @@ final class WarningDetailsView extends JPanel {
                             ? "Accurate"
                             : "Inaccurate"));
             refreshConfidence();
+            finishReview();
           });
       for (ButtonGroup group : List.of(startTime, endTime, description, severity)) {
         group
@@ -239,6 +255,17 @@ final class WarningDetailsView extends JPanel {
     CommunityFormStyle.action(submitReview, submitReview.isEnabled());
     if (!submitReview.isEnabled()) {
       submitReview.setForeground(MUTED);
+    }
+  }
+
+  void setReturnToMovieAction(Runnable action) {
+    returnToMovieAction = java.util.Objects.requireNonNull(action);
+    previous.setText("Back to movie details");
+  }
+
+  private void finishReview() {
+    if (returnToMovieAction != null) {
+      returnToMovieAction.run();
     }
   }
 
@@ -284,13 +311,45 @@ final class WarningDetailsView extends JPanel {
     return selected == null ? null : Enum.valueOf(type, selected.getActionCommand());
   }
 
-  private void resetReview() {
-    reviewStatus.setText(" ");
-    startTime.clearSelection();
-    endTime.clearSelection();
-    description.clearSelection();
-    severity.clearSelection();
-    submitReview.setEnabled(false);
+  /** Shows the review form for a contributing user-submitted report. */
+  void display(TriggerWarningEntry warning, OptionalInt score) {
+    warningId = warning.getId();
+    deleteStatus.setVisible(false);
+    deleteWarning.setVisible(false);
+    likeWarning.setVisible(false);
+    likes.setVisible(false);
+    submitted.setVisible(false);
+    timing.setVisible(warning.getLocation() instanceof TimeSpanLocation);
+    category.setText(warning.getCategory().getDisplayName());
+    category.setToolTipText(category.getText());
+    level.setText(warning.getSeverity().name());
+    switch (warning.getSeverity()) {
+      case HIGH:
+        level.setBackground(new Color(0xFCE8E8));
+        level.setForeground(new Color(0x922C34));
+        break;
+      case MEDIUM:
+        level.setBackground(new Color(0xFFF2D9));
+        level.setForeground(new Color(0x81560E));
+        break;
+      default:
+        level.setBackground(TINT);
+        level.setForeground(ACCENT);
+        break;
+    }
+    final String source =
+        "doesthedogdie".equalsIgnoreCase(warning.getSource()) ? "Does the Dog Die" : "A viewer";
+    metadata.setText(warning.getLocation().formatLocation() + "   ·   " + source);
+    metadata.setToolTipText(metadata.getText());
+    confidenceScore = ignored -> score;
+    refreshConfidence();
+    displayedWarning = null;
+    revealSpoiler.setVisible(false);
+    descriptionPane.setVisible(true);
+    scene.setText(warning.getDescription());
+    scene.setCaretPosition(0);
+    resetReview();
+    page.getViewport().setViewPosition(new Point());
   }
 
   void display(TriggerWarning warning, String range, Function<String, OptionalInt> score) {
@@ -348,6 +407,15 @@ final class WarningDetailsView extends JPanel {
     }
     resetReview();
     page.getViewport().setViewPosition(new Point());
+  }
+
+  private void resetReview() {
+    reviewStatus.setText(" ");
+    startTime.clearSelection();
+    endTime.clearSelection();
+    description.clearSelection();
+    severity.clearSelection();
+    submitReview.setEnabled(false);
   }
 
   void setDeleteActions(Predicate<String> ownsWarning, Predicate<String> deleteAction) {

@@ -4,143 +4,77 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import app.MovieApiFactory;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
-import entity.TriggerWarning;
+import entity.location.TimeSpanLocation;
+import entity.location.UnspecifiedLocation;
 import entity.movie.Movie;
 import entity.movie.MovieWarning;
+import entity.warning.ConsolidatedTriggerWarning;
+import entity.warning.TriggerWarningEntry;
 import interface_adapter.movie_details.MovieMetadataController;
 import interface_adapter.movie_details.MovieMetadataViewModel;
+import interface_adapter.timeline.TimelineController;
+import interface_adapter.timeline.TimelineState;
+import interface_adapter.timeline.TimelineViewModel;
 import java.awt.Component;
 import java.awt.Container;
-import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
-import javax.swing.JComponent;
+import javax.swing.JComboBox;
 import javax.swing.JLabel;
-import javax.swing.JTable;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import use_case.timeline.ViewTimelineInputBoundary;
 
 @Tag("integration")
 class MovieMetadataPanelIntegrationTest {
-  /** Verifies overlapping timeline warnings retain spoiler concealment in hover text. */
+  /** Verifies community actions receive the selected movie's identity. */
   @Test
-  void timelineShowsOverlappingWarningsAndHidesSpoilerDescriptions() throws Exception {
-    SwingUtilities.invokeAndWait(
-        () -> {
-          var timeline = new CommunityWarningTimeline();
-          var first =
-              new TriggerWarning(
-                  "one",
-                  "film",
-                  "Alice",
-                  TriggerCategory.OTHER,
-                  20,
-                  40,
-                  "A <flash>",
-                  SeverityThreshold.LOW);
-          var spoiler =
-              new TriggerWarning(
-                  "two",
-                  "film",
-                  "Bob",
-                  TriggerCategory.OTHER,
-                  20,
-                  30,
-                  "Secret plot detail",
-                  SeverityThreshold.HIGH,
-                  true);
-          timeline.setWarnings(List.of(first, spoiler), 100);
-          var track = (JComponent) timeline.getComponent(1);
-          track.setSize(216, 30);
-
-          String hovered =
-              track.getToolTipText(
-                  new MouseEvent(track, MouseEvent.MOUSE_MOVED, 0, 0, 55, 12, 0, false));
-          assertTrue(hovered.contains("A &lt;flash&gt;"));
-          assertTrue(hovered.contains("Spoiler hidden"));
-          assertFalse(hovered.contains("Secret plot detail"));
-          assertNull(
-              track.getToolTipText(
-                  new MouseEvent(track, MouseEvent.MOUSE_MOVED, 0, 0, 150, 12, 0, false)));
-        });
-  }
-
-  /**
-   * Scenario: the reusable details panel changes selections or replaces its community callbacks.
-   *
-   * <ul>
-   *   <li>Input: two selected movie IDs and caller-owned community actions.
-   *   <li>Action: click actions, load or fail a new selection, then reconnect the callbacks.
-   *   <li>Output: only the current movie reaches the current callback; unavailable details cannot
-   *       open an old movie's warnings or invoke a replaced callback.
-   * </ul>
-   */
-  @Test
-  void communityActionsFollowCurrentSelectionAndStopDuringLoadingOrFailure() throws Exception {
+  void communityActionsUseTheLoadedMovieId() throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
           final MovieMetadataViewModel model = new MovieMetadataViewModel();
           final MovieMetadataPanel panel = new MovieMetadataPanel(model, id -> {});
           final List<String> opened = new ArrayList<>();
-          panel.setCommunityActions(
-              id -> opened.add("submit:" + id), id -> opened.add("view:" + id));
+          panel.setReportActions(id -> opened.add("submit:" + id), id -> opened.add("view:" + id));
 
           final JButton add = (JButton) named(panel, "addTriggerWarningButton");
-          final JButton view = (JButton) named(panel, "communityWarningsButton");
           assertFalse(add.isEnabled());
-          assertFalse(view.isEnabled());
 
-          model.showMovie(new Movie("42", "First movie", 2020, null, List.of(), 0, ""));
+          model.showMovie(new Movie("film-42", "Example", 2020, null, List.of(), 0, ""));
           add.doClick(0);
-          view.doClick(0);
           model.beginLoading();
           assertFalse(add.isEnabled());
-          assertFalse(view.isEnabled());
-          add.doClick(0);
-          view.doClick(0);
-          model.showError("movienotfound");
-          add.doClick(0);
-          view.doClick(0);
-          assertEquals(List.of("submit:42", "view:42"), opened);
-
-          model.showMovie(new Movie("43", "Next movie", 2021, null, List.of(), 0, ""));
-          panel.setCommunityActions(
-              id -> opened.add("new-submit:" + id), id -> opened.add("new-view:" + id));
-          add.doClick(0);
-          view.doClick(0);
-          assertEquals(List.of("submit:42", "view:42", "new-submit:43", "new-view:43"), opened);
+          assertEquals(List.of("submit:film-42"), opened);
+          assertNull(named(panel, "reportsButton"));
+          final JPanel actions = (JPanel) named(panel, "movieReportActions");
+          assertEquals(
+              java.awt.FlowLayout.CENTER,
+              ((java.awt.FlowLayout) actions.getLayout()).getAlignment());
         });
   }
 
-  /**
-   * Scenario: an otherwise valid movie supplies a poster URL that cannot be loaded safely.
-   *
-   * <ul>
-   *   <li>Input: valid movie metadata and a local-file poster URI rejected before file or network
-   *       I/O.
-   *   <li>Action: let the real background poster worker report its failure to the Swing panel.
-   *   <li>Output: an unavailable-poster placeholder appears while the title, description, and
-   *       details remain readable.
-   * </ul>
-   */
+  /** Scenario: an otherwise valid movie supplies a poster URL that cannot be loaded safely. */
   @Test
   void rejectedPosterAddressKeepsSelectedMetadataAndShowsUnavailablePlaceholder() throws Exception {
-    final CountDownLatch failedPoster = new CountDownLatch(1);
+    final java.util.concurrent.CountDownLatch failedPoster =
+        new java.util.concurrent.CountDownLatch(1);
     final AtomicReference<MovieMetadataPanel> selected = new AtomicReference<>();
     SwingUtilities.invokeAndWait(
         () -> {
@@ -166,7 +100,9 @@ class MovieMetadataPanelIntegrationTest {
                   "The description remains available."));
         });
 
-    assertTrue(failedPoster.await(5, TimeUnit.SECONDS), "The poster failure was not presented.");
+    assertTrue(
+        failedPoster.await(5, java.util.concurrent.TimeUnit.SECONDS),
+        "The poster failure was not presented.");
     SwingUtilities.invokeAndWait(
         () -> {
           final MovieMetadataPanel panel = selected.get();
@@ -234,8 +170,8 @@ class MovieMetadataPanelIntegrationTest {
           assertTrue(details.contains("Genre:"));
           assertTrue(details.toLowerCase(java.util.Locale.ROOT).contains("science fiction"));
           assertTrue(details.contains("Runtime: 120 Minutes"));
-          assertTrue(details.contains("Community Ratings: 12"));
-          assertTrue(details.contains("Community Comments: 3"));
+          assertTrue(details.contains("Ratings: 12"));
+          assertTrue(details.contains("Comments: 3"));
           assertFalse(details.contains("runtimeMinutes"));
           assertFalse(details.contains("itemTypeName"));
           assertFalse(details.contains("releaseYear"));
@@ -244,24 +180,11 @@ class MovieMetadataPanelIntegrationTest {
           assertFalse(details.contains("tt123456"));
           assertFalse(details.contains("789"));
           assertFalse(details.contains("id:"));
-          assertTrue(labels(panel).contains("Details"));
-          assertTrue(labels(panel).contains("Community Trigger Reports"));
+          assertTrue(labels(panel).contains("Movie details"));
+          assertFalse(labels(panel).toLowerCase(java.util.Locale.ROOT).contains("community"));
           assertFalse(labels(panel).contains("API metadata"));
           assertEquals(123, model.getMovie().getApiData().get("id"));
           assertEquals("tt123456", model.getMovie().getApiData().get("imdbId"));
-          final JTable table = (JTable) named(panel, "triggerReports");
-          assertEquals(2, table.getRowCount());
-          assertEquals("Trigger", table.getColumnName(0));
-          assertEquals("Start", table.getColumnName(1));
-          assertEquals("Safe Resume", table.getColumnName(2));
-          assertEquals("Severity", table.getColumnName(3));
-          assertEquals("Description", table.getColumnName(4));
-          assertEquals("00:01:05", table.getValueAt(0, 1));
-          assertEquals("00:01:10", table.getValueAt(0, 2));
-          assertEquals("-", table.getValueAt(1, 1));
-          assertEquals("-", table.getValueAt(1, 2));
-          assertEquals("-", table.getValueAt(1, 3));
-          assertFalse(table.isCellEditable(0, 0));
           assertEquals("No poster available", ((JLabel) named(panel, "moviePoster")).getText());
           panel.setSize(1000, 700);
           layout(panel);
@@ -331,7 +254,7 @@ class MovieMetadataPanelIntegrationTest {
    * </ul>
    */
   @Test
-  void loadingAndFailureRemovePriorMovieAndReports() throws Exception {
+  void loadingAndFailureRemovePriorMovieDetails() throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
           final MovieMetadataViewModel model = new MovieMetadataViewModel();
@@ -342,7 +265,7 @@ class MovieMetadataPanelIntegrationTest {
           assertTrue(((JLabel) named(panel, "movieStatus")).getText().contains("Loading"));
           model.showError("movienotfound");
           assertTrue(((JLabel) named(panel, "movieStatus")).getText().contains("movienotfound"));
-          assertEquals(0, ((JTable) named(panel, "triggerReports")).getRowCount());
+          assertEquals("", ((JTextArea) named(panel, "metadata")).getText());
         });
   }
 
@@ -407,6 +330,235 @@ class MovieMetadataPanelIntegrationTest {
         });
   }
 
+  @Test
+  void timelineIsOutsideMetadataAndSeparatesTimedFromUntimedWarnings() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final TimelineState state = new TimelineState();
+          state.setMediaId("film-42");
+          state.setActiveCategories(Set.of(TriggerCategory.OTHER));
+          state.setWarnings(
+              List.of(
+                  consolidated("late", new TimeSpanLocation(40_000, 45_000), "Later event"),
+                  consolidated("untimed", new UnspecifiedLocation(), "Untimed event"),
+                  consolidated("early", new TimeSpanLocation(10_000, 15_000), "Earlier event"),
+                  consolidated(
+                      "hour", new TimeSpanLocation(3_600_000, 3_660_000), "Event after one hour")));
+          final TimelineViewModel timelineModel = new TimelineViewModel();
+          timelineModel.setState(state);
+          final AtomicReference<Set<TriggerCategory>> lastCategories = new AtomicReference<>();
+          final AtomicReference<SeverityThreshold> lastSeverity = new AtomicReference<>();
+          final ViewTimelineInputBoundary noOpTimeline =
+              new ViewTimelineInputBoundary() {
+                @Override
+                public void loadTimeline(String mediaId, String username) {}
+
+                @Override
+                public void applyFilter(
+                    String mediaId, Set<TriggerCategory> categories, SeverityThreshold severity) {
+                  lastCategories.set(categories);
+                  lastSeverity.set(severity);
+                }
+              };
+          final TriggerTimelinePanel timeline =
+              new TriggerTimelinePanel(timelineModel, new TimelineController(noOpTimeline));
+          final MovieMetadataPanel moviePage =
+              new MovieMetadataPanel(new MovieMetadataViewModel(), id -> {});
+          moviePage.setTriggerTimelinePanel(timeline, () -> null);
+
+          final JScrollPane pageBody = (JScrollPane) named(moviePage, "moviePageBody");
+          assertSame(timeline, named(moviePage, "triggerTimelinePanel"));
+          assertTrue(
+              labels((Container) pageBody.getViewport().getView()).contains("Trigger timeline"));
+          assertTrue(
+              pageBody.getVerticalScrollBarPolicy() == JScrollPane.VERTICAL_SCROLLBAR_ALWAYS);
+
+          final String visibleText = labels(timeline);
+          assertTrue(visibleText.contains("Showing 4 of 4 reports across 1 of 1 warning types."));
+          assertTrue(visibleText.indexOf("00:10 - 00:15") < visibleText.indexOf("00:40 - 00:45"));
+          assertTrue(
+              visibleText.indexOf("00:40 - 00:45")
+                  < visibleText.indexOf("Untimed trigger warnings"));
+          assertTrue(visibleText.contains("Earlier event"));
+          assertTrue(visibleText.contains("Untimed event"));
+          assertFalse(visibleText.contains("raw-user-report"));
+          assertTrue(button(timeline, "Expand reports") != null);
+          final JLabel shortTime = (JLabel) named(timeline, "timelineTime_early");
+          final JLabel hourTime = (JLabel) named(timeline, "timelineTime_hour");
+          assertEquals(shortTime.getPreferredSize().width, hourTime.getPreferredSize().width);
+          assertTrue(
+              java.util.Arrays.stream(moviePage.getComponents())
+                  .anyMatch(component -> component instanceof TopBar));
+
+          final JPanel filters = (JPanel) named(timeline, "timelineFilters");
+          assertFalse(filters.isVisible());
+          assertTrue(named(timeline, "timelineWarningTypeFilter") instanceof JButton);
+          assertTrue(named(timeline, "allTimelineTriggers") == null);
+          ((JButton) named(timeline, "toggleTimelineFilters")).doClick();
+          assertTrue(filters.isVisible());
+          ((JButton) named(timeline, "clearTimelineFilters")).doClick();
+          assertEquals(Set.of(TriggerCategory.OTHER), lastCategories.get());
+          assertEquals(null, lastSeverity.get());
+        });
+  }
+
+  @Test
+  void providerOnlyWarningsDoNotOfferAnUnusableDetailsAction() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final ConsolidatedTriggerWarning providerWarning =
+              new ConsolidatedTriggerWarning(
+                  "external-warning",
+                  "film-42",
+                  TriggerCategory.OTHER,
+                  SeverityThreshold.MEDIUM,
+                  new UnspecifiedLocation(),
+                  "Provider report",
+                  90,
+                  List.of("external-film-42-dtdd-1"));
+          final TimelineState state = new TimelineState();
+          state.setMediaId("film-42");
+          state.setWarnings(List.of(providerWarning));
+          final TimelineViewModel model = new TimelineViewModel();
+          model.setState(state);
+          final ViewTimelineInputBoundary noOpTimeline =
+              new ViewTimelineInputBoundary() {
+                @Override
+                public void loadTimeline(String mediaId, String username) {}
+
+                @Override
+                public void applyFilter(
+                    String mediaId, Set<TriggerCategory> categories, SeverityThreshold severity) {}
+              };
+          final TriggerTimelinePanel timeline =
+              new TriggerTimelinePanel(model, new TimelineController(noOpTimeline));
+
+          assertTrue(button(timeline, "Expand reports") == null);
+        });
+  }
+
+  @Test
+  void providerReportsHaveAnUnfilteredPaginatedBoxUnderUntimedWarnings() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final List<ConsolidatedTriggerWarning> warnings = new ArrayList<>();
+          for (int index = 0; index < 12; index++) {
+            warnings.add(
+                new ConsolidatedTriggerWarning(
+                    "provider-" + index,
+                    "film-42",
+                    TriggerCategory.OTHER,
+                    SeverityThreshold.MEDIUM,
+                    new UnspecifiedLocation(),
+                    "Provider report " + index,
+                    90,
+                    List.of("external-film-42-" + index)));
+          }
+          final TimelineState state = new TimelineState();
+          state.setMediaId("film-42");
+          state.setWarnings(warnings);
+          state.setTotalWarningCount(warnings.size());
+          state.setTotalWarningTypeCount(1);
+          final TimelineViewModel model = new TimelineViewModel();
+          model.setState(state);
+          final ViewTimelineInputBoundary noOpTimeline =
+              new ViewTimelineInputBoundary() {
+                @Override
+                public void loadTimeline(String mediaId, String username) {}
+
+                @Override
+                public void applyFilter(
+                    String mediaId, Set<TriggerCategory> categories, SeverityThreshold severity) {}
+              };
+          final TriggerTimelinePanel timeline =
+              new TriggerTimelinePanel(model, new TimelineController(noOpTimeline));
+
+          assertTrue(((JPanel) named(timeline, "providerWarningsBox")).isVisible());
+          assertTrue(named(timeline, "doesTheDogDieAttribution") instanceof JLabel);
+          assertEquals("1–10 of 12", ((JLabel) named(timeline, "providerPageLabel")).getText());
+          assertTrue(named(timeline, "providerWarning_provider-0") instanceof JPanel);
+          assertFalse(named(timeline, "providerWarning_provider-10") != null);
+          ((JButton) named(timeline, "providerReportsNext")).doClick();
+          assertEquals("11–12 of 12", ((JLabel) named(timeline, "providerPageLabel")).getText());
+          assertTrue(named(timeline, "providerWarning_provider-10") instanceof JPanel);
+          assertTrue(named(timeline, "providerWarning_provider-11") instanceof JPanel);
+          assertFalse(named(timeline, "providerWarning_provider-0") != null);
+        });
+  }
+
+  @Test
+  void reviewControlAppliesOnlyToUserSubmittedReports() {
+    final TriggerWarningEntry userReport =
+        new TriggerWarningEntry(
+            "user-report",
+            "film-42",
+            TriggerCategory.OTHER,
+            SeverityThreshold.MEDIUM,
+            new UnspecifiedLocation(),
+            "User report",
+            "author",
+            "community",
+            List.of());
+    final TriggerWarningEntry externalReport =
+        new TriggerWarningEntry(
+            "external-report",
+            "film-42",
+            TriggerCategory.OTHER,
+            SeverityThreshold.MEDIUM,
+            new UnspecifiedLocation(),
+            "External report",
+            "provider",
+            "doesthedogdie",
+            List.of());
+
+    assertTrue(WarningDetailsPage.canReviewReport(userReport));
+    assertFalse(WarningDetailsPage.canReviewReport(externalReport));
+  }
+
+  @Test
+  void timeBoundFilterAppliesOneEstimateToAllTimedWarnings() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final ConsolidatedTriggerWarning warning =
+              new ConsolidatedTriggerWarning(
+                  "bounds",
+                  "film-42",
+                  TriggerCategory.OTHER,
+                  SeverityThreshold.MEDIUM,
+                  new TimeSpanLocation(5_000, 10_000),
+                  new TimeSpanLocation(30_000, 35_000),
+                  new TimeSpanLocation(15_000, 20_000),
+                  "One warning with three estimates",
+                  90,
+                  List.of("raw-user-report"));
+          final TimelineState state = new TimelineState();
+          state.setMediaId("film-42");
+          state.setWarnings(List.of(warning));
+          final TimelineViewModel model = new TimelineViewModel();
+          model.setState(state);
+          final ViewTimelineInputBoundary noOpTimeline =
+              new ViewTimelineInputBoundary() {
+                @Override
+                public void loadTimeline(String mediaId, String username) {}
+
+                @Override
+                public void applyFilter(
+                    String mediaId, Set<TriggerCategory> categories, SeverityThreshold severity) {}
+              };
+          final TriggerTimelinePanel timeline =
+              new TriggerTimelinePanel(model, new TimelineController(noOpTimeline));
+          final JComboBox<?> bound = (JComboBox<?>) named(timeline, "timelineTimeBoundFilter");
+
+          assertTrue(labels(timeline).contains("00:15 - 00:20"));
+          bound.setSelectedItem("Tightest");
+          assertTrue(labels(timeline).contains("00:05 - 00:10"));
+          bound.setSelectedItem("Widest");
+          assertTrue(labels(timeline).contains("00:30 - 00:35"));
+          bound.setSelectedItem("My profile");
+          assertTrue(labels(timeline).contains("00:15 - 00:20"));
+        });
+  }
+
   /**
    * Checks behavior with a result card with unknown rating and an HTML-like title.
    *
@@ -450,6 +602,19 @@ class MovieMetadataPanelIntegrationTest {
     return null;
   }
 
+  private static ConsolidatedTriggerWarning consolidated(
+      String id, entity.location.TriggerLocation location, String description) {
+    return new ConsolidatedTriggerWarning(
+        id,
+        "film-42",
+        TriggerCategory.OTHER,
+        SeverityThreshold.MEDIUM,
+        location,
+        description,
+        90,
+        List.of("raw-user-report"));
+  }
+
   private static JButton button(Container root, String text) {
     for (Component component : root.getComponents()) {
       if (component instanceof JButton && text.equals(((JButton) component).getText())) {
@@ -470,6 +635,9 @@ class MovieMetadataPanelIntegrationTest {
     for (Component child : root.getComponents()) {
       if (child instanceof JLabel) {
         result.append(((JLabel) child).getText());
+      }
+      if (child instanceof JTextArea) {
+        result.append(((JTextArea) child).getText());
       }
       if (child instanceof Container) {
         result.append(labels((Container) child));

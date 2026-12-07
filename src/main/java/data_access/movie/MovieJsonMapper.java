@@ -111,8 +111,7 @@ public final class MovieJsonMapper {
     }
     final Object year = item.opt("releaseYear");
     final Integer releaseYear = year == null || year == JSONObject.NULL ? null : integer(year);
-    final List<MovieWarning> warnings =
-        warningFailure == null ? warnings(item, ratings) : List.of();
+    final List<MovieWarning> warnings = reportsRequested ? warnings(item, ratings) : List.of();
     final Map<String, Object> nativeData = new LinkedHashMap<>(item.toMap());
     if (reportsRequested) {
       nativeData.put("ratings", warningFailure == null ? ratings.toList() : null);
@@ -146,9 +145,6 @@ public final class MovieJsonMapper {
    * @return result supplied to the immutable movie warning list
    */
   private static List<MovieWarning> warnings(JSONObject item, JSONArray ratings) {
-    if (ratings.isEmpty()) {
-      return List.of();
-    }
     final String movieId = positiveId(item.get("id"));
     final Map<String, String> topicNames = new HashMap<>();
     final JSONArray stats = item.optJSONArray("topicItemStats");
@@ -160,6 +156,7 @@ public final class MovieJsonMapper {
     }
     final List<MovieWarning> warnings = new ArrayList<>();
     final Set<String> reportIds = new HashSet<>();
+    final Set<String> topicsWithDetailedReports = new HashSet<>();
     for (int index = 0; index < ratings.length(); index++) {
       final JSONObject rating = ratings.getJSONObject(index);
       if (!movieId.equals(positiveId(rating.get("itemId")))) {
@@ -177,6 +174,7 @@ public final class MovieJsonMapper {
       if (yes == 0) {
         continue;
       }
+      topicsWithDetailedReports.add(topicId);
       final Long start = timestamp(rating, "position");
       Long end = timestamp(rating, "safePosition");
       if (start == null || end != null && end < start) {
@@ -200,11 +198,71 @@ public final class MovieJsonMapper {
               end,
               severity != null && severity > 0 ? severity : null));
     }
+    if (stats != null) {
+      for (int index = 0; index < stats.length(); index++) {
+        final JSONObject stat = stats.getJSONObject(index);
+        final String topicId = positiveId(stat.get("topicId"));
+        final int positiveVotes = nonnegativeInteger(stat.opt("yesSum"));
+        if (positiveVotes == 0 || topicsWithDetailedReports.contains(topicId)) {
+          continue;
+        }
+        final String topicItemId =
+            stat.has("topicItemId") && !stat.isNull("topicItemId")
+                ? positiveId(stat.get("topicItemId"))
+                : topicId;
+        final String name = topicNames.getOrDefault(topicId, "Topic " + topicId);
+        final String description =
+            positiveVotes
+                + " Does the Dog Die users reported this trigger. The provider returned no "
+                + "individual scene details for this topic.";
+        warnings.add(
+            new MovieWarning(
+                "summary-" + topicItemId,
+                "ddd:" + topicId,
+                name.isBlank() ? "Topic " + topicId : name,
+                description,
+                null,
+                null,
+                summarySeverity(stat)));
+      }
+    }
     warnings.sort(
         Comparator.comparing(
                 MovieWarning::getStartMillis, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(MovieWarning::getId));
     return warnings;
+  }
+
+  private static Integer summarySeverity(JSONObject stat) {
+    final JSONObject severity = stat.optJSONObject("severity");
+    if (severity == null) {
+      return null;
+    }
+    final Object verified = severity.opt("verified");
+    if (verified instanceof Number && integer(verified) > 0) {
+      return integer(verified);
+    }
+    final JSONArray counts = severity.optJSONArray("counts");
+    if (counts == null || counts.isEmpty()) {
+      return null;
+    }
+    int highestIndex = -1;
+    int highestCount = 0;
+    for (int index = 0; index < counts.length(); index++) {
+      final int count = nonnegativeInteger(counts.opt(index));
+      if (count > highestCount) {
+        highestCount = count;
+        highestIndex = index;
+      }
+    }
+    return highestIndex < 0 ? null : highestIndex + 1;
+  }
+
+  private static int nonnegativeInteger(Object value) {
+    if (!(value instanceof Number)) {
+      return 0;
+    }
+    return Math.max(0, integer(value));
   }
 
   /**

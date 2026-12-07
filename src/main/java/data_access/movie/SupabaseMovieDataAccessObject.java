@@ -179,13 +179,15 @@ public final class SupabaseMovieDataAccessObject
       try {
         ratings = new JSONArray(request("ratings", "id", id));
       } catch (MovieDataAccessException | JSONException exception) {
-        warningFailure = "Community reports could not be loaded. Please retry.";
+        warningFailure = "Does the Dog Die reports could not be loaded. Please retry.";
       }
       try {
         return MovieJsonMapper.fromApi(item, ratings, warningFailure);
       } catch (JSONException | IllegalArgumentException | ArithmeticException exception) {
         return MovieJsonMapper.fromApi(
-            item, new JSONArray(), "Community reports were invalid and could not be displayed.");
+            item,
+            new JSONArray(),
+            "Does the Dog Die reports were invalid and could not be displayed.");
       }
     } catch (JSONException | IllegalArgumentException | ArithmeticException exception) {
       throw invalidResponse();
@@ -251,8 +253,6 @@ public final class SupabaseMovieDataAccessObject
               null,
               null);
       final String code = errorCode(response.body());
-      System.out.println("Movie proxy HTTP status: " + response.statusCode());
-      System.out.println("Movie proxy response: " + response.body());
       if (response.statusCode() != 200 || code != null) {
         throw serviceFailure(response, code);
       }

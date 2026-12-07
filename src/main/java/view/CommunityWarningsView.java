@@ -67,6 +67,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
   private final Function<String, OptionalInt> confidenceScore;
   private final CardLayout layout = new CardLayout();
   private final JPanel cards = new JPanel(layout);
+  private final JPanel reviewPage;
   private final JLabel status = new JLabel(" ");
 
   private final JList<TriggerWarning> warnings = new JList<>();
@@ -95,6 +96,9 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
   private String visibleCard = REVIEW;
 
   private SubmitWarningInputBoundary submitWarning;
+  private Runnable successfulSubmissionAction = () -> {};
+  private Runnable cancelSubmissionAction = () -> {};
+  private Runnable returnToMovieAction;
 
   /** Available accuracy judgments for the start or end of a submitted warning. */
   public enum TimingReview {
@@ -173,7 +177,8 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     setBackground(CommunityFormStyle.PAGE);
     setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
     severity.setSelectedItem(null);
-    cards.add(reviewForm(), REVIEW);
+    reviewPage = reviewForm();
+    cards.add(reviewPage, REVIEW);
     cards.add(warningForm(), WARNING);
     warningDetails =
         new WarningDetailsView(() -> showCard(REVIEW), canContribute(), submitAccuracy);
@@ -187,6 +192,27 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     if (!refreshWarnings(null)) {
       prepareFailView("Community warnings could not be loaded. Reopen this page to retry.");
     }
+  }
+
+  /** Runs after a new report is saved. */
+  public void setSuccessfulSubmissionAction(Runnable action) {
+    successfulSubmissionAction = java.util.Objects.requireNonNull(action);
+  }
+
+  /** Runs after cancelling the warning submission form. */
+  public void setCancelSubmissionAction(Runnable action) {
+    cancelSubmissionAction = java.util.Objects.requireNonNull(action);
+  }
+
+  /**
+   * Uses the movie page for review completion, cancellation, Back, and successful deletion.
+   *
+   * @param action navigation callback capturing the movie whose warning is being edited
+   */
+  public void setReturnToMovieAction(Runnable action) {
+    returnToMovieAction = java.util.Objects.requireNonNull(action);
+    warningDetails.setReturnToMovieAction(action);
+    cards.remove(reviewPage);
   }
 
   /** Connects the details button to the signed-in account’s like action. */
@@ -203,6 +229,10 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
         id -> {
           if (!deleteWarning.test(id)) {
             return false;
+          }
+          if (returnToMovieAction != null) {
+            returnToMovieAction.run();
+            return true;
           }
           showCard(REVIEW);
           if (refreshWarnings(null)) {
@@ -358,14 +388,14 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
   /** Opens details and optional accuracy feedback for a warning on this movie. */
   public void openReviewForm(String warningId) {
     if (!refreshWarnings(warningId)) {
-      showCard(REVIEW);
+      showCard(returnToMovieAction == null ? REVIEW : DETAILS);
       prepareFailView("Community warnings could not be loaded. Reopen this page to retry.");
       return;
     }
     TriggerWarning selected = warnings.getSelectedValue();
     if (selected == null || !selected.getId().equals(warningId)) {
       warnings.clearSelection();
-      showCard(REVIEW);
+      showCard(returnToMovieAction == null ? REVIEW : DETAILS);
       prepareFailView("This trigger warning is unavailable for this movie.");
       return;
     }
@@ -467,6 +497,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     }
     clearWarning();
     showCard(REVIEW);
+    cancelSubmissionAction.run();
   }
 
   private boolean canContribute() {
@@ -530,6 +561,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
       message += " The saved draft could not be deleted.";
     }
     status.setText(message);
+    successfulSubmissionAction.run();
   }
 
   @Override
@@ -542,6 +574,9 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     try {
       items = queries.findWarningsByMediaId(movieId);
     } catch (RuntimeException exception) {
+      // Never leave an outdated warning selected that could still be opened.
+      warnings.setListData(new TriggerWarning[0]);
+      openReview.setEnabled(false);
       prepareFailView("Community warnings could not be loaded. Reopen this page to retry.");
       return false;
     }

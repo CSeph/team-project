@@ -1,0 +1,112 @@
+@startuml
+skinparam classAttributeIconSize 0
+hide empty members
+left to right direction
+
+package entity {
+  class TriggerCategory {
+    - name: String
+    - displayName: String
+    - description: String
+  }
+  class TriggerCategoryCatalog {
+    + all(): List<TriggerCategory>
+    + replaceFromDatabase(categories): List<TriggerCategory>
+  }
+  enum SeverityThreshold {
+    LOW
+    MEDIUM
+    HIGH
+  }
+  interface TriggerLocation {
+    + isSpecified(): boolean
+    + formatLocation(): String
+  }
+  class TimeSpanLocation {
+    - startMillis: long
+    - endMillis: long
+    + getStartMillis(): long
+    + getEndMillis(): long
+  }
+  class UnspecifiedLocation
+  class TriggerPreference {
+    - category: TriggerCategory
+    - severityThreshold: SeverityThreshold
+    - warningResponse: WarningResponse
+    - selected: boolean
+  }
+  enum WarningResponse
+}
+
+package entity.warning {
+  interface TriggerWarning {
+    + getId(): String
+    + getMediaId(): String
+    + getCategory(): TriggerCategory
+    + getSeverity(): SeverityThreshold
+    + getLocation(): TriggerLocation
+    + getDescription(): String
+  }
+  class TriggerWarningEntry {
+    - authorId: String
+    - source: String
+    - reviews: List<WarningReview>
+  }
+  class ConsolidatedTriggerWarning {
+    - location: TriggerLocation
+    - tightestLocation: TriggerLocation
+    - widestLocation: TriggerLocation
+    - averageLocation: TriggerLocation
+    - confidenceScore: int
+    - contributingWarningIds: List<String>
+  }
+}
+
+package entity.review {
+  class WarningReview {
+    - startTiming: TimingReview
+    - endTiming: TimingReview
+    - descriptionAccuracy: AccuracyReview
+    - severityAccuracy: AccuracyReview
+  }
+  enum TimingReview {
+    GOOD
+    TOO_EARLY
+    TOO_LATE
+  }
+  enum AccuracyReview {
+    ACCURATE
+    INACCURATE
+  }
+}
+
+package entity.media {
+  class MediaTimelineState {
+    - mediaId: String
+    - warnings: List<ConsolidatedTriggerWarning>
+    - outOfDate: boolean
+  }
+}
+
+TimeSpanLocation ..|> TriggerLocation
+UnspecifiedLocation ..|> TriggerLocation
+TriggerWarningEntry ..|> TriggerWarning
+ConsolidatedTriggerWarning ..|> TriggerWarning
+TriggerWarning --> TriggerCategory
+TriggerCategoryCatalog ..> TriggerCategory : DB categories with canonical fallback
+TriggerWarning --> SeverityThreshold
+TriggerWarning --> TriggerLocation
+TriggerPreference --> TriggerCategory
+TriggerPreference --> SeverityThreshold
+TriggerWarningEntry *-- WarningReview : submitted reviews
+ConsolidatedTriggerWarning ..> TriggerWarningEntry : consolidates contributor IDs
+ConsolidatedTriggerWarning ..> TriggerLocation : keeps three estimates
+MediaTimelineState o-- ConsolidatedTriggerWarning : optional cached snapshot
+
+note right of ConsolidatedTriggerWarning
+  The consolidation score is a heuristic using report count,
+  report agreement, and reviews. It is not a provider probability.
+  Different trigger categories remain separate events.
+end note
+
+@enduml

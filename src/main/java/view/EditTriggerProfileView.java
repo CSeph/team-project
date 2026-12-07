@@ -496,10 +496,8 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
       }
     }
 
-    exactMatches.sort(
-        (first, second) -> first.getDisplayName().compareToIgnoreCase(second.getDisplayName()));
-    similarMatches.sort(
-        (first, second) -> first.getDisplayName().compareToIgnoreCase(second.getDisplayName()));
+    exactMatches.sort(entity.TriggerCategoryCatalog.displayOrder());
+    similarMatches.sort(entity.TriggerCategoryCatalog.displayOrder());
 
     // A new search starts again from the first page.
     if (!query.equals(lastQuery)) {

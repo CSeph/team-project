@@ -11,7 +11,6 @@ import com.sun.net.httpserver.HttpServer;
 import data_access.supabase.SupabaseAuthDataAccessObject;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
-import entity.TriggerWarning;
 import java.awt.Component;
 import java.awt.Container;
 import java.io.File;
@@ -289,7 +288,11 @@ class SupabaseStorageApplicationIntegrationTest {
       final String path = exchange.getRequestURI().getPath();
       final String text =
           new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-      final JSONObject body = text.isBlank() ? new JSONObject() : new JSONObject(text);
+      final JSONArray batch = text.startsWith("[") ? new JSONArray(text) : null;
+      final JSONObject body =
+          batch != null
+              ? (batch.isEmpty() ? new JSONObject() : batch.getJSONObject(0))
+              : text.isBlank() ? new JSONObject() : new JSONObject(text);
       final Map<String, String> query = query(exchange.getRequestURI());
       if ("/functions/v1/movie-api".equals(path)) {
         movieRequest(exchange, query);
@@ -351,7 +354,8 @@ class SupabaseStorageApplicationIntegrationTest {
       } else if ("/rest/v1/community_trigger_categories".equals(path)) {
         owner(exchange);
         final JSONArray categories = new JSONArray();
-        for (String name : List.of("death", "guns", "self_harm", "substance_use")) {
+        for (String name :
+            List.of("blood", "death", "guns", "self_harm", "spiders", "substance_use")) {
           categories.put(
               new JSONObject()
                   .put("name", name)
@@ -363,6 +367,11 @@ class SupabaseStorageApplicationIntegrationTest {
         assertEquals("POST", exchange.getRequestMethod());
         assertEquals(warnings.get(0).getString("id"), body.getString("report_id"));
         respond(exchange, 200, Boolean.toString(ALICE.equals(owner(exchange))));
+      } else if ("/rest/v1/community_warning_reviews".equals(path)
+          && "GET".equals(exchange.getRequestMethod())) {
+        // The timeline and in-page details read existing reviews for any signed-in user.
+        owner(exchange);
+        respond(exchange, 200, "[]");
       } else if ("/rest/v1/community_warning_reviews".equals(path)) {
         assertEquals(BOB, owner(exchange));
         assertEquals("POST", exchange.getRequestMethod());
@@ -398,6 +407,27 @@ class SupabaseStorageApplicationIntegrationTest {
       } else if ("/rest/v1/community_trigger_warnings".equals(path)
           || "/rest/v1/community_warning_display".equals(path)) {
         warningRequest(exchange, body, query);
+      } else if ("/rest/v1/media_timelines".equals(path)) {
+        owner(exchange);
+        if ("GET".equals(exchange.getRequestMethod())) {
+          respond(exchange, 200, "[]");
+        } else {
+          assertEquals("POST", exchange.getRequestMethod());
+          assertTrue(body.has("media_id"));
+          assertTrue(body.has("owner_id"));
+          respond(exchange, 201, "");
+        }
+      } else if ("/rest/v1/consolidated_warnings".equals(path)) {
+        owner(exchange);
+        if ("GET".equals(exchange.getRequestMethod())) {
+          respond(exchange, 200, "[]");
+        } else if ("DELETE".equals(exchange.getRequestMethod())) {
+          respond(exchange, 204, "");
+        } else {
+          assertEquals("POST", exchange.getRequestMethod());
+          assertNotNull(batch);
+          respond(exchange, 201, "");
+        }
       } else {
         throw new AssertionError("Unexpected project endpoint: " + path);
       }
@@ -525,8 +555,8 @@ class SupabaseStorageApplicationIntegrationTest {
 
   private void warningRequest(HttpExchange exchange, JSONObject body, Map<String, String> query)
       throws IOException {
-    final String owner = owner(exchange);
     if ("POST".equals(exchange.getRequestMethod())) {
+      final String owner = owner(exchange);
       warningWrites.incrementAndGet();
       assertEquals(MOVIE_ID, body.getString("media_id"));
       assertEquals("violence", body.getString("category_name"));
@@ -546,6 +576,7 @@ class SupabaseStorageApplicationIntegrationTest {
     } else if (query.containsKey("author_id")) {
       // My Profile lists the warnings the signed-in account added.
       assertEquals("GET", exchange.getRequestMethod());
+      final String owner = owner(exchange);
       assertEquals("eq." + owner, query.get("author_id"));
       final JSONArray mine = new JSONArray();
       for (JSONObject warning : warnings) {
@@ -660,15 +691,11 @@ class SupabaseStorageApplicationIntegrationTest {
             openDetails(application);
             saveMovie(application, "write-failures".equals(args[0]));
             if (bob) {
-              SwingUtilities.invokeAndWait(
-                  () -> named(application, "communityWarningsButton", JButton.class).doClick());
-              final CommunityWarningsView community =
-                  first(application, CommunityWarningsView.class);
-              assertTrue(all(community, JList.class).get(0).getModel().getSize() == 1);
+              final CommunityWarningsView community = openReportDetails(application);
+              assertTrue(all(community, JList.class).isEmpty());
               assertTrue(texts(community).stream().anyMatch(value -> value.contains(DESCRIPTION)));
               SwingUtilities.invokeAndWait(
                   () -> {
-                    button(community, "View warning details").doClick(0);
                     final JButton submit = button(community, "Submit review");
                     final javax.swing.JRadioButton severity =
                         all(community, javax.swing.JRadioButton.class).stream()
@@ -684,14 +711,29 @@ class SupabaseStorageApplicationIntegrationTest {
                     submit.doClick(0);
                     assertTrue(
                         labels(community).contains("Review submitted. Severity: Inaccurate"));
-                    severity.doClick(0);
-                    submit.doClick(0);
+                    assertTrue(first(application, MovieMetadataPanel.class).isVisible());
+                  });
+              final CommunityWarningsView reopened = openReportDetails(application);
+              SwingUtilities.invokeAndWait(
+                  () -> {
+                    all(reopened, javax.swing.JRadioButton.class).stream()
+                        .filter(
+                            option ->
+                                "Severity: Inaccurate"
+                                    .equals(option.getAccessibleContext().getAccessibleName()))
+                        .findFirst()
+                        .orElseThrow()
+                        .doClick(0);
+                    button(reopened, "Submit review").doClick(0);
                     assertTrue(
-                        labels(community).contains("You have already reviewed this warning."));
-                    final JButton like = button(community, "Like warning");
+                        labels(reopened).contains("You have already reviewed this warning."));
+                    assertFalse(first(application, MovieMetadataPanel.class).isVisible());
+                    final JButton like = button(reopened, "Like warning");
                     like.doClick(0);
                     assertFalse(like.isEnabled());
-                    assertTrue(labels(community).contains("Liked."));
+                    assertTrue(labels(reopened).contains("Liked."));
+                    button(reopened, "Cancel review").doClick(0);
+                    assertTrue(first(application, MovieMetadataPanel.class).isVisible());
                   });
             } else {
               submitWarning(application, "write-failures".equals(args[0]));
@@ -1067,19 +1109,37 @@ class SupabaseStorageApplicationIntegrationTest {
         SwingUtilities.invokeAndWait(
             () -> {
               assertTrue(labels(community).contains("Trigger warning submitted successfully."));
-              final JList<?> list = first(community, JList.class);
-              assertEquals(1, list.getModel().getSize());
-              assertEquals(
-                  DESCRIPTION, ((TriggerWarning) list.getModel().getElementAt(0)).getDescription());
-              button(community.getParent().getParent(), "Back to movie details").doClick();
-              named(application, "communityWarningsButton", JButton.class).doClick();
-              assertEquals(
-                  1,
-                  first(first(application, CommunityWarningsView.class), JList.class)
-                      .getModel()
-                      .getSize());
+              assertAuthorCannotReview(community);
+              assertTrue(first(application, MovieMetadataPanel.class).isVisible());
             });
       }
+    }
+
+    /** Opens a stored report through the movie timeline without visiting a warnings list. */
+    private static CommunityWarningsView openReportDetails(JPanel application) throws Exception {
+      await(
+          () ->
+              all(first(application, view.TriggerTimelinePanel.class), JButton.class).stream()
+                  .anyMatch(value -> "Expand reports".equals(value.getText())));
+      SwingUtilities.invokeAndWait(
+          () ->
+              button(first(application, view.TriggerTimelinePanel.class), "Expand reports")
+                  .doClick(0));
+      await(
+          () ->
+              all(application, JButton.class).stream()
+                  .anyMatch(value -> "View report details".equals(value.getText())));
+      SwingUtilities.invokeAndWait(() -> button(application, "View report details").doClick(0));
+      assertFalse(first(application, MovieMetadataPanel.class).isVisible());
+      return first(application, CommunityWarningsView.class);
+    }
+
+    /** The in-page review form is present, but an author can never submit a review of their own. */
+    private static void assertAuthorCannotReview(CommunityWarningsView view) {
+      assertTrue(
+          all(view, JButton.class).stream()
+              .filter(value -> value.getText().equals("Submit review"))
+              .noneMatch(JButton::isEnabled));
     }
 
     private static void signOut(JPanel application) throws Exception {

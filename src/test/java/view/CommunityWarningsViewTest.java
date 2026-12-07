@@ -35,6 +35,8 @@ import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import use_case.community.CommunityWarningQueries;
 import use_case.submit_warning.SubmitWarningInteractor;
 
@@ -42,6 +44,65 @@ import use_case.submit_warning.SubmitWarningInteractor;
 class CommunityWarningsViewTest {
   private final InMemoryWarningDataAccessObject store =
       new InMemoryWarningDataAccessObject(List.of(TriggerCategory.OTHER));
+
+  /** Checks that invalid descriptions and unordered times stay visible for correction. */
+  @ParameterizedTest
+  @CsvSource({
+    "0, 1, '', Description cannot be empty.",
+    "0, 1, '   ', Description cannot be empty.",
+    "10, 10, Scene, Start time must be earlier than end time. Use 00:00:00–23:59:59.",
+    "11, 10, Scene, Start time must be earlier than end time. Use 00:00:00–23:59:59."
+  })
+  void invalidWarningInputsKeepTheFormVisibleWithoutSuccessNavigation(
+      int start, int end, String description, String expectedError) throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          CommunityWarningsView view = open("film-a", "Alice");
+          List<String> navigation = new ArrayList<>();
+          view.setSuccessfulSubmissionAction(() -> navigation.add("submitted"));
+          view.setCancelSubmissionAction(() -> navigation.add("cancelled"));
+          view.openSubmitForm();
+          combo(view, "Category").setSelectedItem(TriggerCategory.OTHER);
+          combo(view, "Severity").setSelectedItem(SeverityThreshold.LOW);
+          text(view, "Warning description").setText(description);
+          spinner(view, "Start time seconds").setValue(start);
+          spinner(view, "End time seconds").setValue(end);
+
+          button(view, "Submit warning").doClick(0);
+
+          find(view, JLabel.class, label -> expectedError.equals(label.getText()));
+          assertEquals(description, text(view, "Warning description").getText());
+          assertTrue(button(view, "Submit warning").isVisible());
+          assertTrue(navigation.isEmpty());
+          assertTrue(store.findWarningsByMediaId("film-a").isEmpty());
+        });
+  }
+
+  /** Checks that only successful submission and explicit cancellation invoke movie navigation. */
+  @Test
+  void successfulWarningSubmissionAndCancelUseTheirOwnNavigationCallbacks() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          CommunityWarningsView view = open("film-a", "Alice");
+          List<String> navigation = new ArrayList<>();
+          view.setSuccessfulSubmissionAction(() -> navigation.add("submitted"));
+          view.setCancelSubmissionAction(() -> navigation.add("cancelled"));
+          view.openSubmitForm();
+          combo(view, "Category").setSelectedItem(TriggerCategory.OTHER);
+          combo(view, "Severity").setSelectedItem(SeverityThreshold.LOW);
+          text(view, "Warning description").setText("A scene to avoid.");
+          spinner(view, "End time seconds").setValue(1);
+
+          button(view, "Submit warning").doClick(0);
+
+          assertEquals(List.of("submitted"), navigation);
+          assertEquals(1, store.findWarningsByMediaId("film-a").size());
+          view.openSubmitForm();
+          button(view, "Cancel").doClick(0);
+          assertEquals(List.of("submitted", "cancelled"), navigation);
+          assertEquals(1, store.findWarningsByMediaId("film-a").size());
+        });
+  }
 
   @Test
   void guestsCanViewWarningsButCannotSubmitOrReview() throws Exception {
