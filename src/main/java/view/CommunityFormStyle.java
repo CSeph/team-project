@@ -8,13 +8,12 @@ import javax.swing.JButton;
 
 /** Colors for the Community controls in the Figma Media Detail and Community frames. */
 final class CommunityFormStyle {
-  // Same palette as UiTheme, so community screens match the rest of the app.
-  static final Color PAGE = UiTheme.PAGE;
-  static final Color SURFACE = UiTheme.CARD;
-  static final Color FIELD = UiTheme.ROW;
-  private static final Color PRIMARY = UiTheme.BLUE;
-  private static final Color SECONDARY = UiTheme.BLUE_SOFT;
-  private static final Color SECONDARY_TEXT = UiTheme.BLUE_TEXT;
+  static final Color PAGE = new Color(0xF4F6FA);
+  static final Color SURFACE = Color.WHITE;
+  static final Color FIELD = new Color(0xF1F4F9);
+  private static final Color PRIMARY = new Color(0x425BC7);
+  private static final Color SECONDARY = new Color(0xEAF0FA);
+  private static final Color SECONDARY_TEXT = new Color(0x294A8A);
 
   private CommunityFormStyle() {}
 
@@ -23,9 +22,13 @@ final class CommunityFormStyle {
     button.setOpaque(true);
     button.setBackground(primary ? PRIMARY : SECONDARY);
     button.setForeground(primary ? Color.WHITE : SECONDARY_TEXT);
-    button.setBorder(BorderFactory.createEmptyBorder(9, 16, 9, 16));
     button.setFont(UiTheme.font(Font.BOLD, 14));
     button.setFocusPainted(false);
+    button.setBorderPainted(true);
+    button.setBorder(
+        BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(primary ? PRIMARY : SECONDARY, 1, true),
+            BorderFactory.createEmptyBorder(8, 14, 8, 14)));
     button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     return button;
   }

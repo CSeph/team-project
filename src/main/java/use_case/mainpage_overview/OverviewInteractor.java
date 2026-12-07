@@ -29,10 +29,7 @@ public class OverviewInteractor implements OverviewInputBoundary {
 
   @Override
   public void execute() {
-
     final String username = profileDataAccess.getCurrentUsername();
-
-    System.out.println("Profile username: " + username);
 
     if (username == null) {
       presenter.prepareNotLoggedInView();
@@ -40,17 +37,9 @@ public class OverviewInteractor implements OverviewInputBoundary {
     }
 
     try {
-      System.out.println("Loading trigger preferences...");
       final List<String> preferences = profileDataAccess.getTriggerPreferenceSummaries(username);
-      System.out.println("Trigger preferences loaded.");
-
-      System.out.println("Loading reviews...");
       final List<String> reviews = profileDataAccess.getReviews(username);
-      System.out.println("Reviews loaded.");
-
-      System.out.println("Loading saved movies...");
       final List<Movie> movies = profileDataAccess.getSavedMovies(username);
-      System.out.println("Saved movies loaded.");
 
       final OverviewOutputData outputData =
           new OverviewOutputData(
@@ -62,11 +51,6 @@ public class OverviewInteractor implements OverviewInputBoundary {
 
       presenter.prepareSuccessView(outputData);
     } catch (ProfileDataAccessException exception) {
-
-      System.out.println("===== PROFILE LOADING ERROR =====");
-      exception.printStackTrace();
-      System.out.println("=================================");
-
       presenter.prepareFailView(LOAD_FAILED_MESSAGE);
     }
   }

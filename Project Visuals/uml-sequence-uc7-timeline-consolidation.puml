@@ -1,0 +1,29 @@
+@startuml uml-sequence-uc7-timeline-consolidation
+' UC 7: load a movie's trigger timeline and consolidate overlapping reports.
+' Changing the time bound afterwards only recomputes in memory; it never calls the database.
+title UC 7 - Trigger timeline consolidation
+
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+autonumber
+
+participant "TriggerTimeline\nPanel" as Panel
+participant "ViewTimeline\nInteractor" as Interactor
+participant "TimelineData\nAccess" as Data
+participant "Warning\nConsolidator" as Consolidator
+participant "LocationMerge\nRule" as Rule
+participant "Timeline\nPresenter" as Presenter
+participant "Timeline\nViewModel" as ViewModel
+
+Panel -> Interactor : loadTimeline(mediaId, user)
+Interactor -> Data : getRawWarnings(mediaId)
+Data --> Interactor : List<TriggerWarningEntry>
+Interactor -> Consolidator : consolidate(entries)
+Consolidator -> Rule : merge(cluster, weights)
+Rule --> Consolidator : tightest / average / widest
+Consolidator --> Interactor : List<ConsolidatedTriggerWarning>
+Interactor -> Presenter : presentTimeline(...)
+Presenter -> ViewModel : notifyStateChanged()
+ViewModel --> Panel : refresh()
+Panel -> Panel : user picks "Widest":\nsetLocationBound(WIDEST),\nin memory, no database call
+@enduml

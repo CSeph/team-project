@@ -4,6 +4,7 @@ import data_access.profile.CommunityActivity;
 import data_access.profile.MyCommunityActivitySource;
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
+import entity.TriggerCategoryCatalog;
 import entity.TriggerWarning;
 import entity.WarningComment;
 import java.io.IOException;
@@ -61,6 +62,7 @@ public final class SupabaseCommunityWarningDataAccessObject
   private final String publishableKey;
   private final String userId;
   private final Supplier<String> accessToken;
+  private volatile List<TriggerCategory> categoryCache;
 
   /**
    * Captures the owner while allowing its token to be refreshed by account composition.
@@ -104,7 +106,18 @@ public final class SupabaseCommunityWarningDataAccessObject
 
   @Override
   public List<TriggerCategory> listCategories() {
-    return read(CATEGORIES, "select=name,display_name,description&order=name", this::category);
+    List<TriggerCategory> cached = categoryCache;
+    if (cached != null) {
+      return cached;
+    }
+    synchronized (this) {
+      if (categoryCache == null) {
+        final List<TriggerCategory> databaseCategories =
+            read(CATEGORIES, "select=name,display_name,description&order=name", this::category);
+        categoryCache = TriggerCategoryCatalog.replaceFromDatabase(databaseCategories);
+      }
+      return categoryCache;
+    }
   }
 
   @Override

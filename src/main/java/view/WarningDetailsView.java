@@ -9,6 +9,8 @@ import static view.SwingTheme.SURFACE;
 import static view.SwingTheme.TINT;
 
 import entity.TriggerWarning;
+import entity.location.TimeSpanLocation;
+import entity.warning.TriggerWarningEntry;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -284,13 +286,45 @@ final class WarningDetailsView extends JPanel {
     return selected == null ? null : Enum.valueOf(type, selected.getActionCommand());
   }
 
-  private void resetReview() {
-    reviewStatus.setText(" ");
-    startTime.clearSelection();
-    endTime.clearSelection();
-    description.clearSelection();
-    severity.clearSelection();
-    submitReview.setEnabled(false);
+  /** Shows the review form for a contributing user-submitted report. */
+  void display(TriggerWarningEntry warning, OptionalInt score) {
+    warningId = warning.getId();
+    deleteStatus.setVisible(false);
+    deleteWarning.setVisible(false);
+    likeWarning.setVisible(false);
+    likes.setVisible(false);
+    submitted.setVisible(false);
+    timing.setVisible(warning.getLocation() instanceof TimeSpanLocation);
+    category.setText(warning.getCategory().getDisplayName());
+    category.setToolTipText(category.getText());
+    level.setText(warning.getSeverity().name());
+    switch (warning.getSeverity()) {
+      case HIGH:
+        level.setBackground(new Color(0xFCE8E8));
+        level.setForeground(new Color(0x922C34));
+        break;
+      case MEDIUM:
+        level.setBackground(new Color(0xFFF2D9));
+        level.setForeground(new Color(0x81560E));
+        break;
+      default:
+        level.setBackground(TINT);
+        level.setForeground(ACCENT);
+        break;
+    }
+    final String source =
+        "doesthedogdie".equalsIgnoreCase(warning.getSource()) ? "Does the Dog Die" : "A viewer";
+    metadata.setText(warning.getLocation().formatLocation() + "   ·   " + source);
+    metadata.setToolTipText(metadata.getText());
+    confidenceScore = ignored -> score;
+    refreshConfidence();
+    displayedWarning = null;
+    revealSpoiler.setVisible(false);
+    descriptionPane.setVisible(true);
+    scene.setText(warning.getDescription());
+    scene.setCaretPosition(0);
+    resetReview();
+    page.getViewport().setViewPosition(new Point());
   }
 
   void display(TriggerWarning warning, String range, Function<String, OptionalInt> score) {
@@ -348,6 +382,15 @@ final class WarningDetailsView extends JPanel {
     }
     resetReview();
     page.getViewport().setViewPosition(new Point());
+  }
+
+  private void resetReview() {
+    reviewStatus.setText(" ");
+    startTime.clearSelection();
+    endTime.clearSelection();
+    description.clearSelection();
+    severity.clearSelection();
+    submitReview.setEnabled(false);
   }
 
   void setDeleteActions(Predicate<String> ownsWarning, Predicate<String> deleteAction) {

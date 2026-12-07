@@ -30,6 +30,8 @@ class TriggerCategoryCatalogTest {
             .map(TriggerCategory::getName)
             .collect(Collectors.toSet());
 
+    // Every lexicon category except animal_harm and sexual_violence, whose names differ from the
+    // Supabase table (animal_cruelty, sexual_assault).
     assertEquals(
         Set.of(
             "violence",
@@ -38,8 +40,12 @@ class TriggerCategoryCatalogTest {
             "substance_use",
             "death",
             "spiders",
+            "snakes",
             "blood",
             "heights",
+            "flashing_lights",
+            "loud_noises",
+            "medical_procedures",
             "clowns"),
         detectable);
   }

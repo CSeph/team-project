@@ -336,6 +336,18 @@ public final class MovieApiFactory {
   }
 
   /**
+   * Shares the movie-details source that already loads Does the Dog Die reports for this app.
+   *
+   * <p>The trigger timeline reuses it so provider reports come from the same, working backend as
+   * the details page instead of a second, separately configured client.
+   *
+   * @return the details data source chosen by this factory
+   */
+  public MovieDetailsDataAccessInterface detailsSource() {
+    return details;
+  }
+
+  /**
    * Exposes native-field JSON using the same two movie use cases.
    *
    * <ul>

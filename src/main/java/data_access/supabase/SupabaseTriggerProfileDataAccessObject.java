@@ -2,6 +2,7 @@ package data_access.supabase;
 
 import entity.SeverityThreshold;
 import entity.TriggerCategory;
+import entity.TriggerCategoryCatalog;
 import entity.TriggerPreference;
 import entity.TriggerProfile;
 import entity.WarningResponse;
@@ -44,17 +45,43 @@ public class SupabaseTriggerProfileDataAccessObject implements TriggerProfileDat
   @Override
   public String getCurrentUsername() {
     final SupabaseSession session = authDataAccessObject.getCurrentSession();
-    if (session == null) {
-      return null;
-    } else {
-      return session.getUsername();
-    }
+    return session == null ? null : session.getUsername();
   }
 
   @Override
   public List<TriggerCategory> getAvailableTriggerCategories() {
-    // Same categories as "Add warning", so preferences and community warnings match by name.
-    return new ArrayList<>(TriggerCategoryCatalog.all());
+    final SupabaseSession session = authDataAccessObject.getCurrentSession();
+    if (session == null) {
+      return TriggerCategoryCatalog.all();
+    }
+    try {
+      final HttpResponse<String> response =
+          httpClient.request(
+              "GET",
+              "rest/v1/community_trigger_categories"
+                  + "?select=name,display_name,description&order=name",
+              session.getAccessToken(),
+              null,
+              null);
+      checkResponse(response, "load trigger categories");
+      final JSONArray rows = new JSONArray(response.body());
+      final List<TriggerCategory> databaseCategories = new ArrayList<>();
+      for (int index = 0; index < rows.length(); index++) {
+        final JSONObject row = rows.getJSONObject(index);
+        databaseCategories.add(
+            new TriggerCategory(
+                row.getString("name"),
+                row.getString("display_name"),
+                row.isNull("description") ? null : row.getString("description")));
+      }
+      return TriggerCategoryCatalog.replaceFromDatabase(databaseCategories);
+    } catch (IOException exception) {
+      throw new IllegalStateException(
+          "Could not connect to Supabase while loading trigger categories.", exception);
+    } catch (InterruptedException exception) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("Loading trigger categories was interrupted.", exception);
+    }
   }
 
   @Override
@@ -73,12 +100,13 @@ public class SupabaseTriggerProfileDataAccessObject implements TriggerProfileDat
 
       final JSONArray rows = new JSONArray(response.body());
       final TriggerProfile profile = new TriggerProfile();
+      final List<TriggerCategory> availableCategories = getAvailableTriggerCategories();
 
       for (int i = 0; i < rows.length(); i++) {
         final JSONObject row = rows.getJSONObject(i);
 
         final String categoryName = row.getString("category");
-        final TriggerCategory category = findCategory(categoryName);
+        final TriggerCategory category = findCategory(categoryName, availableCategories);
 
         if (category == null) {
           continue;
@@ -210,7 +238,6 @@ public class SupabaseTriggerProfileDataAccessObject implements TriggerProfileDat
 
       try {
         if (profileDataAccessObject.usernameExists(newUsername.trim())) {
-
           throw new TriggerProfileDataAccessException(
               "That username already exists. Please enter another username.");
         }
@@ -261,13 +288,12 @@ public class SupabaseTriggerProfileDataAccessObject implements TriggerProfileDat
     }
   }
 
-  private TriggerCategory findCategory(String name) {
-    for (TriggerCategory category : getAvailableTriggerCategories()) {
-      if (category.getName().equals(name)) {
+  private TriggerCategory findCategory(String name, List<TriggerCategory> categories) {
+    for (TriggerCategory category : categories) {
+      if (category.getName().equalsIgnoreCase(name)) {
         return category;
       }
     }
-
     return null;
   }
 

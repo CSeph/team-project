@@ -1,0 +1,71 @@
+@startuml
+autonumber
+
+actor User
+participant MovieMetadataPanel
+participant TriggerTimelinePanel
+participant TimelineController
+participant ViewTimelineInteractor
+participant "TriggerPreferencesDataAccess" as Preferences
+participant "SupabaseTimelineDataAccess" as DAO
+participant "SmartWarningConsolidator" as Consolidator
+participant TimelinePresenter
+participant TimelineViewModel
+participant CommunityWarningsView
+participant AppBuilder
+participant ViewSwitcher
+
+== Open a movie timeline ==
+
+MovieMetadataPanel -> TriggerTimelinePanel: showTimeline(mediaId, username)
+TriggerTimelinePanel -> TimelineController: loadTimeline(mediaId, username)
+TimelineController -> ViewTimelineInteractor: loadTimeline(mediaId, username)
+ViewTimelineInteractor -> DAO: getRawWarnings(mediaId)
+note right of DAO
+  Reads user reports from the database and
+  Does the Dog Die reports from the movie data source.
+  Provider categories are mapped to the database category
+  list; unmatched categories become Other. Provider reports
+  have unspecified times.
+end note
+DAO --> ViewTimelineInteractor: current reports from all sources
+ViewTimelineInteractor -> Consolidator: consolidate(reports)
+Consolidator --> ViewTimelineInteractor: warnings grouped by event and category
+ViewTimelineInteractor -> Preferences: getPreferences(username)
+Preferences --> ViewTimelineInteractor: selected warning types and sensitivities
+ViewTimelineInteractor -> ViewTimelineInteractor: apply profile types, severity thresholds, and time bounds
+ViewTimelineInteractor -> DAO: saveTimeline(mediaId, consolidatedWarnings)
+note right of DAO: Optional per-account cache; save failures do not block display.
+ViewTimelineInteractor -> TimelinePresenter: presentTimeline(filtered, profileTypes, totals)
+TimelinePresenter -> TimelineViewModel: update state
+TimelineViewModel --> TriggerTimelinePanel: notify observers
+TriggerTimelinePanel --> User: Show timed timeline, untimed reports, visible and total counts
+
+== Change filters ==
+
+User -> TriggerTimelinePanel: Select warning types and severity
+note right of TriggerTimelinePanel
+  Searchable multi-select menu includes Select all and
+  Deselect all. All triggers is a separate button.
+  Clear filters restores profile types (or all types if no profile types are
+  saved), removes the severity threshold, and returns to My profile bounds.
+end note
+TriggerTimelinePanel -> TimelineController: applyFilter(mediaId, categories, minSeverity)
+TimelineController -> ViewTimelineInteractor: applyFilter(mediaId, categories, minSeverity)
+ViewTimelineInteractor -> ViewTimelineInteractor: filter current in-memory timeline and count totals
+ViewTimelineInteractor -> TimelinePresenter: presentTimeline(filtered, categories, totals)
+TimelinePresenter -> TimelineViewModel: update state
+TimelineViewModel --> TriggerTimelinePanel: notify observers
+TriggerTimelinePanel --> User: Redraw without changing movie-page scroll position
+
+== Return after submitting a report ==
+
+User -> CommunityWarningsView: Submit report
+CommunityWarningsView -> AppBuilder: successful submission callback
+AppBuilder -> DAO: markTimelineOutOfDate(mediaId)
+AppBuilder -> TimelineController: loadTimeline(mediaId, username)
+AppBuilder -> TriggerTimelinePanel: showAllWarnings()
+AppBuilder -> ViewSwitcher: switchTo(movie page)
+TriggerTimelinePanel --> User: Return to timeline with all warning types selected
+
+@enduml

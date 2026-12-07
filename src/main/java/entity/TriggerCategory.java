@@ -15,10 +15,14 @@ public final class TriggerCategory {
     this(name, displayName, null);
   }
 
-  private TriggerCategory(String name, String displayName, String description) {
-    this.name = name;
-    this.displayName = displayName;
-    this.description = description;
+  /** Creates a trigger category with an optional description for community-created categories. */
+  public TriggerCategory(String name, String displayName, String description) {
+    if (name == null || name.isBlank() || displayName == null || displayName.isBlank()) {
+      throw new IllegalArgumentException("A trigger category needs a name and display name.");
+    }
+    this.name = name.strip();
+    this.displayName = displayName.strip();
+    this.description = description == null ? null : description.strip();
   }
 
   /** Creates a community category from a nonblank name and description. */
@@ -50,7 +54,6 @@ public final class TriggerCategory {
     if (this == o) {
       return true;
     }
-
     if (!(o instanceof TriggerCategory)) {
       return false;
     }

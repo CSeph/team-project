@@ -95,6 +95,8 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
   private String visibleCard = REVIEW;
 
   private SubmitWarningInputBoundary submitWarning;
+  private Runnable successfulSubmissionAction = () -> {};
+  private Runnable cancelSubmissionAction = () -> {};
 
   /** Available accuracy judgments for the start or end of a submitted warning. */
   public enum TimingReview {
@@ -187,6 +189,16 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     if (!refreshWarnings(null)) {
       prepareFailView("Community warnings could not be loaded. Reopen this page to retry.");
     }
+  }
+
+  /** Runs after a new report is saved. */
+  public void setSuccessfulSubmissionAction(Runnable action) {
+    successfulSubmissionAction = java.util.Objects.requireNonNull(action);
+  }
+
+  /** Runs after cancelling the warning submission form. */
+  public void setCancelSubmissionAction(Runnable action) {
+    cancelSubmissionAction = java.util.Objects.requireNonNull(action);
   }
 
   /** Connects the details button to the signed-in account’s like action. */
@@ -467,6 +479,7 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     }
     clearWarning();
     showCard(REVIEW);
+    cancelSubmissionAction.run();
   }
 
   private boolean canContribute() {
@@ -530,11 +543,13 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
       message += " The saved draft could not be deleted.";
     }
     status.setText(message);
+    successfulSubmissionAction.run();
   }
 
   @Override
   public void prepareFailView(String message) {
     status.setText(message);
+    successfulSubmissionAction.run();
   }
 
   private boolean refreshWarnings(String selectedId) {
@@ -542,6 +557,9 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
     try {
       items = queries.findWarningsByMediaId(movieId);
     } catch (RuntimeException exception) {
+      // Never leave an outdated warning selected that could still be opened.
+      warnings.setListData(new TriggerWarning[0]);
+      openReview.setEnabled(false);
       prepareFailView("Community warnings could not be loaded. Reopen this page to retry.");
       return false;
     }

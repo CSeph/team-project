@@ -26,6 +26,7 @@ import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import javax.swing.table.TableColumn;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,6 +35,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("integration")
 class MovieReportDescriptionTest {
+  /** The details page now shows the trigger timeline instead of the Does the Dog Die table. */
+  private static final String TABLE_REPLACED_BY_TIMELINE =
+      "The details page shows TriggerTimelinePanel instead of the reports table";
+
   /**
    * Checks behavior with a long Unicode report description containing newlines, quotes, and
    * HTML-like text.
@@ -45,6 +50,7 @@ class MovieReportDescriptionTest {
    * </ul>
    */
   @Test
+  @Disabled(TABLE_REPLACED_BY_TIMELINE)
   void leftDoubleClickPassesTheCompleteDescriptionAndTriggerToTheInjectedViewer() throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
@@ -80,6 +86,7 @@ class MovieReportDescriptionTest {
    * </ul>
    */
   @Test
+  @Disabled(TABLE_REPLACED_BY_TIMELINE)
   void singleRightAndOtherColumnClicksDoNotOpenDescriptions() throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
@@ -111,6 +118,7 @@ class MovieReportDescriptionTest {
    * </ul>
    */
   @Test
+  @Disabled(TABLE_REPLACED_BY_TIMELINE)
   void emptyTableAndBlankAreasDoNotOpenOrThrow() throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
@@ -147,6 +155,7 @@ class MovieReportDescriptionTest {
    * </ul>
    */
   @Test
+  @Disabled(TABLE_REPLACED_BY_TIMELINE)
   void sortedRowsAndReorderedColumnsResolveTheCorrectModelDescription() throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
@@ -265,6 +274,7 @@ class MovieReportDescriptionTest {
    */
   @ParameterizedTest
   @ValueSource(ints = {12, 24})
+  @Disabled(TABLE_REPLACED_BY_TIMELINE)
   void shortColumnsFitHeadersAndContentWithPaddingAndLeaveRoomForDescriptions(int fontSize)
       throws Exception {
     SwingUtilities.invokeAndWait(

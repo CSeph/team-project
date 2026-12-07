@@ -319,9 +319,82 @@ public final class SupabaseHttpClient {
                 || "on_conflict=user_id,movie_id".equals(query)
                 || query.matches("user_id=eq\\." + uuidPattern + "&movie_id=eq\\.[1-9][0-9]*"));
 
+    final String mediaIdPattern = "[A-Za-z0-9%._~-]+";
+    final boolean validTimelineQuery =
+        "rest/v1/media_timelines".equals(path)
+                && query != null
+                && ("on_conflict=media_id,owner_id".equals(query)
+                    || query.matches(
+                        "select=out_of_date&media_id=eq\\."
+                            + mediaIdPattern
+                            + "&owner_id=eq\\."
+                            + uuidPattern))
+            || "rest/v1/consolidated_warnings".equals(path)
+                && (query == null
+                    || query.matches(
+                        "select=\\*&id=eq\\.[A-Za-z0-9%._~-]+&owner_id=eq\\." + uuidPattern)
+                    || query.matches(
+                        "media_id=eq\\." + mediaIdPattern + "&owner_id=eq\\." + uuidPattern)
+                    || query.matches(
+                        "select=\\*&media_id=eq\\."
+                            + mediaIdPattern
+                            + "&owner_id=eq\\."
+                            + uuidPattern
+                            + "&order=start_millis\\.asc\\.nullslast,id\\.asc"))
+            || "rest/v1/community_trigger_warnings".equals(path)
+                && query != null
+                && (query.matches(
+                        "select=id,media_id,author_id,description,severity,"
+                            + "start_seconds,end_seconds,"
+                            + "community_trigger_categories\\(name,display_name,description\\)"
+                            + "&media_id=eq\\."
+                            + mediaIdPattern
+                            + "&order=created_at,id")
+                    || query.matches(
+                        "select=id,media_id,author_id,category_name,description,severity,"
+                            + "start_seconds,"
+                            + "end_seconds,"
+                            + "community_trigger_categories\\(name,display_name,description\\)"
+                            + "&media_id=eq\\."
+                            + mediaIdPattern
+                            + "&order=created_at,id")
+                    || query.matches("select=media_id&id=eq\\." + uuidPattern))
+            || "rest/v1/community_warning_display".equals(path)
+                && query != null
+                && (query.matches(
+                        "select=id,media_id,author_id,description,severity,"
+                            + "start_seconds,end_seconds,"
+                            + "community_trigger_categories&media_id=eq\\."
+                            + mediaIdPattern
+                            + "&order=created_at,id")
+                    || query.matches("select=id,media_id&id=eq\\." + uuidPattern))
+            || "rest/v1/community_trigger_categories".equals(path)
+                && "select=name,display_name,description&order=name".equals(query);
+
+    final boolean validWarningReviewQuery =
+        "rest/v1/community_warning_reviews".equals(path)
+            && query != null
+            && ("on_conflict=warning_id,reviewer_id".equals(query)
+                || query.matches(
+                    "select=id,warning_id,reviewer_id,start_timing,end_timing,description_accuracy,"
+                        + "severity_accuracy&warning_id=in\\.\\("
+                        + uuidPattern
+                        + "(,"
+                        + uuidPattern
+                        + ")*\\)&order=created_at,id")
+                || query.matches(
+                    "select=warning_id,reviewer_id,start_review,end_review,description_review,"
+                        + "severity_review&order=created_at&warning_id=in\\.\\("
+                        + uuidPattern
+                        + "(,"
+                        + uuidPattern
+                        + ")*\\)"));
+
     final boolean validQuery =
         query == null
             || validSavedMovieQuery
+            || validTimelineQuery
+            || validWarningReviewQuery
             || "grant_type=password".equals(query)
             || query.matches("user_id=eq\\." + uuidPattern)
             || query.matches("user_id=eq\\." + uuidPattern + "&select=\\*")
