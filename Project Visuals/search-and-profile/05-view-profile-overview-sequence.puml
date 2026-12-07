@@ -1,0 +1,53 @@
+@startuml 05-view-profile-overview-sequence
+' Use Case 5: View Profile Overview. The Decorator adds saved movies to the signed-in profile data.
+!include seph-style.iuml
+hide footbox
+title UC 5 · View Profile Overview
+
+autonumber
+actor User
+box "Frameworks & Drivers" $DRIVERS
+participant "ProfileOverviewView" as View
+end box
+box "Interface Adapters" $ADAPTERS
+participant "ProfileOverviewController" as Controller
+end box
+box "Use Cases" $USECASES
+participant "OverviewInteractor" as Interactor
+end box
+box "Frameworks & Drivers" $DRIVERS
+participant "SavedMoviesProfileDataAccessObject\n<<Decorator>>" as Saved
+participant "LoggedInUserProfileDataAccessObject" as Profile
+end box
+box "Interface Adapters" $ADAPTERS
+participant "ProfileOverviewPresenter" as Presenter
+participant "ProfileOverviewViewModel" as ViewModel
+end box
+
+User -> View : open My Profile
+View -> Controller : execute()
+Controller -> Interactor : execute()
+Interactor -> Saved : getCurrentUsername()
+Saved -> Profile : getCurrentUsername()
+Profile --> Interactor : username (or null)
+alt not logged in
+  Interactor -> Presenter : prepareNotLoggedInView()
+else logged in
+  Interactor -> Saved : getTriggerPreferenceSummaries(username)
+  Saved -> Profile : delegate
+  Interactor -> Saved : getReviews(username)
+  Saved -> Profile : delegate (community activity,\nsee 05-my-community-activity-sequence)
+  Interactor -> Saved : getSavedMovies(username)
+  Saved --> Interactor : saved movies (added by the decorator)
+  Interactor -> Saved : getProfilePicturePath(username)
+  Saved -> Profile : delegate
+  alt profile data unavailable
+    Interactor -> Presenter : prepareFailView("...could not be loaded")
+  else
+    Interactor -> Presenter : prepareSuccessView(OverviewOutputData)
+  end
+end
+Presenter -> ViewModel : setState(...); firePropertyChanged()
+ViewModel --> View : propertyChange
+View --> User : avatar, summary cards, preferences,\nwarnings & reviews, saved movies
+@enduml

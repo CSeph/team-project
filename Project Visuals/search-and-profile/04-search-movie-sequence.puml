@@ -1,0 +1,53 @@
+@startuml 04-search-movie-sequence
+' Use Case 4: Search for a Movie, with optional genre / release year / minimum rating filters.
+!include seph-style.iuml
+hide footbox
+title UC 4 · Search for a Movie
+
+autonumber
+actor User
+box "Frameworks & Drivers" $DRIVERS
+participant "SearchMovieView" as View
+end box
+box "Interface Adapters" $ADAPTERS
+participant "SearchMovieController" as Controller
+end box
+box "Use Cases" $USECASES
+participant "SearchMovieInteractor" as Interactor
+end box
+box "Frameworks & Drivers" $DRIVERS
+participant "SearchMovieDataAccessInterface\n(SupabaseMovieDataAccessObject)" as Data
+end box
+box "Interface Adapters" $ADAPTERS
+participant "SearchMoviePresenter" as Presenter
+participant "SearchMovieViewModel" as ViewModel
+end box
+
+User -> View : type title, pick filters, Search
+View -> Controller : execute(query, genres, year, minRating)
+Controller -> Controller : build MovieFilter list\n(GenreFilter, ReleaseYearFilter, MinRatingFilter)
+Controller -> Interactor : execute(SearchMovieInputData)
+alt blank or too long query
+  Interactor -> Presenter : prepareFailure("invalidquery", message)
+else valid query
+  Interactor -> Data : searchByTitle(query)
+  alt provider error
+    Data --> Interactor : MovieServiceException
+    Interactor -> Presenter : prepareFailure("serviceunavailable", message)
+  else no movies
+    Data --> Interactor : empty list / MovieNotFoundException
+    Interactor -> Presenter : prepareFailure("movienotfound", "No movies were found...")
+  else movies found
+    Data --> Interactor : List<Movie>
+    Interactor -> Interactor : keep movies where every filter.matches(movie)
+    alt nothing passes the filters
+      Interactor -> Presenter : prepareFailView(no filter match)
+    else
+      Interactor -> Presenter : prepareSuccessView(SearchMovieOutputData)
+    end
+  end
+end
+Presenter -> ViewModel : setState(...); firePropertyChanged()
+ViewModel --> View : propertyChange
+View --> User : result cards or message
+@enduml
