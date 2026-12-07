@@ -119,39 +119,69 @@ Use cases are grouped by team member, following the numbering in the app sketch 
 
 **Preconditions:**
 - The user is logged into their account.
-- User has looked through their profile settings and selected to edit that section of their profile.
-- The system has a list of available/viewable trigger categories and their associated settings (i.e. severity threshold and warning response for each trigger).
+- The user has navigated to the Edit Profile Settings page.
+- The system has a list of available trigger categories and their associated settings, including severity thresholds 
+and warning responses.
+- The system can access the user's currently saved trigger preferences and profile picture.
+Trigger: The user selects the option to edit their trigger preferences or selects the pen icon on their profile 
+picture to personalize their account profile.
 
-**Trigger:** The user has navigated through the trigger profile and selected to make edits to his/her/their trigger preferences.
-
-**Success outcome:** The system is able to display the updated trigger profile.
+**Success outcome:** The system is able to display and save user's updated profile picture, trigger preferences, 
+including selected trigger categories, severity thresholds, and warning responses on their profile overview.
 
 **Main success scenario:**
-1. The user navigates to the trigger profile settings page. 
-2. The system retrieves and displays the available trigger categories and identifies the triggers currently selected in the user's profile. 
-3. The user selects or deselects triggers according to their preferences. 
-4. The user selects an individual trigger to configure its settings. 
-5. The system retrieves and displays the previously saved severity threshold and warning response for the selected trigger. 
-6. The user adjusts the severity threshold by dragging or selecting their preferred severity level. 
-7. The user selects or modifies the preferred warning response for the selected trigger. 
-8. The user repeats steps 4–7 for any other selected triggers they wish to configure. 
-9. The user saves their changes. 
-10. The system validates the selections and saves the updated trigger categories, severity thresholds, and warning response preferences to the user's profile.
+1. The user navigates to the Edit Profile Settings page.
+2. The system retrieves and displays the available trigger categories, identifies the triggers currently selected in the user's profile, and displays their saved settings.
+3. The user selects or deselects trigger categories according to their preferences.
+4. The user selects an individual trigger to configure its settings.
+5. The system retrieves and displays the previously saved severity threshold and warning response for the selected trigger.
+6. The user adjusts the severity threshold by dragging or selecting their preferred severity level.
+7. The user selects or modifies the preferred warning response for the selected trigger.
+8. The user repeats steps 4–7 for any other selected triggers they wish to configure.
+9. To personalize their account, the user selects the pen icon on their profile picture.
+10. The system prompts the user to choose an image in PNG, JPG, or GIF format.
+11. The user selects an image.
+12. The system validates the image and displays a preview in the round profile picture frame.
+13. The user saves their profile settings.
+14. The system validates the updated trigger preferences and profile picture.
+15. The system saves the selected trigger categories, severity thresholds, warning responses, and profile picture to the user's account.
+16. The system displays the updated trigger profile and new profile picture on the user's profile overview.
 
 **Extensions:**
-- **3a.** User has no changes they want to make or undo their changes.
-  1. The system retains previous profile settings, disregarding unsaved changes.
-  2. The use case ends with the existing profile remaining unchanged.
-- **6a.** User did not configure the severity threshold of the trigger.
-  1. The system prompts user to select severity threshold. 
-  2. User adjusts the threshold or cancels the changes entirely. 
-- **7a.** User did not select a warning response to the trigger.
-  1. The system prompts user to choose one of the warning responses.
-  2. User chooses a warning response for that trigger or cancels the changes entirely.
-- **10a.** The system could not save any changes.
-  1. The system informs the user that the change could not be saved. (Ex. This could be due to connection issue.)
-  2. The system retains previously saved settings.
-  3. The user can try again.
+- **3a.** User makes no changes or chooses to undo changes.
+  1. The system retains the previously saved profile settings. 
+  2. Any unsaved changes are discarded. 
+  3. The use case ends with the existing profile remaining unchanged.
+- **6a.** User does not configure a severity threshold. 
+  1. The system prompts the user to select a severity threshold. 
+  2. The user adjusts the threshold or cancels the changes entirely.
+- **7a.** User does not select a warning response.
+  1. The system prompts the user to choose one of the available warning responses. 
+  2. The user selects a warning response or cancels the changes entirely.
+- **11a.** User cancels without selecting an image. 
+  1. The system keeps the current profile picture. 
+  2. The user may continue editing other profile settings.
+- **12a.** Selected image is not a readable or valid image.
+  1. The system displays the message: "Please select a valid image."
+  2. The system retains the current profile picture. 
+  3. The user may select another image.
+- **13a.** User leaves the page without saving.
+  1. The system discards all unsaved changes, including the image preview. 
+  2. The system retains the previously saved trigger preferences and profile picture.
+- **15a.** System cannot save the updated profile settings.
+  1. The system informs the user that the changes could not be saved (e.g., due to a connection issue). 
+  2. The system retains the previously saved trigger preferences and profile picture. 
+  3. The user may attempt to save the changes again.
+- **15b.** System cannot store the selected profile picture.
+  1. The system informs the user that the profile picture could not be updated. 
+  2. The system retains the previous profile picture. 
+  3. The user may try selecting and saving another image.
+
+**Notes:**
+- Profile pictures are stored locally on the device where they were selected and do not automatically appear on the 
+user's other computers.
+- Changes to trigger preferences and profile picture are only reflected in the user's profile overview after successful 
+saving.
 
 ## 2) Seph — Home Page Search, Profile Overview & Community Activity
 
@@ -236,41 +266,7 @@ Use cases are grouped by team member, following the numbering in the app sketch 
 - **6d.** The user chooses to change their profile picture.
   1. The system starts the Personalize Account Profile use case (Use Case 14).
 
-### Use Case 14: Personalize Account Profile
-
-**Primary actor:** Logged-in user personalizing their account
-
-**Preconditions:**
-- The user is logged into their account.
-- The user is on the Edit Profile Settings page (Use Case 3).
-
-**Trigger:** The user selects the pen button on their profile picture.
-
-**Success outcome:** The user's chosen picture replaces their profile picture and is shown on their profile overview.
-
-**Main success scenario:**
-1. The user selects the pen button on their profile picture.
-2. The system asks the user to choose an image (PNG, JPG, or GIF).
-3. The user chooses an image.
-4. The system previews the image in the round profile picture frame.
-5. The user saves their profile settings.
-6. The system stores the picture for the user's account.
-7. The system displays the new picture on the user's profile overview.
-
-**Extensions:**
-- **3a.** The user cancels without choosing an image.
-  1. The system keeps the current profile picture.
-- **4a.** The chosen file is not a readable image.
-  1. The system informs the user: "Please select a valid image."
-  2. The system keeps the current profile picture, and the user may choose another file.
-- **5a.** The user leaves the page without saving.
-  1. The system discards the preview and keeps the current profile picture.
-- **6a.** The system cannot store the picture.
-  1. The system informs the user and keeps the previous picture.
-
-**Note:** Profile pictures are kept on the device where they were chosen; they do not appear on the user's other computers.
-
-### Use Case 15: Browse Trigger Categories
+### Use Case 6: Browse Trigger Categories
 
 **Primary actor:** User choosing which triggers to be warned about
 
@@ -324,7 +320,7 @@ Every screen is built from one small set of shared Swing components, so the app 
 
 ## 3) Toby — Selected Movie Page & Movie Metadata
 
-### Use Case 6: View Movie Details
+### Use Case 7: View Movie Details
 _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketch — Toby to confirm.)_
 
 **Primary actor:** User viewing a selected movie
@@ -349,7 +345,7 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 - **3a.** Some of the movie's details are unavailable.
   1. The system displays the available details and marks the missing ones as unavailable.
 
-### Use Case 7: Add Movie to Saved Movies
+### Use Case 8: Add Movie to Saved Movies
 
 **Primary actor:** User saving a selected movie
 
@@ -384,7 +380,7 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 
 **Current integration status (Use Cases 7–8):** The account team's authenticated session for Supabase saved movies has not been connected yet. Until it is supplied, the Save/Remove actions display a not-connected message rather than claiming to update Supabase. The success scenarios describe the intended behavior after that connection.
 
-### Use Case 8: Remove Saved Movie from Profile
+### Use Case 9: Remove Saved Movie from Profile
 
 **Primary actor:** User removing a saved movie
 
@@ -420,7 +416,7 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 
 ## 4) Catherine — Trigger Warning Timeline
 
-### Use Case 9: View Consolidated Trigger Timeline
+### Use Case 10: View Consolidated Trigger Timeline
 
 **Primary actor:** User viewing the selected media
 
@@ -460,7 +456,7 @@ _(Draft based on the "Selected Movie Page" and "Metadata" parts of the app sketc
 
 The displayed consolidation score reflects report count, agreement between reports, and attached reviews. It is a heuristic, not a probability supplied by Does the Dog Die.
 
-### Use Case 10: View Consolidated Trigger Warning Details
+### Use Case 11: View Consolidated Trigger Warning Details
 
 **Primary actor:** User viewing a consolidated trigger warning
 
@@ -483,7 +479,7 @@ The displayed consolidation score reflects report count, agreement between repor
 
 ## 5) Emirhan — Upload Your Own Media
 
-### Use Case 11: Analyze Uploaded Subtitles
+### Use Case 12: Analyze Uploaded Subtitles
 
 **Primary actor:** A user who wants to know where triggers occur in a movie.
 
@@ -535,7 +531,7 @@ The displayed consolidation score reflects report count, agreement between repor
 
 ## 6) Wenxiao — Submit a New Trigger & Review Form
 
-### Use Case 12: Submit Trigger Warning
+### Use Case 13: Submit Trigger Warning
 
 **Primary actor:** A signed-in user who wants to warn others about triggering content.
 
@@ -581,7 +577,7 @@ The displayed consolidation score reflects report count, agreement between repor
 
 **Viewing a spoiler-marked warning:** Readers can see the category, severity, and timestamps. The description stays hidden in the list preview and when the details first open. In the details, the reader can select “Reveal spoiler” to read it.
 
-### Use Case 13: Review an Individual User Report
+### Use Case 14: Review an Individual User Report
 
 **Primary actor:** User reviewing one contributing report
 
@@ -618,7 +614,6 @@ The displayed consolidation score reflects report count, agreement between repor
 | Sarina | Edit Trigger Profile Settings |
 | Seph | Search for a Movie |
 | Seph | View Profile Overview |
-| Seph | Personalize Account Profile |
 | Seph | Browse Trigger Categories |
 | Toby | View Movie Details |
 | Toby | Add Movie to Saved Movies |
