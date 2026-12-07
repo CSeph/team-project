@@ -47,6 +47,7 @@ public class LoginViewModel {
     }
   }
 
+  /** Requests that the view reset its fields. */
   public void requestReset() {
     resetRequested = true;
     notifyStateChanged();
@@ -56,6 +57,7 @@ public class LoginViewModel {
     return resetRequested;
   }
 
+  /** Clears the pending reset request. */
   public void clearResetRequest() {
     resetRequested = false;
   }

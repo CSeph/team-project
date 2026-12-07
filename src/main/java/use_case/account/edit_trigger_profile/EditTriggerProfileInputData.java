@@ -62,6 +62,11 @@ public class EditTriggerProfileInputData {
     return selectedProfilePicturePath;
   }
 
+  /**
+   * Returns a copy of the current trigger profile.
+   *
+   * @return A copy of the trigger profile, or null if no profile is set.
+   */
   public TriggerProfile getTriggerProfile() {
     if (triggerProfile == null) {
       return null;
