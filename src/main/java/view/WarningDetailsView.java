@@ -76,6 +76,8 @@ final class WarningDetailsView extends JPanel {
   private String warningId;
   private final JLabel reviewStatus = label(" ", 12, Font.PLAIN, MUTED);
   private Function<String, OptionalInt> confidenceScore;
+  private final JButton previous = new JButton("Back to warning");
+  private Runnable returnToMovieAction;
 
   WarningDetailsView(Runnable back, boolean signedIn, AccuracyReviewAction submitAccuracy) {
     super(new BorderLayout(0, 10));
@@ -83,8 +85,15 @@ final class WarningDetailsView extends JPanel {
     setBorder(BorderFactory.createEmptyBorder(16, 24, 16, 24));
 
     JPanel header = stack();
-    JButton previous = CommunityFormStyle.action(new JButton("Back to warning"), false);
-    previous.addActionListener(event -> back.run());
+    CommunityFormStyle.action(previous, false);
+    previous.addActionListener(
+        event -> {
+          if (returnToMovieAction == null) {
+            back.run();
+          } else {
+            returnToMovieAction.run();
+          }
+        });
     append(header, previous, 10);
     append(header, label("Trigger warning details", 28, Font.BOLD, INK), 0);
     add(header, BorderLayout.NORTH);
@@ -183,7 +192,11 @@ final class WarningDetailsView extends JPanel {
     JButton cancel = CommunityFormStyle.action(new JButton("Cancel review"), false);
     applySubmitStyle();
     submitReview.addPropertyChangeListener("enabled", event -> applySubmitStyle());
-    cancel.addActionListener(event -> resetReview());
+    cancel.addActionListener(
+        event -> {
+          resetReview();
+          finishReview();
+        });
     actions.add(submitReview);
     actions.add(cancel);
 
@@ -218,6 +231,7 @@ final class WarningDetailsView extends JPanel {
                             ? "Accurate"
                             : "Inaccurate"));
             refreshConfidence();
+            finishReview();
           });
       for (ButtonGroup group : List.of(startTime, endTime, description, severity)) {
         group
@@ -241,6 +255,17 @@ final class WarningDetailsView extends JPanel {
     CommunityFormStyle.action(submitReview, submitReview.isEnabled());
     if (!submitReview.isEnabled()) {
       submitReview.setForeground(MUTED);
+    }
+  }
+
+  void setReturnToMovieAction(Runnable action) {
+    returnToMovieAction = java.util.Objects.requireNonNull(action);
+    previous.setText("Back to movie details");
+  }
+
+  private void finishReview() {
+    if (returnToMovieAction != null) {
+      returnToMovieAction.run();
     }
   }
 

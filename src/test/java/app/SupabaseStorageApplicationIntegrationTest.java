@@ -691,15 +691,11 @@ class SupabaseStorageApplicationIntegrationTest {
             openDetails(application);
             saveMovie(application, "write-failures".equals(args[0]));
             if (bob) {
-              SwingUtilities.invokeAndWait(
-                  () -> named(application, "addTriggerWarningButton", JButton.class).doClick());
-              final CommunityWarningsView community =
-                  first(application, CommunityWarningsView.class);
-              assertTrue(all(community, JList.class).get(0).getModel().getSize() == 1);
+              final CommunityWarningsView community = openReportDetails(application);
+              assertTrue(all(community, JList.class).isEmpty());
               assertTrue(texts(community).stream().anyMatch(value -> value.contains(DESCRIPTION)));
               SwingUtilities.invokeAndWait(
                   () -> {
-                    button(community, "View warning details").doClick(0);
                     final JButton submit = button(community, "Submit review");
                     final javax.swing.JRadioButton severity =
                         all(community, javax.swing.JRadioButton.class).stream()
@@ -715,14 +711,29 @@ class SupabaseStorageApplicationIntegrationTest {
                     submit.doClick(0);
                     assertTrue(
                         labels(community).contains("Review submitted. Severity: Inaccurate"));
-                    severity.doClick(0);
-                    submit.doClick(0);
+                    assertTrue(first(application, MovieMetadataPanel.class).isVisible());
+                  });
+              final CommunityWarningsView reopened = openReportDetails(application);
+              SwingUtilities.invokeAndWait(
+                  () -> {
+                    all(reopened, javax.swing.JRadioButton.class).stream()
+                        .filter(
+                            option ->
+                                "Severity: Inaccurate"
+                                    .equals(option.getAccessibleContext().getAccessibleName()))
+                        .findFirst()
+                        .orElseThrow()
+                        .doClick(0);
+                    button(reopened, "Submit review").doClick(0);
                     assertTrue(
-                        labels(community).contains("You have already reviewed this warning."));
-                    final JButton like = button(community, "Like warning");
+                        labels(reopened).contains("You have already reviewed this warning."));
+                    assertFalse(first(application, MovieMetadataPanel.class).isVisible());
+                    final JButton like = button(reopened, "Like warning");
                     like.doClick(0);
                     assertFalse(like.isEnabled());
-                    assertTrue(labels(community).contains("Liked."));
+                    assertTrue(labels(reopened).contains("Liked."));
+                    button(reopened, "Cancel review").doClick(0);
+                    assertTrue(first(application, MovieMetadataPanel.class).isVisible());
                   });
             } else {
               submitWarning(application, "write-failures".equals(args[0]));
@@ -1099,9 +1110,28 @@ class SupabaseStorageApplicationIntegrationTest {
             () -> {
               assertTrue(labels(community).contains("Trigger warning submitted successfully."));
               assertAuthorCannotReview(community);
-              button(community.getParent().getParent(), "Back to movie details").doClick();
+              assertTrue(first(application, MovieMetadataPanel.class).isVisible());
             });
       }
+    }
+
+    /** Opens a stored report through the movie timeline without visiting a warnings list. */
+    private static CommunityWarningsView openReportDetails(JPanel application) throws Exception {
+      await(
+          () ->
+              all(first(application, view.TriggerTimelinePanel.class), JButton.class).stream()
+                  .anyMatch(value -> "Expand reports".equals(value.getText())));
+      SwingUtilities.invokeAndWait(
+          () ->
+              button(first(application, view.TriggerTimelinePanel.class), "Expand reports")
+                  .doClick(0));
+      await(
+          () ->
+              all(application, JButton.class).stream()
+                  .anyMatch(value -> "View report details".equals(value.getText())));
+      SwingUtilities.invokeAndWait(() -> button(application, "View report details").doClick(0));
+      assertFalse(first(application, MovieMetadataPanel.class).isVisible());
+      return first(application, CommunityWarningsView.class);
     }
 
     /** The in-page review form is present, but an author can never submit a review of their own. */

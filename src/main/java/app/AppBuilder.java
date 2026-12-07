@@ -419,9 +419,13 @@ public class AppBuilder {
               session.getUserId(),
               communityWarnings,
               null,
-              (id, start, end, description, severity) ->
-                  communityWarnings.saveAccuracyReview(id, start, end, description, severity),
+              (id, start, end, description, severity) -> {
+                communityWarnings.saveAccuracyReview(id, start, end, description, severity);
+                timelineSubmissionRefresh.accept(movieId);
+              },
               communityDrafts);
+      warnings.setReturnToMovieAction(
+          () -> viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME));
       warnings.setLikeAction(communityWarnings::likeWarning);
       warnings.setDeleteActions(
           communityWarnings::ownsWarning,
