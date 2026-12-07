@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import use_case.account.edit_trigger_profile.TriggerProfileDataAccessInterface;
 import use_case.mainpage_overview.OverviewDataAccessInterface;
@@ -18,7 +19,8 @@ import use_case.mainpage_overview.OverviewDataAccessInterface;
  *
  * <p>The username and user id come from the Supabase authentication session. Trigger preferences
  * come from the saved trigger profile, the profile picture from the local picture store, and
- * reviews and saved movies still use their existing data sources until those features are migrated.
+ * reviews from the user's community activity when a source for it is given, and saved movies from
+ * their existing data source.
  *
  * <p>The session is reached through two small functions instead of the Supabase class itself, so
  * this class can be tested without a network.
@@ -30,6 +32,7 @@ public class LoggedInUserProfileDataAccessObject implements OverviewDataAccessIn
   private final TriggerProfileDataAccessInterface triggerProfiles;
   private final OverviewDataAccessInterface profileData;
   private final LocalProfilePictureStore profilePictures;
+  private final Function<String, List<String>> reviews;
 
   /**
    * Creates the data access object without a picture store.
@@ -69,6 +72,31 @@ public class LoggedInUserProfileDataAccessObject implements OverviewDataAccessIn
   }
 
   /**
+   * Creates the data access object with the user's real community activity as their reviews.
+   *
+   * @param accounts Supabase authentication and session storage
+   * @param triggerProfiles source of saved trigger preferences
+   * @param profileData source of saved movies
+   * @param profilePictures where profile pictures are kept, or null for none
+   * @param reviews gives the signed-in user's review lines for a username
+   */
+  public LoggedInUserProfileDataAccessObject(
+      SupabaseAuthDataAccessObject accounts,
+      TriggerProfileDataAccessInterface triggerProfiles,
+      OverviewDataAccessInterface profileData,
+      LocalProfilePictureStore profilePictures,
+      Function<String, List<String>> reviews) {
+
+    this(
+        accounts::getCurrentUsername,
+        accounts::getCurrentUserId,
+        triggerProfiles,
+        profileData,
+        profilePictures,
+        Objects.requireNonNull(reviews));
+  }
+
+  /**
    * Creates the data access object from two functions that describe the session.
    *
    * @param currentUsername gives the logged-in username, or null when nobody is logged in
@@ -84,11 +112,33 @@ public class LoggedInUserProfileDataAccessObject implements OverviewDataAccessIn
       OverviewDataAccessInterface profileData,
       LocalProfilePictureStore profilePictures) {
 
+    this(currentUsername, currentUserId, triggerProfiles, profileData, profilePictures, null);
+  }
+
+  /**
+   * Creates the data access object from functions that describe the session and the reviews.
+   *
+   * @param currentUsername gives the logged-in username, or null when nobody is logged in
+   * @param currentUserId gives the logged-in user's id, or null when nobody is logged in
+   * @param triggerProfiles source of saved trigger preferences
+   * @param profileData source of saved movies, and of reviews when {@code reviews} is null
+   * @param profilePictures where profile pictures are kept, or null for none
+   * @param reviews gives the signed-in user's review lines, or null to use {@code profileData}
+   */
+  public LoggedInUserProfileDataAccessObject(
+      Supplier<String> currentUsername,
+      Supplier<String> currentUserId,
+      TriggerProfileDataAccessInterface triggerProfiles,
+      OverviewDataAccessInterface profileData,
+      LocalProfilePictureStore profilePictures,
+      Function<String, List<String>> reviews) {
+
     this.currentUsername = Objects.requireNonNull(currentUsername);
     this.currentUserId = Objects.requireNonNull(currentUserId);
     this.triggerProfiles = triggerProfiles;
     this.profileData = profileData;
     this.profilePictures = profilePictures;
+    this.reviews = reviews;
   }
 
   /**
@@ -162,14 +212,23 @@ public class LoggedInUserProfileDataAccessObject implements OverviewDataAccessIn
   }
 
   /**
-   * Gets the user's reviews.
+   * Gets the user's reviews: the warnings they added and the reviews they gave.
+   *
+   * <p>Only the signed-in user's own activity is returned; asking for anyone else gives an empty
+   * list.
    *
    * @param username current username
-   * @return reviews
+   * @return "movie: note" lines, newest first
    */
   @Override
   public List<String> getReviews(String username) {
-    return profileData.getReviews(username);
+    if (reviews == null) {
+      return profileData.getReviews(username);
+    }
+    if (username == null || !username.equals(currentUsername.get())) {
+      return List.of();
+    }
+    return reviews.apply(username);
   }
 
   /**

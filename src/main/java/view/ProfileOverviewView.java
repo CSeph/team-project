@@ -43,7 +43,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
 
   static final String NO_PREFERENCES =
       "No trigger preferences yet. " + "Use \"Manage Preferences\" to add some.";
-  static final String NO_REVIEWS = "You have not written any reviews yet.";
+  static final String NO_REVIEWS = "You have not added or reviewed any warnings yet.";
   static final String NO_SAVED_MOVIES = "You have not saved any movies yet.";
 
   private static final int GAP = 14;
@@ -195,7 +195,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
     final JPanel row = new JPanel(new GridLayout(1, 3, GAP, 0));
     row.setOpaque(false);
     row.add(summaryCard(savedCount, "SAVED MOVIES", "Movies you kept for later"));
-    row.add(summaryCard(reviewCount, "MY REVIEWS", "Notes about past warnings"));
+    row.add(summaryCard(reviewCount, "MY ACTIVITY", "Warnings added and reviewed"));
     row.add(summaryCard(filterCount, "ACTIVE FILTERS", "Your trigger preferences"));
     return row;
   }
@@ -218,7 +218,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
     row.setOpaque(false);
     row.add(
         listCard("My trigger preferences", "What you asked to be protected from", preferenceRows));
-    row.add(listCard("My reviews", "What you said about past warnings", reviewRows));
+    row.add(listCard("My warnings & reviews", "What you added and checked", reviewRows));
     return row;
   }
 

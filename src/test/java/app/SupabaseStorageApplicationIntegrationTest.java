@@ -381,6 +381,20 @@ class SupabaseStorageApplicationIntegrationTest {
         assertFalse(body.has("liker_id"));
         likeWrites.incrementAndGet();
         respond(exchange, 201, "");
+      } else if ("/rest/v1/rpc/community_my_warnings".equals(path)) {
+        // My Profile reads back the signed-in account's own warnings, anonymous ones included.
+        final String owner = owner(exchange);
+        final JSONArray mine = new JSONArray();
+        for (JSONObject warning : warnings) {
+          if (owner.equals(warning.optString("author_id"))) {
+            mine.put(warning);
+          }
+        }
+        respond(exchange, 200, mine.toString());
+      } else if ("/rest/v1/rpc/community_my_warning_reviews".equals(path)) {
+        // My Profile reads back the signed-in account's own accuracy reviews.
+        owner(exchange);
+        respond(exchange, 200, "[]");
       } else if ("/rest/v1/community_trigger_warnings".equals(path)
           || "/rest/v1/community_warning_display".equals(path)) {
         warningRequest(exchange, body, query);
@@ -529,6 +543,17 @@ class SupabaseStorageApplicationIntegrationTest {
                 .put("community_trigger_categories", category()));
         respond(exchange, 201, "");
       }
+    } else if (query.containsKey("author_id")) {
+      // My Profile lists the warnings the signed-in account added.
+      assertEquals("GET", exchange.getRequestMethod());
+      assertEquals("eq." + owner, query.get("author_id"));
+      final JSONArray mine = new JSONArray();
+      for (JSONObject warning : warnings) {
+        if (owner.equals(warning.optString("author_id"))) {
+          mine.put(warning);
+        }
+      }
+      respond(exchange, 200, mine.toString());
     } else {
       assertEquals("GET", exchange.getRequestMethod());
       assertEquals("eq." + MOVIE_ID, query.get("media_id"));
