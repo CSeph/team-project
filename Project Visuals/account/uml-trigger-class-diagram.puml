@@ -829,11 +829,4 @@ note bottom of LoginView
   shown when a user is not logged in.
 end note
 
-legend bottom
-  <|..  Implements an interface
-  -->   Stored field reference / association
-  ..>   Uses, creates, or calls target
-  -[hidden]->  Layout-only relationship
-endlegend
-
 @enduml
