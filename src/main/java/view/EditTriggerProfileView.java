@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -89,6 +90,17 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
   private final JPanel pagerPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 0));
   private int currentPage;
   private String lastQuery = "";
+  // Names of categories subtitle analysis has keyword rules for; given by the app at startup.
+  private Set<String> autoDetectedNames = Set.of();
+  private final JLabel autoDetectedLegend =
+      UiTheme.label(
+          AUTO_DETECTED
+              + " = also found by subtitle analysis. Every category filters community"
+              + " warnings.",
+          Font.PLAIN,
+          12,
+          UiTheme.MUTED);
+  static final String AUTO_DETECTED = "Auto-detected in subtitles";
   private final JTextField searchField = new PlaceholderTextField(20, "Search for a Trigger");
   private final JLabel errorLabel = new JLabel();
   private final Map<TriggerCategory, TriggerEditor> editors = new HashMap<>();
@@ -183,6 +195,10 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     searchPanel.setBackground(background);
     searchPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
     searchPanel.add(searchField);
+    autoDetectedLegend.setBorder(BorderFactory.createEmptyBorder(6, 2, 0, 0));
+    autoDetectedLegend.setAlignmentX(Component.LEFT_ALIGNMENT);
+    autoDetectedLegend.setVisible(false);
+    searchPanel.add(autoDetectedLegend);
 
     contentPanel.add(searchPanel);
     contentPanel.add(Box.createVerticalStrut(15));
@@ -486,7 +502,8 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
     TriggerProfile profile = state.getTriggerProfile();
     for (TriggerCategory category : state.getAvailableCategories()) {
       TriggerPreference preference = profile.getPreference(category);
-      TriggerEditor editor = new TriggerEditor(category);
+      TriggerEditor editor =
+          new TriggerEditor(category, autoDetectedNames.contains(category.getName()));
 
       if (preference != null && preference.isSelected()) {
         editor.setSelected();
@@ -585,6 +602,17 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
           });
     }
     return button;
+  }
+
+  /**
+   * Marks the categories subtitle analysis can detect, so users can tell them apart from categories
+   * that only filter community warnings.
+   *
+   * @param names category names with keyword rules
+   */
+  public void setAutoDetectedCategoryNames(Set<String> names) {
+    autoDetectedNames = Set.copyOf(names);
+    autoDetectedLegend.setVisible(!autoDetectedNames.isEmpty());
   }
 
   /**
@@ -831,7 +859,7 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
 
     private final JPanel settingsPanel = new JPanel();
 
-    private TriggerEditor(TriggerCategory category) {
+    private TriggerEditor(TriggerCategory category, boolean autoDetected) {
       this.category = category;
       setLayout(new BorderLayout(10, 10));
       setBackground(Color.WHITE);
@@ -846,6 +874,13 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
       JPanel heading = new JPanel(new BorderLayout());
       heading.setBackground(Color.WHITE);
       heading.add(selectedCheckBox, BorderLayout.WEST);
+      if (autoDetected) {
+        final JLabel badge = UiTheme.label(AUTO_DETECTED, Font.BOLD, 12, UiTheme.GREEN);
+        badge.setOpaque(true);
+        badge.setBackground(UiTheme.GREEN_SOFT);
+        badge.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
+        heading.add(badge, BorderLayout.EAST);
+      }
       add(heading, BorderLayout.NORTH);
 
       settingsPanel.setLayout(new BoxLayout(settingsPanel, BoxLayout.Y_AXIS));

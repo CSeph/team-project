@@ -42,6 +42,15 @@ class EditTriggerProfileViewPagingTest {
   }
 
   @Test
+  void onlyAutoDetectedCategoriesGetTheSubtitleBadge() {
+    final EditTriggerProfileView view = viewWith(3, java.util.Set.of("c02"));
+
+    final List<String> badges = new ArrayList<>();
+    collectBadges(view, badges);
+    assertEquals(List.of("Category 02"), badges);
+  }
+
+  @Test
   void pageNumbersKeepTheEndsAndTheCurrentNeighbours() {
     assertEquals(List.of(0, 1, 2, 3), EditTriggerProfileView.visiblePages(0, 4));
     assertEquals(List.of(0, -1, 9, 10, 11, -1, 21), EditTriggerProfileView.visiblePages(10, 22));
@@ -49,8 +58,14 @@ class EditTriggerProfileViewPagingTest {
   }
 
   private static EditTriggerProfileView viewWith(int categoryCount) {
+    return viewWith(categoryCount, java.util.Set.of());
+  }
+
+  private static EditTriggerProfileView viewWith(
+      int categoryCount, java.util.Set<String> autoDetected) {
     final EditTriggerProfileViewModel viewModel = new EditTriggerProfileViewModel();
     final EditTriggerProfileView view = new EditTriggerProfileView(viewModel);
+    view.setAutoDetectedCategoryNames(autoDetected);
     final List<TriggerCategory> categories = new ArrayList<>();
     final TriggerProfile profile = new TriggerProfile();
     for (int i = 1; i <= categoryCount; i++) {
@@ -68,6 +83,26 @@ class EditTriggerProfileViewPagingTest {
     viewModel.setState(state);
     viewModel.notifyStateChanged();
     return view;
+  }
+
+  /** Collects the names of categories whose heading shows the auto-detected badge. */
+  private static void collectBadges(Container root, List<String> names) {
+    final List<String> texts = new ArrayList<>();
+    String checkbox = null;
+    for (Component child : root.getComponents()) {
+      if (child instanceof JCheckBox) {
+        checkbox = ((JCheckBox) child).getText();
+      }
+      if (child instanceof javax.swing.JLabel) {
+        texts.add(((javax.swing.JLabel) child).getText());
+      }
+      if (child instanceof Container) {
+        collectBadges((Container) child, names);
+      }
+    }
+    if (checkbox != null && texts.contains(EditTriggerProfileView.AUTO_DETECTED)) {
+      names.add(checkbox);
+    }
   }
 
   private static List<String> shownCategories(Container root) {

@@ -18,10 +18,12 @@ import data_access.supabase.SupabaseProfileDataAccessObject;
 import data_access.supabase.SupabaseSession;
 import data_access.supabase.SupabaseSignupUserDataAccessObject;
 import data_access.supabase.SupabaseTriggerProfileDataAccessObject;
+import data_access.supabase.TriggerCategoryCatalog;
 import data_access.trigger_warning.SupabaseCommunityWarningDataAccessObject;
 import data_access.trigger_warning.SupabaseDetectionWarningDataAccessObject;
 import detection.DefaultLexicon;
 import detection.KeywordTriggerDetector;
+import entity.TriggerCategory;
 import interface_adapter.ViewManagerModel;
 import interface_adapter.ViewManagerModelListener;
 import interface_adapter.account.logged_in.ChangePasswordController;
@@ -58,6 +60,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
@@ -724,6 +727,11 @@ public class AppBuilder {
     editTriggerProfileViewModel = new EditTriggerProfileViewModel();
 
     editTriggerProfileView = new EditTriggerProfileView(editTriggerProfileViewModel);
+    // Plain names only, so the view never depends on the detection package.
+    editTriggerProfileView.setAutoDetectedCategoryNames(
+        DefaultLexicon.forCategories(TriggerCategoryCatalog.all()).keySet().stream()
+            .map(TriggerCategory::getName)
+            .collect(Collectors.toSet()));
 
     editTriggerProfileView.setLoginController(loginController);
 
