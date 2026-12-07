@@ -254,14 +254,15 @@ public class SupabaseTimelineDataAccess
     if (currentUserId == null || !currentUserId.equals(review.getReviewerId())) {
       throw new IllegalStateException("Sign in again before submitting this review.");
     }
+    // The database fills reviewer_id from the signed-in session (default auth.uid()), and the
+    // column names match the shared community_warning_reviews table.
     final JSONObject row =
         new JSONObject()
             .put("warning_id", review.getWarningEntryId())
-            .put("reviewer_id", review.getReviewerId())
-            .put("start_timing", nullable(review.getStartTiming()))
-            .put("end_timing", nullable(review.getEndTiming()))
-            .put("description_accuracy", nullable(review.getDescriptionAccuracy()))
-            .put("severity_accuracy", nullable(review.getSeverityAccuracy()));
+            .put("start_review", nullable(review.getStartTiming()))
+            .put("end_review", nullable(review.getEndTiming()))
+            .put("description_review", nullable(review.getDescriptionAccuracy()))
+            .put("severity_review", nullable(review.getSeverityAccuracy()));
     request(
         "POST",
         COMMUNITY_REVIEWS + "?on_conflict=warning_id,reviewer_id",
@@ -496,23 +497,12 @@ public class SupabaseTimelineDataAccess
       rows =
           getRows(
               COMMUNITY_REVIEWS
-                  + "?select=id,warning_id,reviewer_id,start_timing,end_timing,"
-                  + "description_accuracy,"
-                  + "severity_accuracy&order=created_at,id"
+                  + "?select=warning_id,reviewer_id,start_review,end_review,description_review,"
+                  + "severity_review&order=created_at"
                   + warningFilter);
-    } catch (RuntimeException unavailable) {
-      // A database created before the review-schema migration still uses the legacy columns.
-      try {
-        rows =
-            getRows(
-                COMMUNITY_REVIEWS
-                    + "?select=warning_id,reviewer_id,start_review,end_review,description_review,"
-                    + "severity_review&order=created_at"
-                    + warningFilter);
-      } catch (RuntimeException reviewsUnavailable) {
-        // Review access is optional: a permissions/schema mismatch must never hide reports.
-        return Map.of();
-      }
+    } catch (RuntimeException reviewsUnavailable) {
+      // Review access is optional: a permissions/schema mismatch must never hide reports.
+      return Map.of();
     }
     final Map<String, List<WarningReview>> result = new LinkedHashMap<>();
     for (int index = 0; index < rows.length(); index++) {

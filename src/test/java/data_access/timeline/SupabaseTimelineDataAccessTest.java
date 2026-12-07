@@ -202,16 +202,17 @@ class SupabaseTimelineDataAccessTest {
     final JSONObject body =
         new JSONObject(
             new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+    // Mirrors the real table: reviewer_id comes from the session, never from the request body.
+    assertFalse(body.has("reviewer_id"));
     storedReviews.clear();
     storedReviews.add(
         new JSONObject()
-            .put("id", "review-row-1")
             .put("warning_id", body.getString("warning_id"))
-            .put("reviewer_id", body.getString("reviewer_id"))
-            .put("start_timing", body.get("start_timing"))
-            .put("end_timing", body.get("end_timing"))
-            .put("description_accuracy", body.get("description_accuracy"))
-            .put("severity_accuracy", body.get("severity_accuracy")));
+            .put("reviewer_id", "d7c69d2f-9e1a-4792-9a42-529793557022")
+            .put("start_review", body.get("start_review"))
+            .put("end_review", body.get("end_review"))
+            .put("description_review", body.get("description_review"))
+            .put("severity_review", body.get("severity_review")));
     respond(exchange, 201, "[]");
   }
 
