@@ -24,8 +24,7 @@ public class EditTriggerProfileController {
   }
 
   /**
-   * Requests the interactor to save the user's updated
-   * trigger preferences and account information.
+   * Requests the interactor to save the user's updated trigger preferences and account information.
    *
    * @param currentUsername the user's current username
    * @param newUsername the requested username
@@ -34,19 +33,15 @@ public class EditTriggerProfileController {
    * @param triggerProfile the updated trigger profile
    */
   public void savePreferences(
-          String currentUsername,
-          String newUsername,
-          String newPassword,
-          String selectedProfilePicturePath,
-          TriggerProfile triggerProfile) {
+      String currentUsername,
+      String newUsername,
+      String newPassword,
+      String selectedProfilePicturePath,
+      TriggerProfile triggerProfile) {
 
     EditTriggerProfileInputData inputData =
-            new EditTriggerProfileInputData(
-                    currentUsername,
-                    newUsername,
-                    newPassword,
-                    selectedProfilePicturePath,
-                    triggerProfile);
+        new EditTriggerProfileInputData(
+            currentUsername, newUsername, newPassword, selectedProfilePicturePath, triggerProfile);
     interactor.savePreferences(inputData);
   }
 }

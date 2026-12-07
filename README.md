@@ -595,6 +595,9 @@ See the run configuration above for how to launch the Supabase-backed app.
 Open `pom.xml` as a Maven project in IntelliJ and select a Java SDK version 11 or newer.
 Open `src/main/java/app/Main.java` and click the Run arrow beside `main` to start the application.
 
+For Checkstyle, formatting, and tests, follow the [Java quality checks guide](code/checkstyle/README.md).
+The quality tools run with Maven on JDK 11; the guide covers macOS, Linux, Windows, and IntelliJ.
+
 `SupabaseConfig` loads the existing `movie-supabase.properties` resource without manually entering
 environment variables. Deployment overrides remain available through `SUPABASE_URL` and
 `SUPABASE_KEY` (or `SUPABASE_PUBLISHABLE_KEY`).

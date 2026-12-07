@@ -298,10 +298,7 @@ public class AppBuilder {
 
     final LogoutOutputBoundary output =
         new LogoutPresenter(
-            viewManagerModel,
-            loggedInViewModel,
-            loginViewModel,
-            profileOverviewViewModel);
+            viewManagerModel, loggedInViewModel, loginViewModel, profileOverviewViewModel);
 
     final LogoutInputBoundary interactor =
         new LogoutInteractor(

@@ -603,11 +603,7 @@ public class EditTriggerProfileView extends JPanel implements EditTriggerProfile
 
     // Save account settings and trigger preferences together.
     controller.savePreferences(
-            currentUsername,
-            newUsername,
-            newPassword,
-            selectedProfilePicturePath,
-            updatedProfile);
+        currentUsername, newUsername, newPassword, selectedProfilePicturePath, updatedProfile);
   }
 
   private static class PlaceholderTextField extends JTextField {

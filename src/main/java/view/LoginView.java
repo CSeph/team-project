@@ -226,19 +226,19 @@ public class LoginView extends JPanel implements LoginViewModelListener {
   @SuppressWarnings("checkstyle:Indentation")
   @Override
   public void stateChanged() {
-      if (loginViewModel.isResetRequested()) {
-          loginViewModel.clearResetRequest();
-          SwingUtilities.invokeLater(this::resetFields);
-          return;
-      }
+    if (loginViewModel.isResetRequested()) {
+      loginViewModel.clearResetRequest();
+      SwingUtilities.invokeLater(this::resetFields);
+      return;
+    }
 
-      LoginState state = loginViewModel.getState();
+    LoginState state = loginViewModel.getState();
 
-      if (state.getLoginError() != null) {
-          loginErrorLabel.setText(state.getLoginError());
-      } else {
-          loginErrorLabel.setText(" ");
-      }
+    if (state.getLoginError() != null) {
+      loginErrorLabel.setText(state.getLoginError());
+    } else {
+      loginErrorLabel.setText(" ");
+    }
   }
 
   public void setLoginController(LoginController loginController) {
