@@ -4,8 +4,12 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -33,8 +37,8 @@ public class MovieCardPanel extends JPanel {
   private static final int POSTER_HEIGHT = 110;
   private static final int PADDING = 8;
   private static final int TITLE_FONT_SIZE = 14;
-  private static final Color POSTER_COLOR = new Color(74, 85, 162);
-  private static final Color BORDER_COLOR = new Color(200, 200, 210);
+  private static final int CORNER = 14;
+  private static final Color SHADOW = new Color(17, 24, 39, 22);
 
   /**
    * Builds one selectable result card for an existing search or profile grid.
@@ -77,16 +81,15 @@ public class MovieCardPanel extends JPanel {
     setLayout(new BorderLayout(0, PADDING));
     setPreferredSize(
         new Dimension(CARD_WIDTH, CARD_HEIGHT + (onRemove == null ? 0 : REMOVE_ACTION_HEIGHT)));
-    setBorder(
-        BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(BORDER_COLOR),
-            BorderFactory.createEmptyBorder(PADDING, PADDING, PADDING, PADDING)));
+    // The white rounded card and its shadow are painted in paintComponent.
+    setOpaque(false);
+    setBorder(BorderFactory.createEmptyBorder(PADDING + 2, PADDING + 2, PADDING + 4, PADDING + 2));
 
     final JLabel poster = new JLabel(initials(movie.getTitle()), SwingConstants.CENTER);
     poster.setOpaque(true);
-    poster.setBackground(POSTER_COLOR);
-    poster.setForeground(Color.WHITE);
-    poster.setFont(poster.getFont().deriveFont(Font.BOLD, 28f));
+    poster.setBackground(UiTheme.ROW);
+    poster.setForeground(UiTheme.MUTED);
+    poster.setFont(UiTheme.font(Font.BOLD, 28f));
     poster.setPreferredSize(new Dimension(CARD_WIDTH, POSTER_HEIGHT));
     if (movie.getPosterUrl() != null && !movie.getPosterUrl().isBlank()) {
       PosterImages.load(poster, movie.getPosterUrl(), CARD_WIDTH - 2 * PADDING, POSTER_HEIGHT);
@@ -97,17 +100,22 @@ public class MovieCardPanel extends JPanel {
     info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
     info.setOpaque(false);
     final JLabel title = new JLabel("<html>" + escape(movie.getTitle()) + "</html>");
-    title.setFont(title.getFont().deriveFont(Font.BOLD, TITLE_FONT_SIZE));
+    title.setFont(UiTheme.font(Font.BOLD, TITLE_FONT_SIZE + 1));
+    title.setForeground(UiTheme.TEXT);
     info.add(title);
+    info.add(Box.createVerticalStrut(4));
     info.add(
-        new JLabel(
+        UiTheme.label(
             yearText(movie.getReleaseYear())
                 + (Double.isFinite(movie.getVoteAverage())
-                    ? "   ★ " + String.format("%.1f", movie.getVoteAverage())
-                    : "   Rating unavailable")));
+                    ? "  ·  ★ " + String.format("%.1f", movie.getVoteAverage())
+                    : "  ·  Rating unavailable"),
+            Font.PLAIN,
+            13,
+            UiTheme.MUTED));
     add(info, BorderLayout.CENTER);
 
-    final JButton open = new JButton("View details");
+    final JButton open = UiTheme.flatButton(new JButton("View details"), Color.WHITE, UiTheme.BLUE);
     open.getAccessibleContext().setAccessibleName("View details for " + movie.getTitle());
     open.addActionListener(event -> onSelect.accept(movie.getId()));
     if (onRemove == null) {
@@ -117,14 +125,30 @@ public class MovieCardPanel extends JPanel {
       actions.setLayout(new BoxLayout(actions, BoxLayout.Y_AXIS));
       actions.setOpaque(false);
       open.setAlignmentX(CENTER_ALIGNMENT);
+      open.setMaximumSize(new Dimension(Integer.MAX_VALUE, open.getPreferredSize().height));
       actions.add(open);
-      final JButton remove = new JButton("Remove");
+      actions.add(Box.createVerticalStrut(6));
+      final JButton remove = UiTheme.flatButton(new JButton("Remove"), UiTheme.ERROR, UiTheme.ROW);
       remove.getAccessibleContext().setAccessibleName("Remove " + movie.getTitle() + " from saved");
       remove.setAlignmentX(CENTER_ALIGNMENT);
       remove.addActionListener(event -> onRemove.accept(movie.getId()));
+      remove.setMaximumSize(new Dimension(Integer.MAX_VALUE, remove.getPreferredSize().height));
       actions.add(remove);
       add(actions, BorderLayout.SOUTH);
     }
+  }
+
+  /** Paints a soft shadow and a white rounded card behind the poster, text and buttons. */
+  @Override
+  protected void paintComponent(Graphics graphics) {
+    final Graphics2D g = (Graphics2D) graphics.create();
+    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+    g.setColor(SHADOW);
+    g.fillRoundRect(1, 3, getWidth() - 2, getHeight() - 3, CORNER, CORNER);
+    g.setColor(UiTheme.CARD);
+    g.fillRoundRect(0, 0, getWidth() - 2, getHeight() - 4, CORNER, CORNER);
+    g.dispose();
+    super.paintComponent(graphics);
   }
 
   /**
