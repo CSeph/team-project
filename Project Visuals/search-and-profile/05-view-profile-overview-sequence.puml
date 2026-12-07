@@ -1,0 +1,136 @@
+@startuml 05-view-profile-overview-sequence
+scale max 1400 width
+' Use Case 5: View Profile Overview. The Decorator adds saved movies to the signed-in profile data.
+' Look shared by Seph's diagrams (copied into each file so it renders on its own): the app's navy, slate text, a muted gold accent,
+' and one soft fill per Clean Architecture layer. Change a colour here, not in each diagram.
+!$NAVY = "#16213A"
+!$SLATE = "#334155"
+!$MUTED = "#64748B"
+!$LINE = "#475569"
+!$GOLD = "#C8A24A"
+!$PAPER = "#FFFFFF"
+!$DRIVERS = "#F5F1E8"
+!$ADAPTERS = "#E9EFF7"
+!$USECASES = "#E7F1EC"
+!$ENTITIES = "#EFEAF5"
+
+skinparam backgroundColor $PAPER
+skinparam defaultFontName "Helvetica"
+skinparam defaultFontColor $SLATE
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam padding 4
+skinparam classAttributeIconSize 0
+skinparam ArrowColor $LINE
+skinparam ArrowThickness 1.3
+skinparam ArrowFontColor $SLATE
+skinparam ArrowFontSize 12
+skinparam TitleFontColor $NAVY
+skinparam TitleFontSize 20
+skinparam TitleFontStyle bold
+
+skinparam class {
+  BackgroundColor $PAPER
+  BorderColor $NAVY
+  BorderThickness 1.2
+  FontColor $NAVY
+  FontStyle bold
+  AttributeFontColor $SLATE
+  StereotypeFontColor $GOLD
+  StereotypeFontStyle bold
+}
+skinparam package {
+  BorderColor $MUTED
+  BorderThickness 1
+  FontColor $NAVY
+  FontSize 14
+  FontStyle bold
+}
+skinparam note {
+  BackgroundColor #FBF7EC
+  BorderColor $GOLD
+  FontColor $SLATE
+}
+skinparam sequence {
+  ParticipantBackgroundColor $NAVY
+  ParticipantBorderColor $NAVY
+  ParticipantFontColor $PAPER
+  ParticipantFontStyle bold
+  ActorBackgroundColor $GOLD
+  ActorBorderColor $NAVY
+  ActorFontColor $NAVY
+  DatabaseBackgroundColor $GOLD
+  DatabaseBorderColor $NAVY
+  LifeLineBorderColor #CBD5E1
+  LifeLineBackgroundColor #E2E8F0
+  GroupBackgroundColor #F1F5F9
+  GroupBorderColor $MUTED
+  GroupHeaderFontColor $NAVY
+  GroupFontColor $NAVY
+  DividerBackgroundColor $ADAPTERS
+  BoxBorderColor $MUTED
+}
+skinparam databaseBackgroundColor $GOLD
+skinparam databaseBorderColor $NAVY
+skinparam actorBackgroundColor $GOLD
+skinparam actorBorderColor $NAVY
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam circledCharacterFontColor $PAPER
+skinparam stereotypeCBackgroundColor $GOLD
+skinparam stereotypeCBorderColor $GOLD
+skinparam stereotypeIBackgroundColor $MUTED
+skinparam stereotypeIBorderColor $MUTED
+hide footbox
+title UC 5 · View Profile Overview
+
+autonumber
+actor User
+box "Frameworks & Drivers" $DRIVERS
+participant "ProfileOverview\nView" as View
+end box
+box "Interface Adapters" $ADAPTERS
+participant "ProfileOverview\nController" as Controller
+end box
+box "Use Cases" $USECASES
+participant "Overview\nInteractor" as Interactor
+end box
+box "Frameworks & Drivers" $DRIVERS
+participant "SavedMoviesProfile\nDataAccessObject\n<<Decorator>>" as Saved
+participant "LoggedInUserProfile\nDataAccessObject" as Profile
+end box
+box "Interface Adapters" $ADAPTERS
+participant "ProfileOverview\nPresenter" as Presenter
+participant "ProfileOverview\nViewModel" as ViewModel
+end box
+
+User -> View : open My Profile
+View -> Controller : execute()
+Controller -> Interactor : execute()
+Interactor -> Saved : getCurrentUsername()
+Saved -> Profile : getCurrentUsername()
+Profile --> Interactor : username (or null)
+alt not logged in
+  Interactor -> Presenter : prepareNotLoggedInView()
+else logged in
+  Interactor -> Saved : getTriggerPreferenceSummaries(username)
+  Saved -> Profile : delegate
+  Interactor -> Saved : getReviews(username)
+  Saved -> Profile : delegate (community activity,\nsee 05-my-community-activity-sequence)
+  Interactor -> Saved : getSavedMovies(username)
+  Saved --> Interactor : saved movies (added by the decorator)
+  Interactor -> Saved : getProfilePicturePath(username)
+  Saved -> Profile : delegate
+  alt profile data unavailable
+    Interactor -> Presenter : prepareFailView("...could not be loaded")
+  else
+    Interactor -> Presenter : prepareSuccessView(OverviewOutputData)
+  end
+end
+Presenter -> ViewModel : setState(...); firePropertyChanged()
+ViewModel --> View : propertyChange
+View --> User : avatar, summary cards, preferences,\nwarnings & reviews, saved movies
+@enduml

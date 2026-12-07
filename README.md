@@ -24,10 +24,13 @@ The readme should include information such as:
   - As a user, I want to select how the app should respond to each trigger warning so that when a trigger occurs it is handled appropriately. 
   - As a user, I want to be able to make changes to my trigger profile so that the media I watch/read aligns with my current mood and preferences.
 ### _Seph_
-- As a user, I want to narrow down my search results (e.g., by genre or release year) so that I can quickly find the exact movie I am looking for.
+- As a user, I want to narrow down my search results (by genre, release year, or minimum rating) so that I can quickly find the exact movie I am looking for.
 - As a user, I want to be informed when no movies match my search so that I know to try a different title.
-- As a user, I want to see an overview of my profile, including my trigger preferences, thresholds, reviews, and saved movies, so that I can review my settings and activity in one place.
-- As a user, I want to hide search results that contain triggers above my chosen thresholds so that I only see movies I am comfortable watching.
+- As a user, I want to see an overview of my profile, including my trigger preferences, thresholds, community activity, and saved movies, so that I can review my settings and activity in one place.
+- As a user, I want to see every trigger warning and review I have contributed, including warnings I posted anonymously, so that I can keep track of how I have helped other viewers.
+- As a user, I want to change my profile picture so that my account feels like my own.
+- As a user, I want to browse every trigger category page by page or search that out and see which ones the app can detect automatically, so that I can choose the triggers that matter to me.
+- As a user, I want every screen to share the same look and the same way back, so that the app feels familiar and I never get lost moving between pages.
 ### _Wenxiao_
 - As a user, I want to submit a trigger warning for a selected piece of media so that I can help other users know when potentially difficult content occurs.
 - As a user, I want to select Other and describe the content when the existing categories do not fit, so that I can still report the trigger warning.
@@ -149,7 +152,7 @@ Use cases are grouped by team member, following the numbering in the app sketch 
   2. The system retains previously saved settings.
   3. The user can try again.
 
-## 2) Seph — Home Page Search & Profile Overview
+## 2) Seph — Home Page Search, Profile Overview & Community Activity
 
 ### Use Case 4: Search for a Movie
 
@@ -184,7 +187,7 @@ Use cases are grouped by team member, following the numbering in the app sketch 
   2. The user may search with a different title.
   3. The use case ends.
 - **5a.** The user chooses to filter the results.
-  1. The system presents the available filter options (e.g., genre, release year).
+  1. The system presents the available filter options (genre, release year, and minimum rating).
   2. The user selects one or more filters.
   3. The system displays only the results that match the selected filters.
   4. If no results match, the system informs the user, who may change or clear the filters.
@@ -198,13 +201,15 @@ Use cases are grouped by team member, following the numbering in the app sketch 
 
 **Trigger:** The user selects the profile icon on the home page.
 
-**Success outcome:** The system displays the user's profile overview, including their account information, saved trigger preferences and thresholds, submitted reviews, and saved movies.
+**Success outcome:** The system displays the user's profile overview, including their profile picture and account information, saved trigger preferences and thresholds, community activity (warnings added and reviews given), and saved movies.
 
 **Main success scenario:**
 1. The user selects the profile icon on the home page.
-2. The system retrieves the user's account information, saved trigger preferences, thresholds, submitted reviews, and saved movies.
-3. The system displays the profile overview.
-4. The user reviews their profile information.
+2. The system retrieves the user's account information, profile picture, saved trigger preferences, thresholds, community activity, and saved movies.
+3. The system displays the profile overview, with summary cards for saved movies, community activity, and active filters.
+4. The system lists the user's community activity under "My warnings & reviews", newest first: every trigger warning the user submitted and every review they gave. Each entry names the movie and describes what was added or reviewed, for example "Added a Violence warning at 0:52-1:10".
+5. The system marks warnings the user posted anonymously with "(anonymous)". Other users still cannot see who posted them.
+6. The user reviews their profile information.
 
 **Extensions:**
 - **1a.** The user is not logged in.
@@ -216,12 +221,105 @@ Use cases are grouped by team member, following the numbering in the app sketch 
 - **2b.** The system cannot retrieve the profile information.
   1. The system informs the user that the profile could not be loaded.
   2. The user may retry or cancel.
-- **4a.** The user chooses to manage their preferences.
+- **2c.** The system cannot retrieve the user's community activity.
+  1. The system still displays the rest of the profile overview, with the activity list empty.
+  2. The user may reopen the profile later to try again.
+- **4a.** A movie in the activity is not one of the user's saved movies.
+  1. The system identifies the movie by its reference instead of its title.
+- **6a.** The user chooses to manage their preferences.
   1. The system displays the Edit Profile Settings page, where the user can update their trigger categories, thresholds, and warning responses (Use Case 3).
-- **4b.** The user selects a saved movie.
+- **6b.** The user selects a saved movie.
   1. The system starts the View Movie Details use case (Use Case 6) for that movie.
-- **4c.** The user chooses to sign out.
+- **6c.** The user chooses to sign out.
   1. The system signs the user out and displays the "My Account" page.
+- **6d.** The user chooses to change their profile picture.
+  1. The system starts the Personalize Account Profile use case (Use Case 14).
+
+### Use Case 14: Personalize Account Profile
+
+**Primary actor:** Logged-in user personalizing their account
+
+**Preconditions:**
+- The user is logged into their account.
+- The user is on the Edit Profile Settings page (Use Case 3).
+
+**Trigger:** The user selects the pen button on their profile picture.
+
+**Success outcome:** The user's chosen picture replaces their profile picture and is shown on their profile overview.
+
+**Main success scenario:**
+1. The user selects the pen button on their profile picture.
+2. The system asks the user to choose an image (PNG, JPG, or GIF).
+3. The user chooses an image.
+4. The system previews the image in the round profile picture frame.
+5. The user saves their profile settings.
+6. The system stores the picture for the user's account.
+7. The system displays the new picture on the user's profile overview.
+
+**Extensions:**
+- **3a.** The user cancels without choosing an image.
+  1. The system keeps the current profile picture.
+- **4a.** The chosen file is not a readable image.
+  1. The system informs the user: "Please select a valid image."
+  2. The system keeps the current profile picture, and the user may choose another file.
+- **5a.** The user leaves the page without saving.
+  1. The system discards the preview and keeps the current profile picture.
+- **6a.** The system cannot store the picture.
+  1. The system informs the user and keeps the previous picture.
+
+**Note:** Profile pictures are kept on the device where they were chosen; they do not appear on the user's other computers.
+
+### Use Case 15: Browse Trigger Categories
+
+**Primary actor:** User choosing which triggers to be warned about
+
+**Preconditions:**
+- The user is on the Edit Profile Settings page (Use Case 3).
+
+**Trigger:** The Edit Profile Settings page opens.
+
+**Success outcome:** The user can find any of the app's trigger categories, page by page or by search, and can tell which categories the app can also detect automatically in uploaded subtitles.
+
+**Main success scenario:**
+1. The system displays the full list of trigger categories in alphabetical order, six per page.
+2. The system marks every category it can detect automatically in uploaded subtitles (Use Case 11) with an "Auto-detected in subtitles" badge, and explains the badge under the search box.
+3. The system shows page buttons for the first page, the last page, and the pages around the current one, with "…" for skipped pages.
+4. The user moves between pages.
+5. The user types part of a category name into the search box.
+6. The system shows only the matching categories, starting again from the first page.
+7. The user selects a category and continues configuring it in Use Case 3.
+
+**Extensions:**
+- **6a.** No category exactly matches the search.
+  1. The system suggests similar categories under "No exact matches. Did you mean:".
+  2. If there are no similar categories either, the system shows "No triggers found.", and the user may change the search.
+- **6b.** The user clears the search box.
+  1. The system shows the full list again from the first page.
+
+
+### UI Design System (Seph)
+_Led by Seph, applied together with each screen's owner._
+
+Every screen is built from one small set of shared Swing components, so the app looks and behaves the same everywhere and a style change is made in one place.
+
+**Why:** Before the design system, each screen chose its own colours, fonts, and button styles, and the default Swing look differs between Windows and macOS. For example, macOS ignores a button's background colour, which left white text on a white button on teammates' Macs. Keeping the look in one class solves this once for every screen (Single Responsibility, Don't Repeat Yourself).
+
+| Component | What it does | Used by |
+|---|---|---|
+| `UiTheme` | The single source of the palette (14 named colours such as `NAVY`, `BLUE`, `GREEN`, `ERROR`), fonts, and helpers: `label`, `flatButton`, `pill`, `card` / `RoundedPanel` | 19 classes across the view layer |
+| `TopBar` | Navy title bar with the app name and the screen's own actions (for example "← Back to search") | 9 screens: Login, Sign Up, Search, Movie Details, Warning Details, Edit Profile, My Profile, Analyze Subtitles, community pages |
+| `UiTheme.flatButton` | One button style that looks identical on Windows and macOS | Every primary and secondary button |
+| `RoundedFieldBorder`, `RoundedSearchField` | Rounded text inputs | Search, Edit Profile |
+| `PenButton` | Small round edit button | Profile picture (Use Case 14) |
+| `MovieCardPanel` | White rounded movie card with poster, year · rating, and actions | Search results, saved movies on My Profile |
+
+**Consistency rules applied to every screen:**
+- A `TopBar` at the top, with one clear way back to the previous screen.
+- Navy for headers, blue for actions, green for success, red for errors; nothing is coloured ad hoc.
+- Content sits on white rounded cards over the light `PAGE` background.
+- Readable labels instead of raw values (for example "High severity" rather than `HIGH`).
+
+**Clean Architecture:** The design system lives entirely in the outermost `view` layer. Controllers, presenters, use cases, and entities never import it, so the look can change without touching any business rule. `Project Visuals/search-and-profile/ui-design-system.puml` shows the components and the screens that use them.
 
 ## 3) Toby — Selected Movie Page & Movie Metadata
 
@@ -506,6 +604,8 @@ with their categories, timestamps, confidence score, and the ability to accept o
 | Sarina | Edit Trigger Profile Settings |
 | Seph | Search for a Movie |
 | Seph | View Profile Overview |
+| Seph | Personalize Account Profile |
+| Seph | Browse Trigger Categories |
 | Toby | View Movie Details |
 | Toby | Add Movie to Saved Movies |
 | Toby | Remove Saved Movie from Profile |
@@ -548,6 +648,8 @@ This project follows Clean Architecture. See [ARCHITECTURE.md](ARCHITECTURE.md) 
 
 ## Graphics
 All graphics including Design Diagrams, UML Class Diagrams and Sequence Diagrams are in the folder 'Project Visuals.'
+
+- **Seph (Use Cases 4 and 5):** `Project Visuals/search-and-profile/` has a Clean Architecture class diagram for search (`04-search-movie-class.puml`, Strategy filters) and for the profile overview (`05-view-profile-overview-class.puml`, Decorator), a sequence diagram for each use case plus `05-my-community-activity-sequence.puml` for the community activity steps of Use Case 5, and `ui-design-system.puml` for the shared UI components.
 
 ---
 ## Movie API and Supabase

@@ -1,0 +1,136 @@
+@startuml 04-search-movie-sequence
+scale max 1400 width
+' Use Case 4: Search for a Movie, with optional genre / release year / minimum rating filters.
+' Look shared by Seph's diagrams (copied into each file so it renders on its own): the app's navy, slate text, a muted gold accent,
+' and one soft fill per Clean Architecture layer. Change a colour here, not in each diagram.
+!$NAVY = "#16213A"
+!$SLATE = "#334155"
+!$MUTED = "#64748B"
+!$LINE = "#475569"
+!$GOLD = "#C8A24A"
+!$PAPER = "#FFFFFF"
+!$DRIVERS = "#F5F1E8"
+!$ADAPTERS = "#E9EFF7"
+!$USECASES = "#E7F1EC"
+!$ENTITIES = "#EFEAF5"
+
+skinparam backgroundColor $PAPER
+skinparam defaultFontName "Helvetica"
+skinparam defaultFontColor $SLATE
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam padding 4
+skinparam classAttributeIconSize 0
+skinparam ArrowColor $LINE
+skinparam ArrowThickness 1.3
+skinparam ArrowFontColor $SLATE
+skinparam ArrowFontSize 12
+skinparam TitleFontColor $NAVY
+skinparam TitleFontSize 20
+skinparam TitleFontStyle bold
+
+skinparam class {
+  BackgroundColor $PAPER
+  BorderColor $NAVY
+  BorderThickness 1.2
+  FontColor $NAVY
+  FontStyle bold
+  AttributeFontColor $SLATE
+  StereotypeFontColor $GOLD
+  StereotypeFontStyle bold
+}
+skinparam package {
+  BorderColor $MUTED
+  BorderThickness 1
+  FontColor $NAVY
+  FontSize 14
+  FontStyle bold
+}
+skinparam note {
+  BackgroundColor #FBF7EC
+  BorderColor $GOLD
+  FontColor $SLATE
+}
+skinparam sequence {
+  ParticipantBackgroundColor $NAVY
+  ParticipantBorderColor $NAVY
+  ParticipantFontColor $PAPER
+  ParticipantFontStyle bold
+  ActorBackgroundColor $GOLD
+  ActorBorderColor $NAVY
+  ActorFontColor $NAVY
+  DatabaseBackgroundColor $GOLD
+  DatabaseBorderColor $NAVY
+  LifeLineBorderColor #CBD5E1
+  LifeLineBackgroundColor #E2E8F0
+  GroupBackgroundColor #F1F5F9
+  GroupBorderColor $MUTED
+  GroupHeaderFontColor $NAVY
+  GroupFontColor $NAVY
+  DividerBackgroundColor $ADAPTERS
+  BoxBorderColor $MUTED
+}
+skinparam databaseBackgroundColor $GOLD
+skinparam databaseBorderColor $NAVY
+skinparam actorBackgroundColor $GOLD
+skinparam actorBorderColor $NAVY
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam circledCharacterFontColor $PAPER
+skinparam stereotypeCBackgroundColor $GOLD
+skinparam stereotypeCBorderColor $GOLD
+skinparam stereotypeIBackgroundColor $MUTED
+skinparam stereotypeIBorderColor $MUTED
+hide footbox
+title UC 4 · Search for a Movie
+
+autonumber
+actor User
+box "Frameworks & Drivers" $DRIVERS
+participant "SearchMovie\nView" as View
+end box
+box "Interface Adapters" $ADAPTERS
+participant "SearchMovie\nController" as Controller
+end box
+box "Use Cases" $USECASES
+participant "SearchMovie\nInteractor" as Interactor
+end box
+box "Frameworks & Drivers" $DRIVERS
+participant "SearchMovie\nDataAccessInterface" as Data
+end box
+box "Interface Adapters" $ADAPTERS
+participant "SearchMovie\nPresenter" as Presenter
+participant "SearchMovie\nViewModel" as ViewModel
+end box
+
+User -> View : type title, pick filters, Search
+View -> Controller : execute(query, genres, year, minRating)
+Controller -> Controller : build MovieFilter list\n(GenreFilter, ReleaseYearFilter, MinRatingFilter)
+Controller -> Interactor : execute(SearchMovieInputData)
+alt blank or too long query
+  Interactor -> Presenter : prepareFailure("invalidquery", message)
+else valid query
+  Interactor -> Data : searchByTitle(query)
+  alt provider error
+    Data --> Interactor : MovieServiceException
+    Interactor -> Presenter : prepareFailure("serviceunavailable", message)
+  else no movies
+    Data --> Interactor : empty list / MovieNotFoundException
+    Interactor -> Presenter : prepareFailure("movienotfound", "No movies were found...")
+  else movies found
+    Data --> Interactor : List<Movie>
+    Interactor -> Interactor : keep movies where every filter.matches(movie)
+    alt nothing passes the filters
+      Interactor -> Presenter : prepareFailView(no filter match)
+    else
+      Interactor -> Presenter : prepareSuccessView(SearchMovieOutputData)
+    end
+  end
+end
+Presenter -> ViewModel : setState(...); firePropertyChanged()
+ViewModel --> View : propertyChange
+View --> User : result cards or message
+@enduml
