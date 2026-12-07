@@ -44,7 +44,7 @@ import use_case.search_movie.MovieResult;
 public class ProfileOverviewView extends JPanel implements ProfileOverviewViewModelListener {
 
   static final String NO_PREFERENCES =
-          "No trigger preferences yet. " + "Use \"Manage Preferences\" to add some.";
+      "No trigger preferences yet. " + "Use \"Manage Preferences\" to add some.";
   static final String NO_REVIEWS = "You have not added or reviewed any warnings yet.";
   static final String NO_SAVED_MOVIES = "You have not saved any movies yet.";
 
@@ -113,10 +113,10 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
     page.add(stretch(buildFooter()));
 
     final JScrollPane scroll =
-            new JScrollPane(
-                    page,
-                    ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
-                    ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        new JScrollPane(
+            page,
+            ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+            ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
     scroll.setBorder(BorderFactory.createEmptyBorder());
     scroll.getViewport().setBackground(UiTheme.PAGE);
     scroll.getVerticalScrollBar().setUnitIncrement(16);
@@ -128,27 +128,27 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
     UiTheme.flatButton(managePreferencesButton, UiTheme.NAVY, Color.WHITE);
 
     backButton.addActionListener(
-            event -> {
-              if (profileOverviewController != null) {
-                profileOverviewController.switchToSearchView();
-              }
-            });
+        event -> {
+          if (profileOverviewController != null) {
+            profileOverviewController.switchToSearchView();
+          }
+        });
     managePreferencesButton.addActionListener(event -> managePreferencesAction.run());
     signOutButton.addActionListener(
-            event -> {
-              if (logoutController != null) {
-                logoutController.execute();
-              }
-            });
+        event -> {
+          if (logoutController != null) {
+            logoutController.execute();
+          }
+        });
     addComponentListener(
-            new ComponentAdapter() {
-              @Override
-              public void componentShown(ComponentEvent event) {
-                if (profileOverviewController != null) {
-                  profileOverviewController.execute();
-                }
-              }
-            });
+        new ComponentAdapter() {
+          @Override
+          public void componentShown(ComponentEvent event) {
+            if (profileOverviewController != null) {
+              profileOverviewController.execute();
+            }
+          }
+        });
   }
 
   private JPanel buildHeader() {
@@ -162,7 +162,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
   /** Navy card with the avatar, the username and the "Manage Preferences" box. */
   private JPanel buildHero() {
     final UiTheme.RoundedPanel hero =
-            new UiTheme.RoundedPanel(new BorderLayout(24, 0), UiTheme.NAVY, UiTheme.RADIUS, 24);
+        new UiTheme.RoundedPanel(new BorderLayout(24, 0), UiTheme.NAVY, UiTheme.RADIUS, 24);
     hero.add(avatar, BorderLayout.WEST);
 
     final JPanel identity = verticalList();
@@ -176,17 +176,17 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
     hero.add(identity, BorderLayout.CENTER);
 
     final UiTheme.RoundedPanel manage =
-            new UiTheme.RoundedPanel(new BorderLayout(0, 8), UiTheme.NAVY_LIGHT, 14, 16);
+        new UiTheme.RoundedPanel(new BorderLayout(0, 8), UiTheme.NAVY_LIGHT, 14, 16);
     manage.add(
-            UiTheme.label("✓ Your protection settings", Font.BOLD, 14, Color.WHITE),
-            BorderLayout.NORTH);
+        UiTheme.label("✓ Your protection settings", Font.BOLD, 14, Color.WHITE),
+        BorderLayout.NORTH);
     manage.add(
-            UiTheme.label(
-                    "<html>Choose what to be warned about<br>and how each warning " + "behaves.</html>",
-                    Font.PLAIN,
-                    13,
-                    UiTheme.MUTED_ON_NAVY),
-            BorderLayout.CENTER);
+        UiTheme.label(
+            "<html>Choose what to be warned about<br>and how each warning " + "behaves.</html>",
+            Font.PLAIN,
+            13,
+            UiTheme.MUTED_ON_NAVY),
+        BorderLayout.CENTER);
     final JPanel buttonRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
     buttonRow.setOpaque(false);
     buttonRow.add(managePreferencesButton);
@@ -224,7 +224,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
     preferenceRows.setName("preferenceRows");
     reviewRows.setName("reviewRows");
     row.add(
-            listCard("My trigger preferences", "What you asked to be protected from", preferenceRows));
+        listCard("My trigger preferences", "What you asked to be protected from", preferenceRows));
     row.add(listCard("My warnings & reviews", "What you added and checked", reviewRows));
     return row;
   }
@@ -247,22 +247,22 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
   private static JScrollPane boundedList(JPanel rows) {
     final BoundedListView view = new BoundedListView(rows);
     final JScrollPane scroll =
-            new JScrollPane(
-                    view,
-                    ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
-                    ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        new JScrollPane(
+            view,
+            ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+            ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
     scroll.setBorder(BorderFactory.createEmptyBorder());
     scroll.setOpaque(false);
     scroll.getViewport().setOpaque(false);
     // A long list keeps the wheel to itself; a short list without a scroll bar passes it on.
     scroll.addMouseWheelListener(
-            event -> {
-              final JScrollBar bar = scroll.getVerticalScrollBar();
-              final Component page = SwingUtilities.getAncestorOfClass(JScrollPane.class, scroll);
-              if (page != null && !bar.isVisible()) {
-                page.dispatchEvent(SwingUtilities.convertMouseEvent(scroll, event, page));
-              }
-            });
+        event -> {
+          final JScrollBar bar = scroll.getVerticalScrollBar();
+          final Component page = SwingUtilities.getAncestorOfClass(JScrollPane.class, scroll);
+          if (page != null && !bar.isVisible()) {
+            page.dispatchEvent(SwingUtilities.convertMouseEvent(scroll, event, page));
+          }
+        });
     return scroll;
   }
 
@@ -271,43 +271,43 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
     card.add(UiTheme.label("★ Saved movies", Font.BOLD, 18, UiTheme.TEXT), BorderLayout.NORTH);
     savedMoviesRow.setOpaque(false);
     final JScrollPane strip =
-            new JScrollPane(
-                    savedMoviesRow,
-                    ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,
-                    ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        new JScrollPane(
+            savedMoviesRow,
+            ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,
+            ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
     strip.setBorder(BorderFactory.createEmptyBorder());
     strip.setOpaque(false);
     strip.getViewport().setOpaque(false);
     // The wheel scrolls the page; shift-wheel or a sideways swipe scrolls the saved movies.
     strip.setWheelScrollingEnabled(false);
     strip.addMouseWheelListener(
-            event -> {
-              final JScrollBar sideways = strip.getHorizontalScrollBar();
-              if (event.isShiftDown() && sideways.isVisible()) {
-                final double step = event.getPreciseWheelRotation() * event.getScrollAmount() * 16;
-                sideways.setValue(sideways.getValue() + (int) Math.round(step));
-                return;
-              }
-              final Component page = SwingUtilities.getAncestorOfClass(JScrollPane.class, strip);
-              if (page != null) {
-                page.dispatchEvent(SwingUtilities.convertMouseEvent(strip, event, page));
-              }
-            });
+        event -> {
+          final JScrollBar sideways = strip.getHorizontalScrollBar();
+          if (event.isShiftDown() && sideways.isVisible()) {
+            final double step = event.getPreciseWheelRotation() * event.getScrollAmount() * 16;
+            sideways.setValue(sideways.getValue() + (int) Math.round(step));
+            return;
+          }
+          final Component page = SwingUtilities.getAncestorOfClass(JScrollPane.class, strip);
+          if (page != null) {
+            page.dispatchEvent(SwingUtilities.convertMouseEvent(strip, event, page));
+          }
+        });
     card.add(strip, BorderLayout.CENTER);
     return card;
   }
 
   private static JPanel buildFooter() {
     final UiTheme.RoundedPanel footer =
-            new UiTheme.RoundedPanel(new BorderLayout(), UiTheme.GREEN_SOFT, 12, 12);
+        new UiTheme.RoundedPanel(new BorderLayout(), UiTheme.GREEN_SOFT, 12, 12);
     footer.add(
-            UiTheme.label(
-                    "✓  Your account. Your comfort. You can change your trigger "
-                            + "preferences and saved movies at any time.",
-                    Font.PLAIN,
-                    13,
-                    UiTheme.TEXT),
-            BorderLayout.CENTER);
+        UiTheme.label(
+            "✓  Your account. Your comfort. You can change your trigger "
+                + "preferences and saved movies at any time.",
+            Font.PLAIN,
+            13,
+            UiTheme.TEXT),
+        BorderLayout.CENTER);
     return footer;
   }
 
@@ -328,7 +328,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
     avatar.setText(initials(state.getUsername()));
     showPicture(state.getProfilePicturePath());
     heroSubtitle.setText(
-            preferences.size() + " active trigger " + (preferences.size() == 1 ? "filter" : "filters"));
+        preferences.size() + " active trigger " + (preferences.size() == 1 ? "filter" : "filters"));
     heroBadge.setText(preferences.isEmpty() ? "Set up your filters" : "✓ Personalized profile");
     savedCount.setText(String.valueOf(state.getSavedMovies().size()));
     reviewCount.setText(String.valueOf(state.getReviews().size()));
@@ -411,7 +411,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
 
   private static JPanel listRow(String title, String subtitle, JComponent trailing) {
     final UiTheme.RoundedPanel row =
-            new UiTheme.RoundedPanel(new BorderLayout(10, 0), UiTheme.ROW, 12, 10);
+        new UiTheme.RoundedPanel(new BorderLayout(10, 0), UiTheme.ROW, 12, 10);
     final JPanel text = verticalList();
     text.add(UiTheme.label(title, Font.BOLD, 14, UiTheme.TEXT));
     if (!subtitle.isEmpty()) {
@@ -466,7 +466,7 @@ public class ProfileOverviewView extends JPanel implements ProfileOverviewViewMo
       return new String[] {"", review.trim()};
     }
     return new String[] {
-            review.substring(0, colon).trim(), capitalize(review.substring(colon + 1).trim())
+      review.substring(0, colon).trim(), capitalize(review.substring(colon + 1).trim())
     };
   }
 
