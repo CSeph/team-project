@@ -1,0 +1,103 @@
+@startuml
+title Use Case 8 - Remove Saved Movie from Profile
+
+autonumber
+
+actor "Signed-in user" as User
+participant "ProfileOverviewView" as View #E8F4FA
+participant "SavedMoviesController\n+ request output adapter" as Controller #E8F5E9
+participant "SavedMoviesInteractor" as UseCase #FFF0DA
+participant "SupabaseSavedMovies\nDataAccessObject" as DAO #E8F5E9
+database "Supabase\nmovie_saved_items" as DB #E8F4FA
+participant "SavedMoviesPresenter" as Presenter #E8F5E9
+participant "SavedMoviesViewModel" as Model #E8F5E9
+participant "ProfileOverviewViewModel\n+ ProfileOverviewState" as ProfileModel #E8F5E9
+participant "MovieMetadataPanel" as Details #E8F4FA
+
+' Controller callbacks implement SavedMoviesOutputBoundary.
+' DAO calls implement SavedMoviesDataAccessInterface; HTTP uses SupabaseHttpClient.
+' MovieCardPanel's Remove callback is wired to the controller by MovieFeature.
+
+== Remove a Saved Movie ==
+
+User -> View : Click Remove on a saved-movie card
+View -> Controller : remove(movieId)\nthrough the card's registered callback
+Controller -> Controller : Capture username and revision
+Controller -> Model : beginUpdate(movieId)
+Controller -> Controller : Queue serialized worker\nCheck captured account before execution
+
+alt Account changed before work starts
+    Controller -> Model : Clear membership and show session-change error\nUI executor, current revision only
+    Model -> Details : Registered observer invokes refreshSavedMovie()
+else Original account is still current
+    Controller -> UseCase : remove(username, movieId)\nvia SavedMoviesInputBoundary
+    UseCase -> DAO : getCurrentUsername()
+    DAO --> UseCase : Active username
+    UseCase -> UseCase : Validate account and movie identity
+    alt Invalid account or movie
+        UseCase -> Controller : output.prepareFailView(message)\nvia SavedMoviesOutputBoundary
+    else Valid input
+        UseCase -> DAO : removeMovie(username, movieId)
+        DAO -> DAO : Validate authenticated UUID, token and expiry
+        alt Invalid authenticated snapshot
+            DAO --> UseCase : Storage exception
+            UseCase -> Controller : output.prepareFailView(message)
+        else Valid authenticated snapshot
+            DAO -> DB : DELETE filtered by user_id AND movie_id\nNo JSON request body
+            DB --> DAO : HTTP response or request failure
+            alt Delete rejected or transport fails
+                DAO --> UseCase : Storage exception
+                UseCase -> Controller : output.prepareFailView(message)
+            else Delete accepted
+                DAO --> UseCase : Removal completes
+                UseCase -> DAO : getSavedMovies(username)
+                DAO -> DB : GET rows filtered by authenticated user_id
+                DB --> DAO : JSON array or request failure
+                DAO --> UseCase : List<Movie> or storage exception
+                alt Readback fails or movie is still present
+                    UseCase -> Controller : output.prepareFailView(message)\nEarlier delete is not rolled back
+                else Movie absence confirmed
+                    UseCase -> Controller : output.prepareSuccessView(SavedMoviesOutputData)\nsaved=false, remaining List<Movie>
+                end
+            end
+        end
+    end
+
+    == Publish the Outcome ==
+
+    Controller -> Controller : publish(request, username, callback)\nRecheck revision and account on UI executor
+    alt Superseded revision
+        Controller -> Controller : Discard outdated outcome
+    else Account changed before publication
+        Controller -> Model : Clear membership and show session-change error
+        Model -> Details : Registered observer invokes refreshSavedMovie()
+    else Current request and account
+        alt Confirmed success
+            Controller -> Presenter : prepareSuccessView(data)
+            Presenter -> Model : showSavedMovie(data)
+            Model -> Details : Registered observer invokes refreshSavedMovie()
+            Details -> Details : Show Save this movie if this movie is displayed
+            alt Profile displays the same account
+                Presenter -> Presenter : Map List<Movie> to List<MovieResult>
+                Presenter -> ProfileModel : getState().setSavedMovies(results)\nnotifyStateChanged()
+                ProfileModel -> View : stateChanged()
+                View --> User : Show remaining saved-movie cards
+            end
+        else Validation or storage failure
+            Controller -> Presenter : prepareFailView(message)
+            Presenter -> Model : showError(message)
+            Model -> Details : Registered observer invokes refreshSavedMovie()
+            alt Profile displays the same account
+                Presenter -> ProfileModel : Set error message; notifyStateChanged()
+                ProfileModel -> View : stateChanged()
+                View --> User : Show error; retain last confirmed collection
+            end
+        end
+    end
+end
+
+' Details-page Remove from saved invokes the same controller path.
+' Already-absent removal succeeds after GET confirms absence.
+' DELETE and verification are separate requests, not one database transaction.
+' Removing a saved movie does not call DTDD again.
+@enduml

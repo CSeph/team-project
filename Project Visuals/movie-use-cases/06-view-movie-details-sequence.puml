@@ -1,0 +1,94 @@
+@startuml
+title Use Case 6 - View Movie Details
+
+autonumber
+
+actor "User" as User
+participant "MovieMetadataPanel" as View #E8F4FA
+participant "MovieMetadataController\n+ request output adapter" as Controller #E8F5E9
+participant "MovieDetailsInteractor" as UseCase #FFF0DA
+participant "SupabaseMovie\nDataAccessObject" as DAO #E8F5E9
+participant "movie-api\nEdge Function" as Proxy #E8F4FA
+participant "MovieMetadataPresenter" as Presenter #E8F5E9
+participant "MovieMetadataViewModel" as Model #E8F5E9
+participant "MovieJsonService\n+ request-local Capture" as JSON #E8F5E9
+actor "Backend caller" as Caller
+
+' Controller callbacks implement MovieDetailsOutputBoundary.
+' DAO calls implement MovieDetailsDataAccessInterface; HTTP uses SupabaseHttpClient.
+
+== Select a Movie ==
+
+User -> View : Select a movie from search or profile
+View -> View : showMovie(id)
+View -> Controller : execute(id)\nvia MovieDetailsInputBoundary
+Controller -> Controller : Capture revision and queue worker retrieval
+Controller -> Model : beginLoading() on UI executor\nif revision is still current
+Controller -> UseCase : execute(id)\nvia MovieDetailsInputBoundary
+UseCase -> UseCase : Validate selected identity
+
+alt Invalid identity
+    UseCase -> Controller : output.prepareFailure(code, message)\nvia MovieDetailsOutputBoundary
+else Valid identity
+    UseCase -> DAO : getMovie(id)\nvia MovieDetailsDataAccessInterface
+    DAO -> Proxy : GET action=details, id\nvia SupabaseHttpClient
+    Proxy --> DAO : Native item JSON or service failure
+    alt Missing movie, invalid metadata, or service failure
+        DAO --> UseCase : MovieNotFoundException / MovieDataAccessException
+        UseCase -> Controller : output.prepareFailure(code, message)
+    else Metadata available
+        DAO -> Proxy : GET action=ratings, id
+        Proxy --> DAO : Ratings JSON or report failure
+        DAO -> DAO : Map native JSON to Movie\nRetain metadata if optional reports fail
+        DAO --> UseCase : Movie
+        UseCase -> UseCase : Check returned movie identity
+        alt Returned identity differs
+            UseCase -> Controller : output.prepareFailure(invalidresponse, message)
+        else Matching movie
+            UseCase -> Controller : output.prepareSuccessView(MovieDetailsOutputData)
+        end
+    end
+end
+
+== Publish the Latest Outcome ==
+
+Controller -> Controller : publish(request, callback) on UI executor
+alt Superseded selection
+    Controller -> Controller : Discard outdated success or failure
+else Current selection
+    alt Details succeeded
+        Controller -> Presenter : prepareSuccessView(outputData)
+        Presenter -> Model : showMovie(movie)
+    else Details failed
+        Controller -> Presenter : prepareFailView(message)
+        Presenter -> Model : showError(message)
+    end
+    Model -> View : Registered observer invokes refresh()
+    View --> User : Display details and report availability, or error
+end
+
+== Alternative Caller - JSON Output ==
+
+Caller -> JSON : details(id)\nvia MovieJsonOutput
+JSON -> JSON : Create request-local output Capture
+JSON -> UseCase : execute(id) with Capture as output boundary
+UseCase -> UseCase : Validate selected identity
+alt Invalid selection
+    UseCase -> JSON : Capture.prepareFailure(code, message)
+    JSON --> Caller : Typed movie-service exception
+else Valid selection
+    UseCase -> DAO : getMovie(id)\nSame retrieval path as above
+    DAO --> UseCase : Movie or retrieval failure
+    alt Valid matching movie
+        UseCase -> JSON : Capture.prepareSuccessView(outputData)
+        JSON --> Caller : Fresh native-field JSONObject
+    else Retrieval failure or identity mismatch
+        UseCase -> JSON : Capture.prepareFailure(code, message)
+        JSON --> Caller : Typed movie-service exception
+    end
+end
+
+' The JSON section is an alternative invocation, not another step in the Swing request.
+' The Edge Function calls DTDD server-side; its dtdd secret is never returned to the client.
+' Movie and output DTOs are plain Java data; provider JSON is handled by outer adapters.
+@enduml
