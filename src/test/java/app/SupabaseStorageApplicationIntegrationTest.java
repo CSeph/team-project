@@ -380,6 +380,16 @@ class SupabaseStorageApplicationIntegrationTest {
         assertFalse(body.has("liker_id"));
         likeWrites.incrementAndGet();
         respond(exchange, 201, "");
+      } else if ("/rest/v1/rpc/community_my_warnings".equals(path)) {
+        // My Profile reads back the signed-in account's own warnings, anonymous ones included.
+        final String owner = owner(exchange);
+        final JSONArray mine = new JSONArray();
+        for (JSONObject warning : warnings) {
+          if (owner.equals(warning.optString("author_id"))) {
+            mine.put(warning);
+          }
+        }
+        respond(exchange, 200, mine.toString());
       } else if ("/rest/v1/rpc/community_my_warning_reviews".equals(path)) {
         // My Profile reads back the signed-in account's own accuracy reviews.
         owner(exchange);

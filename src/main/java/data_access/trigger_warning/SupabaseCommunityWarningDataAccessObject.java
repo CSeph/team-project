@@ -251,18 +251,27 @@ public final class SupabaseCommunityWarningDataAccessObject
   }
 
   /**
-   * Loads the warnings the signed-in account added under its name, newest first.
+   * Loads every warning the signed-in account added, anonymous ones included, newest first.
    *
-   * <p>Anonymous warnings are left out: the display view hides their author on purpose.
+   * <p>The warnings table hides anonymous rows from everyone, so this calls the owner-only {@code
+   * community_my_warnings} function, which returns the caller's own rows and nobody else's. Until
+   * that function is installed, it falls back to the display view, which only has named warnings.
    *
-   * @return one activity per named warning
+   * @return one activity per warning
    */
   @Override
   public List<CommunityActivity> findMyWarnings() {
-    return read(
-        "community_warning_display",
-        "select=*&order=created_at.desc,id&author_id=" + equalTo(userId),
-        row -> warningActivity(decodeWarning(row)));
+    try {
+      return read(
+          "rpc/community_my_warnings",
+          "order=created_at.desc,id",
+          row -> warningActivity(decodeWarning(row)));
+    } catch (IllegalStateException ownerFunctionMissing) {
+      return read(
+          "community_warning_display",
+          "select=*&order=created_at.desc,id&author_id=" + equalTo(userId),
+          row -> warningActivity(decodeWarning(row)));
+    }
   }
 
   /**
@@ -286,7 +295,8 @@ public final class SupabaseCommunityWarningDataAccessObject
         "Added a "
             + warning.getCategory().getDisplayName()
             + " warning"
-            + timeRange(warning.getStartSeconds(), warning.getEndSeconds());
+            + timeRange(warning.getStartSeconds(), warning.getEndSeconds())
+            + (warning.isAnonymous() ? " (anonymous)" : "");
     return new CommunityActivity(warning.getCreatedAt(), warning.getMediaId(), note);
   }
 

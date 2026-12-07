@@ -25,7 +25,7 @@ class SupabaseMyCommunityActivityTest {
   private static final String KEY = "sb_publishable_test";
 
   @Test
-  void myWarningsAreFilteredByTheSignedInAuthorAndDescribedInWords() throws IOException {
+  void fallsBackToNamedWarningsInTheDisplayViewUntilTheOwnerFunctionExists() throws IOException {
     final AtomicReference<String> query = new AtomicReference<>();
     final HttpServer server = server();
     server.createContext(
@@ -56,6 +56,41 @@ class SupabaseMyCommunityActivityTest {
       assertEquals("42", mine.get(0).getMovieId());
       assertEquals("Added a Blood warning at 0:52-1:10", mine.get(0).getNote());
       assertEquals(Instant.parse("2026-12-01T10:00:00Z"), mine.get(0).getWhen());
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void myAnonymousWarningsComeFromTheOwnerOnlyFunction() throws IOException {
+    final HttpServer server = server();
+    server.createContext(
+        "/rest/v1/rpc/community_my_warnings",
+        exchange -> {
+          final JSONObject row =
+              new JSONObject()
+                  .put("id", "w2")
+                  .put("media_id", "7")
+                  .put("author_id", ALICE.toString())
+                  .put("description", "Hidden needle scene")
+                  .put("severity", "LOW")
+                  .put("start_seconds", 5)
+                  .put("end_seconds", 20)
+                  .put("is_anonymous", true)
+                  .put("created_at", "2026-12-03T10:00:00Z")
+                  .put(
+                      "community_trigger_categories",
+                      new JSONObject().put("name", "needles").put("display_name", "Needles"));
+          respond(
+              exchange,
+              exchange.getRequestURI().getRawQuery().contains("offset=0") ? "[" + row + "]" : "[]");
+        });
+    server.start();
+    try {
+      final List<CommunityActivity> mine = dao(server).findMyWarnings();
+
+      assertEquals(1, mine.size());
+      assertEquals("Added a Needles warning at 0:05-0:20 (anonymous)", mine.get(0).getNote());
     } finally {
       server.stop(0);
     }
