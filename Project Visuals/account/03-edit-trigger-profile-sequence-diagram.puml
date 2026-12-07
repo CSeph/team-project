@@ -42,7 +42,10 @@ User -> View : Update severity thresholds
 User -> View : Update warning responses
 User -> View : Click Save
 
-View -> Controller : savePreferences(inputData)
+View -> Controller : savePreferences(currentUsername, newUsername, newPassword, selectedProfilePicturePath, updatedProfile)
+
+Controller -> Controller : Create EditTriggerProfileInputData
+
 Controller -> Interactor : savePreferences(inputData)
 
 == Save account settings ==
