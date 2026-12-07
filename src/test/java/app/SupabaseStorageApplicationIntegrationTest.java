@@ -576,6 +576,7 @@ class SupabaseStorageApplicationIntegrationTest {
     } else if (query.containsKey("author_id")) {
       // My Profile lists the warnings the signed-in account added.
       assertEquals("GET", exchange.getRequestMethod());
+      final String owner = owner(exchange);
       assertEquals("eq." + owner, query.get("author_id"));
       final JSONArray mine = new JSONArray();
       for (JSONObject warning : warnings) {
