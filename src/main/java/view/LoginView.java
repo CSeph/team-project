@@ -223,7 +223,6 @@ public class LoginView extends JPanel implements LoginViewModelListener {
     label.setAlignmentX(Component.CENTER_ALIGNMENT);
   }
 
-  @SuppressWarnings("checkstyle:Indentation")
   @Override
   public void stateChanged() {
       if (loginViewModel.isResetRequested()) {
