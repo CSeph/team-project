@@ -44,7 +44,11 @@ public class SupabaseTriggerProfileDataAccessObject implements TriggerProfileDat
   @Override
   public String getCurrentUsername() {
     final SupabaseSession session = authDataAccessObject.getCurrentSession();
-    return session == null ? null : session.getUsername();
+    if (session == null) {
+      return null;
+    } else {
+      return session.getUsername();
+    }
   }
 
   @Override

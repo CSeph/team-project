@@ -21,6 +21,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
@@ -222,8 +223,15 @@ public class LoginView extends JPanel implements LoginViewModelListener {
     label.setAlignmentX(Component.CENTER_ALIGNMENT);
   }
 
+  @SuppressWarnings("checkstyle:Indentation")
   @Override
   public void stateChanged() {
+    if (loginViewModel.isResetRequested()) {
+      loginViewModel.clearResetRequest();
+      SwingUtilities.invokeLater(this::resetFields);
+      return;
+    }
+
     LoginState state = loginViewModel.getState();
 
     if (state.getLoginError() != null) {
