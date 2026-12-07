@@ -65,33 +65,61 @@ else Valid input
 
             alt Index out of range
 
-                Interactor -> Presenter: prepareFailView("The results changed ...")
+                Interactor -> Presenter: prepareFailView("The results changed. Please analyze again.")
 
-            else Valid index
+            else Not saved by an earlier attempt
 
-                Interactor -> Interactor: create TriggerWarning(movie, user, category, start, end)
+                Interactor -> ResultsDAO: isSaved(index)
+
+                ResultsDAO --> Interactor: false
+
+                note right of Interactor
+                Already-saved detections are skipped,
+                so retrying never duplicates them
+                end note
 
             end
 
         end
 
-        loop Each warning
+        loop Each pending detection
 
-            Interactor -> WarningDAO: saveWarning(warning)
+            Interactor -> ResultsDAO: getWarningId(index)
+
+            alt First attempt
+
+                ResultsDAO --> Interactor: null
+
+                Interactor -> ResultsDAO: setWarningId(index, new UUID)
+
+            else Retry
+
+                ResultsDAO --> Interactor: ID from the earlier attempt
+
+            end
+
+            Interactor -> WarningDAO: saveWarning(TriggerWarning with that ID)
+
+            note right of WarningDAO
+            An ID that is already stored
+            (lost response) counts as saved
+            end note
+
+            alt Storage fails
+
+                WarningDAO --> Interactor: RuntimeException
+
+                Interactor -> Presenter: prepareFailView("Could not save N warning(s). Press Save again to retry ...")
+
+            else Saved
+
+                Interactor -> ResultsDAO: markSaved(index)
+
+            end
 
         end
 
-        alt Storage fails
-
-            WarningDAO --> Interactor: RuntimeException
-
-            Interactor -> Presenter: prepareFailView("Could not save ...")
-
-        else Saved
-
-            Interactor -> Presenter: prepareSuccessView(savedCount)
-
-        end
+        Interactor -> Presenter: prepareSuccessView(savedCount)
 
     end
 
