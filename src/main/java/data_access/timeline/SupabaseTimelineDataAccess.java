@@ -188,6 +188,37 @@ public class SupabaseTimelineDataAccess
   @Override
   public List<TriggerWarningEntry> getRawWarnings(String mediaId) {
     final String id = requireMediaId(mediaId);
+    JSONArray rows;
+    try {
+      rows = readCommunityWarnings(id);
+    } catch (AccessDenied exception) {
+      final String token = accessToken.get();
+      if (token != null && !token.isBlank()) {
+        throw exception;
+      }
+      rows = new JSONArray();
+    }
+    final List<TriggerWarningEntry> result = new ArrayList<>();
+    final Map<String, List<WarningReview>> reviews = readReviews(rows);
+    for (int index = 0; index < rows.length(); index++) {
+      final JSONObject row = rows.getJSONObject(index);
+      result.add(fromCommunityRow(row, reviews.getOrDefault(row.getString("id"), List.of())));
+    }
+
+    try {
+      final Movie movie = movieDataAccess.getMovie(id);
+      if (movie != null) {
+        for (MovieWarning warning : movie.getWarnings()) {
+          result.add(fromMovieWarning(movie, warning));
+        }
+      }
+    } catch (MovieDataAccessException ignored) {
+      // Provider reports are optional; community reports remain usable when the provider is down.
+    }
+    return List.copyOf(result);
+  }
+
+  private JSONArray readCommunityWarnings(String id) {
     final String orderAndFilter = "&media_id=eq." + encode(id) + "&order=created_at,id";
     JSONArray rows;
     try {
@@ -227,24 +258,7 @@ public class SupabaseTimelineDataAccess
         // The display view may be the only route permitted by the database's row policies.
       }
     }
-    final List<TriggerWarningEntry> result = new ArrayList<>();
-    final Map<String, List<WarningReview>> reviews = readReviews(rows);
-    for (int index = 0; index < rows.length(); index++) {
-      final JSONObject row = rows.getJSONObject(index);
-      result.add(fromCommunityRow(row, reviews.getOrDefault(row.getString("id"), List.of())));
-    }
-
-    try {
-      final Movie movie = movieDataAccess.getMovie(id);
-      if (movie != null) {
-        for (MovieWarning warning : movie.getWarnings()) {
-          result.add(fromMovieWarning(movie, warning));
-        }
-      }
-    } catch (MovieDataAccessException ignored) {
-      // Provider reports are optional; community reports remain usable when the provider is down.
-    }
-    return List.copyOf(result);
+    return rows;
   }
 
   @Override
@@ -564,6 +578,9 @@ public class SupabaseTimelineDataAccess
     try {
       final HttpResponse<String> response =
           http.request(method, "rest/v1/" + path, accessToken.get(), body, prefer);
+      if (response.statusCode() == 401 || response.statusCode() == 403) {
+        throw new AccessDenied(response.statusCode());
+      }
       if (response.statusCode() < 200 || response.statusCode() >= 300) {
         throw new IllegalStateException(
             "Supabase timeline request failed with HTTP " + response.statusCode() + ".");
@@ -574,6 +591,12 @@ public class SupabaseTimelineDataAccess
     } catch (InterruptedException exception) {
       Thread.currentThread().interrupt();
       throw new IllegalStateException("Supabase timeline request was interrupted.", exception);
+    }
+  }
+
+  private static final class AccessDenied extends IllegalStateException {
+    private AccessDenied(int status) {
+      super("Supabase timeline request failed with HTTP " + status + ".");
     }
   }
 

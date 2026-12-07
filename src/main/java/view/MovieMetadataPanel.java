@@ -482,6 +482,9 @@ public final class MovieMetadataPanel extends JPanel {
       return;
     }
     final Movie movie = viewModel.getMovie();
+    if (triggerTimelinePanel != null) {
+      triggerTimelinePanel.setVisible(movie != null && !viewModel.isLoading());
+    }
     if (movie == null || viewModel.isLoading()) {
       lastTimelineMediaId = null;
     } else if (triggerTimelinePanel != null && !movie.getId().equals(lastTimelineMediaId)) {

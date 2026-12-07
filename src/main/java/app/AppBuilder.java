@@ -392,6 +392,10 @@ public class AppBuilder {
   }
 
   private void showCommunityWarnings(String movieId, boolean openSubmitForm) {
+    showCommunityWarnings(movieId, openSubmitForm, null);
+  }
+
+  private void showCommunityWarnings(String movieId, boolean openSubmitForm, String warningId) {
 
     supabaseSignupDataAccessObject();
 
@@ -420,7 +424,14 @@ public class AppBuilder {
               communityDrafts);
       warnings.setLikeAction(communityWarnings::likeWarning);
       warnings.setDeleteActions(
-          communityWarnings::ownsWarning, communityWarnings::deleteOwnWarning);
+          communityWarnings::ownsWarning,
+          id -> {
+            final boolean deleted = communityWarnings.deleteOwnWarning(id);
+            if (deleted) {
+              timelineSubmissionRefresh.accept(movieId);
+            }
+            return deleted;
+          });
     } catch (RuntimeException exception) {
       JOptionPane.showMessageDialog(
           cardPanel,
@@ -463,6 +474,8 @@ public class AppBuilder {
 
     if (openSubmitForm) {
       warnings.openSubmitForm();
+    } else if (warningId != null) {
+      warnings.openReviewForm(warningId);
     }
   }
 
@@ -564,6 +577,9 @@ public class AppBuilder {
             supabaseAuthDataAccessObject::getCurrentUserId,
             submitReview,
             () -> viewSwitcher.switchTo(MovieMetadataViewModel.VIEW_NAME));
+    detailsPage.setReportDetailsAction(
+        warningId ->
+            showCommunityWarnings(timelineViewModel.getState().getMediaId(), false, warningId));
     cardPanel.add(detailsPage, WarningDetailsViewModel.VIEW_NAME);
     timelinePanel.setWarningDetailsController(
         new WarningDetailsController(detailsInteractor),
@@ -581,11 +597,12 @@ public class AppBuilder {
                     () -> {
                       try {
                         timelineDataAccess.markTimelineOutOfDate(mediaId);
-                      } finally {
-                        timelinePanel.showTimeline(
-                            mediaId, supabaseAuthDataAccessObject.getCurrentUsername());
-                        timelinePanel.showAllWarnings();
+                      } catch (RuntimeException ignored) {
+                        // An unavailable optional cache must not prevent reloading shared reports.
                       }
+                      timelinePanel.showTimeline(
+                          mediaId, supabaseAuthDataAccessObject.getCurrentUsername());
+                      timelinePanel.showAllWarnings();
                     });
 
     if (searchSessionObserver == null) {

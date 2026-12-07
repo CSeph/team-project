@@ -82,10 +82,6 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
 
       final List<ConsolidatedTriggerWarning> filtered = new ArrayList<>();
       for (ConsolidatedTriggerWarning warning : warnings) {
-        if (isProviderWarning(warning)) {
-          filtered.add(warning);
-          continue;
-        }
         final SeverityThreshold threshold = thresholds.get(warning.getCategory());
         warning.setLocationBound(boundFor(threshold));
         if ((categories.isEmpty() || categories.contains(warning.getCategory()))
@@ -96,6 +92,7 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
       timelinePresenter.presentTimeline(
           mediaId, filtered, categories, null, warnings.size(), warningTypeCount(warnings));
     } catch (RuntimeException exception) {
+      loadedTimelines.remove(mediaId);
       timelinePresenter.presentError(loadErrorMessage(exception));
     }
   }
@@ -118,10 +115,8 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
       final List<ConsolidatedTriggerWarning> filtered = new ArrayList<>();
       for (ConsolidatedTriggerWarning warning : warnings) {
         warning.setLocationBound(boundFor(activeSensitivity.get(warning.getCategory())));
-        if (isProviderWarning(warning)
-            || (categories == null || activeCategories.contains(warning.getCategory()))
-                && (minSeverity == null
-                    || warning.getSeverity().ordinal() >= minSeverity.ordinal())) {
+        if ((categories == null || activeCategories.contains(warning.getCategory()))
+            && (minSeverity == null || warning.getSeverity().ordinal() >= minSeverity.ordinal())) {
           filtered.add(warning);
         }
       }
@@ -162,13 +157,6 @@ public class ViewTimelineInteractor implements ViewTimelineInputBoundary {
       // Keep the freshly fetched timeline visible even when the optional cache is unavailable.
     }
     return snapshot;
-  }
-
-  private static boolean isProviderWarning(ConsolidatedTriggerWarning warning) {
-    return warning.getContributingWarningIds() != null
-        && !warning.getContributingWarningIds().isEmpty()
-        && warning.getContributingWarningIds().stream()
-            .allMatch(id -> id != null && id.startsWith("external-"));
   }
 
   private static LocationBound boundFor(SeverityThreshold sensitivity) {

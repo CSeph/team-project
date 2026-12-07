@@ -549,7 +549,6 @@ public final class CommunityWarningsView extends JPanel implements SubmitWarning
   @Override
   public void prepareFailView(String message) {
     status.setText(message);
-    successfulSubmissionAction.run();
   }
 
   private boolean refreshWarnings(String selectedId) {

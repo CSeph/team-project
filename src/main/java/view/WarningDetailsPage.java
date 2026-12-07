@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.OptionalInt;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -70,6 +71,7 @@ public final class WarningDetailsPage extends JPanel {
   private final JPanel reports = new JPanel(new GridBagLayout());
   private final JScrollPane detailsScroll;
   private final Runnable refreshListener = this::refresh;
+  private Consumer<String> reportDetailsAction;
 
   /**
    * Builds the details page and starts observing the warning details view model.
@@ -167,6 +169,16 @@ public final class WarningDetailsPage extends JPanel {
     detailsScroll.getViewport().setViewPosition(new Point());
     revalidate();
     repaint();
+  }
+
+  /**
+   * Connects contributing user reports to the existing individual warning details screen.
+   *
+   * @param action opens the selected raw report ID with its author and owner-only actions
+   */
+  public void setReportDetailsAction(Consumer<String> action) {
+    reportDetailsAction = Objects.requireNonNull(action, "action must not be null");
+    refresh();
   }
 
   private void refresh() {
@@ -269,7 +281,17 @@ public final class WarningDetailsPage extends JPanel {
         UiTheme.label(reviewSummary(entry), Font.PLAIN, 12f, UiTheme.MUTED), BorderLayout.CENTER);
     if (canReviewReport(entry)) {
       final String userId = currentUserId.get();
-      if (userId != null && hasReviewed(entry, userId)) {
+      if (reportDetailsAction != null) {
+        final JPanel actions = pillRow();
+        if (userId != null && hasReviewed(entry, userId)) {
+          actions.add(UiTheme.label("✓ You reviewed this report", Font.BOLD, 12f, UiTheme.GREEN));
+        }
+        final JButton open = new JButton("View report details");
+        open.setName("viewReportDetails-" + entry.getId());
+        open.addActionListener(event -> openReview(entry));
+        actions.add(UiTheme.flatButton(open, UiTheme.BLUE_TEXT, UiTheme.BLUE_SOFT));
+        footer.add(actions, BorderLayout.EAST);
+      } else if (userId != null && hasReviewed(entry, userId)) {
         footer.add(
             UiTheme.label("✓ You reviewed this report", Font.BOLD, 12f, UiTheme.GREEN),
             BorderLayout.EAST);
@@ -345,6 +367,10 @@ public final class WarningDetailsPage extends JPanel {
   }
 
   private void openReview(TriggerWarningEntry entry) {
+    if (reportDetailsAction != null) {
+      reportDetailsAction.accept(entry.getId());
+      return;
+    }
     final WarningDetailsView form =
         new WarningDetailsView(
             () -> cards.show(deck, DETAILS_CARD),

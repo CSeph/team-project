@@ -10,6 +10,7 @@ import entity.TriggerCategory;
 import entity.TriggerPreference;
 import entity.WarningResponse;
 import entity.location.TimeSpanLocation;
+import entity.location.UnspecifiedLocation;
 import entity.media.MediaTimelineState;
 import entity.warning.ConsolidatedTriggerWarning;
 import entity.warning.LocationBound;
@@ -180,8 +181,9 @@ class ViewTimelineInteractorTest {
     assertNull(presenter.lastMinSeverity);
   }
 
+  /** Checks that provider reports follow the same category and severity filters as user reports. */
   @Test
-  void providerReportsRemainVisibleOutsideCategoryAndSeverityFilters() {
+  void providerReportsFollowCategoryAndSeverityFilters() {
     final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
     dao.rawWarnings =
         List.of(
@@ -190,7 +192,7 @@ class ViewTimelineInteractorTest {
                 "m1",
                 BLOOD,
                 SeverityThreshold.LOW,
-                new entity.location.UnspecifiedLocation(),
+                new UnspecifiedLocation(),
                 "User report",
                 "alice",
                 "community",
@@ -200,7 +202,7 @@ class ViewTimelineInteractorTest {
                 "m1",
                 LOUD_NOISE,
                 SeverityThreshold.LOW,
-                new entity.location.UnspecifiedLocation(),
+                new UnspecifiedLocation(),
                 "Provider report",
                 "provider",
                 "doesthedogdie",
@@ -229,9 +231,118 @@ class ViewTimelineInteractorTest {
     interactor.loadTimeline("m1", null);
     interactor.applyFilter("m1", Set.of(BLOOD), SeverityThreshold.HIGH);
 
+    assertTrue(presenter.lastWarnings.isEmpty());
+    assertEquals(2, presenter.totalWarnings);
+
+    interactor.applyFilter("m1", Set.of(LOUD_NOISE), null);
     assertEquals(1, presenter.lastWarnings.size());
     assertEquals(LOUD_NOISE, presenter.lastWarnings.get(0).getCategory());
-    assertEquals(2, presenter.totalWarnings);
+
+    interactor.applyFilter("m1", Set.of(), null);
+    assertTrue(presenter.lastWarnings.isEmpty());
+
+    interactor.applyFilter("m1", null, null);
+    assertEquals(2, presenter.lastWarnings.size());
+    assertEquals(1, dao.rawWarningReads);
+  }
+
+  /** Checks that adding a category restores its reports from the unfiltered in-memory snapshot. */
+  @Test
+  void expandingProfileCategoriesShowsOtherAuthorsAndProviderReportsWithoutReloading() {
+    final TriggerCategory customCategory =
+        new TriggerCategory("custom_alarm", "Custom Alarm", "A community-created category");
+    final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
+    dao.rawWarnings =
+        List.of(
+            entry("alice-blood", BLOOD, SeverityThreshold.HIGH, "alice", "community"),
+            entry("bob-noise", LOUD_NOISE, SeverityThreshold.HIGH, "bob", "community"),
+            entry("external-noise", LOUD_NOISE, SeverityThreshold.LOW, "provider", "doesthedogdie"),
+            entry("bob-custom", customCategory, SeverityThreshold.MEDIUM, "bob", "community"));
+    final FakePreferencesDao prefs = new FakePreferencesDao();
+    final TriggerPreference bloodPreference =
+        new TriggerPreference(BLOOD, SeverityThreshold.LOW, WarningResponse.SHOW_WARNING);
+    bloodPreference.selected();
+    prefs.prefs.put("alice", List.of(bloodPreference));
+    final CapturingTimelinePresenter presenter = new CapturingTimelinePresenter();
+    final ViewTimelineInteractor interactor =
+        new ViewTimelineInteractor(dao, prefs, new SmartWarningConsolidator(), presenter);
+
+    interactor.loadTimeline("m1", "alice");
+    assertEquals(1, presenter.lastWarnings.size());
+    assertEquals(BLOOD, presenter.lastWarnings.get(0).getCategory());
+    assertEquals(4, presenter.totalWarnings);
+    assertEquals(3, presenter.totalWarningTypes);
+
+    interactor.applyFilter("m1", Set.of(BLOOD, LOUD_NOISE, customCategory), null);
+    assertEquals(4, presenter.lastWarnings.size());
+    assertTrue(
+        presenter.lastWarnings.stream()
+            .anyMatch(warning -> warning.getContributingWarningIds().contains("bob-noise")));
+    assertTrue(
+        presenter.lastWarnings.stream()
+            .anyMatch(warning -> warning.getContributingWarningIds().contains("external-noise")));
+    assertTrue(
+        presenter.lastWarnings.stream()
+            .map(ConsolidatedTriggerWarning::getCategory)
+            .anyMatch(customCategory::equals));
+
+    interactor.applyFilter("m1", Set.of(LOUD_NOISE), SeverityThreshold.HIGH);
+    assertEquals(1, presenter.lastWarnings.size());
+    assertEquals(List.of("bob-noise"), presenter.lastWarnings.get(0).getContributingWarningIds());
+    assertEquals(1, dao.rawWarningReads);
+    assertEquals(1, dao.saveTimelineCalls);
+  }
+
+  /** Checks that reopening a movie includes another author's newly added reports. */
+  @Test
+  void reopeningMovieRefreshesReportsFromOtherAuthors() {
+    final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
+    final TriggerWarningEntry aliceReport =
+        entry("alice-blood", BLOOD, SeverityThreshold.HIGH, "alice", "community");
+    final TriggerWarningEntry bobReport =
+        entry("bob-noise", LOUD_NOISE, SeverityThreshold.MEDIUM, "bob", "community");
+    dao.rawWarnings = List.of(aliceReport);
+    final CapturingTimelinePresenter presenter = new CapturingTimelinePresenter();
+    final ViewTimelineInteractor interactor =
+        new ViewTimelineInteractor(
+            dao, new FakePreferencesDao(), new SmartWarningConsolidator(), presenter);
+
+    interactor.loadTimeline("m1", "alice");
+    assertEquals(1, presenter.lastWarnings.size());
+
+    dao.rawWarnings = List.of(aliceReport, bobReport);
+    interactor.loadTimeline("m1", "alice");
+
+    assertEquals(2, presenter.lastWarnings.size());
+    assertTrue(
+        presenter.lastWarnings.stream()
+            .anyMatch(warning -> warning.getContributingWarningIds().contains("bob-noise")));
+    assertEquals(2, dao.rawWarningReads);
+  }
+
+  /** Checks that changing filters after a failed reload cannot restore an outdated report list. */
+  @Test
+  void failedReloadClearsTheSnapshotUsedByLaterFilters() {
+    final InMemoryTimelineDataAccess dao = new InMemoryTimelineDataAccess();
+    dao.rawWarnings =
+        List.of(entry("alice-blood", BLOOD, SeverityThreshold.HIGH, "alice", "community"));
+    final CapturingTimelinePresenter presenter = new CapturingTimelinePresenter();
+    final ViewTimelineInteractor interactor =
+        new ViewTimelineInteractor(
+            dao, new FakePreferencesDao(), new SmartWarningConsolidator(), presenter);
+
+    interactor.loadTimeline("m1", "alice");
+    assertEquals(1, presenter.lastWarnings.size());
+
+    dao.failReadWarnings = true;
+    interactor.loadTimeline("m1", "alice");
+    assertTrue(presenter.lastWarnings.isEmpty());
+
+    interactor.applyFilter("m1", null, null);
+
+    assertTrue(presenter.lastWarnings.isEmpty());
+    assertTrue(presenter.lastError.contains("reports unavailable"));
+    assertEquals(3, dao.rawWarningReads);
   }
 
   @Test
@@ -313,12 +424,23 @@ class ViewTimelineInteractorTest {
         id, "m1", category, severity, new TimeSpanLocation(1_000L, 2_000L), id, 80, List.of(id));
   }
 
+  private static TriggerWarningEntry entry(
+      String id,
+      TriggerCategory category,
+      SeverityThreshold severity,
+      String author,
+      String source) {
+    return new TriggerWarningEntry(
+        id, "m1", category, severity, new UnspecifiedLocation(), id, author, source, List.of());
+  }
+
   private static final class InMemoryTimelineDataAccess implements TimelineDataAccess {
     final Map<String, MediaTimelineState> timelines = new HashMap<>();
     List<TriggerWarningEntry> rawWarnings = List.of();
     int saveTimelineCalls;
     int rawWarningReads;
     boolean failSaveTimeline;
+    boolean failReadWarnings;
 
     @Override
     public MediaTimelineState getTimeline(String mediaId) {
@@ -345,6 +467,9 @@ class ViewTimelineInteractorTest {
     @Override
     public List<TriggerWarningEntry> getRawWarnings(String mediaId) {
       rawWarningReads++;
+      if (failReadWarnings) {
+        throw new IllegalStateException("reports unavailable");
+      }
       return rawWarnings;
     }
 
@@ -411,6 +536,7 @@ class ViewTimelineInteractorTest {
 
     @Override
     public void presentError(String message) {
+      lastWarnings = List.of();
       lastError = message;
     }
   }

@@ -374,8 +374,7 @@ class MovieMetadataPanelIntegrationTest {
               pageBody.getVerticalScrollBarPolicy() == JScrollPane.VERTICAL_SCROLLBAR_ALWAYS);
 
           final String visibleText = labels(timeline);
-          assertTrue(
-              visibleText.contains("Showing 4 of 4 user reports across 1 of 1 warning types."));
+          assertTrue(visibleText.contains("Showing 4 of 4 reports across 1 of 1 warning types."));
           assertTrue(visibleText.indexOf("00:10 - 00:15") < visibleText.indexOf("00:40 - 00:45"));
           assertTrue(
               visibleText.indexOf("00:40 - 00:45")

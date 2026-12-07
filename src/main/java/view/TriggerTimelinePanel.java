@@ -193,7 +193,7 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     providerHeader.setOpaque(false);
     providerHeader.add(sectionTitle("Additional reports"), BorderLayout.WEST);
     final JLabel providerHint =
-        UiTheme.label("All reports are shown here.", Font.PLAIN, 12f, UiTheme.MUTED);
+        UiTheme.label("Reports matching your filters.", Font.PLAIN, 12f, UiTheme.MUTED);
     providerHeader.add(providerHint, BorderLayout.EAST);
     providerWarningsBox.add(providerHeader, BorderLayout.NORTH);
     providerWarningsBox.add(providerWarningCards, BorderLayout.CENTER);
@@ -301,11 +301,20 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
   /** Loads the consolidated warnings for the selected movie. */
   public void showTimeline(String mediaId, String username) {
     resetFiltersOnNextResult = true;
+    final TimelineState loading = new TimelineState();
+    loading.setMediaId(mediaId);
+    loading.setLoading(true);
+    viewModel.setState(loading);
+    viewModel.notifyStateChanged();
     timelineController.loadTimeline(mediaId, username);
   }
 
   /** Selects every category and severity after a new report is submitted. */
   public void showAllWarnings() {
+    if (!SwingUtilities.isEventDispatchThread()) {
+      SwingUtilities.invokeLater(this::showAllWarnings);
+      return;
+    }
     final String mediaId = viewModel.getState().getMediaId();
     if (mediaId != null && !mediaId.isBlank()) {
       resetFiltersOnNextResult = false;
@@ -357,11 +366,11 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
     final List<ConsolidatedTriggerWarning> providerWarnings = new ArrayList<>();
     final List<ConsolidatedTriggerWarning> userWarnings = new ArrayList<>();
     for (ConsolidatedTriggerWarning warning : state.getWarnings()) {
+      knownCategories.add(warning.getCategory());
       if (isProviderWarning(warning)) {
         providerWarnings.add(warning);
       } else {
         userWarnings.add(warning);
-        knownCategories.add(warning.getCategory());
         profileLocations.putIfAbsent(warning, warning.getLocation());
         applyTimeBound(warning);
       }
@@ -702,10 +711,6 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
                 selection.add(categories.get(index));
               }
             }
-            if (selection.isEmpty()) {
-              check.setSelected(true);
-              selection.add(category);
-            }
             selectedCategories.clear();
             selectedCategories.addAll(selection);
             updateCategoryFilterButton();
@@ -837,37 +842,22 @@ public final class TriggerTimelinePanel extends UiTheme.RoundedPanel {
 
   private static String warningSummary(TimelineState state) {
     final List<ConsolidatedTriggerWarning> warnings = state.getWarnings();
-    final long providerCount =
-        warnings.stream().filter(TriggerTimelinePanel::isProviderWarning).count();
-    final long visibleUserCount = warnings.size() - providerCount;
     final long visibleTypeCount =
-        warnings.stream()
-            .filter(warning -> !isProviderWarning(warning))
-            .map(ConsolidatedTriggerWarning::getCategory)
-            .distinct()
-            .count();
+        warnings.stream().map(ConsolidatedTriggerWarning::getCategory).distinct().count();
     final int totalWarnings = Math.max(state.getTotalWarningCount(), warnings.size());
-    final int totalUserWarnings = Math.max(0, totalWarnings - (int) providerCount);
     final int totalTypes = Math.max(state.getTotalWarningTypeCount(), (int) visibleTypeCount);
     if (totalWarnings == 0) {
       return "No trigger warnings are available for this movie.";
     }
-    final String filteredSummary =
-        visibleUserCount == 0 && totalUserWarnings > 0
-            ? "No user reports match the selected filters"
-            : "Showing "
-                + visibleUserCount
-                + " of "
-                + totalUserWarnings
-                + " user reports across "
-                + visibleTypeCount
-                + " of "
-                + totalTypes
-                + " warning types";
-    return filteredSummary
-        + (providerCount == 0
-            ? "."
-            : ". " + providerCount + " additional reports below are not filtered.");
+    return "Showing "
+        + warnings.size()
+        + " of "
+        + totalWarnings
+        + " reports across "
+        + visibleTypeCount
+        + " of "
+        + totalTypes
+        + " warning types.";
   }
 
   private static boolean hasUserSubmittedReport(ConsolidatedTriggerWarning warning) {

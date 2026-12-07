@@ -69,7 +69,8 @@ class CommunityCloudFailureViewTest {
    * <ul>
    *   <li>Input: selected category/severity, valid timing, typed text, and a rejecting store.
    *   <li>Action: presses the existing Submit warning button.
-   *   <li>Output: the error is visible, the form and text remain editable, and no entry is saved.
+   *   <li>Output: the error and editable text remain visible, no entry is saved, and success
+   *       navigation is not invoked.
    * </ul>
    */
   @Test
@@ -79,6 +80,8 @@ class CommunityCloudFailureViewTest {
           final FailingStore store = new FailingStore();
           store.failWrites = true;
           final CommunityWarningsView view = open(store);
+          final List<String> navigation = new ArrayList<>();
+          view.setSuccessfulSubmissionAction(() -> navigation.add("submitted"));
           fillWarning(view);
           button(view, "Submit warning").doClick(0);
           find(
@@ -88,6 +91,7 @@ class CommunityCloudFailureViewTest {
           assertEquals("Keep these edits", text(view).getText());
           assertTrue(hasVisibleButton(view, "Submit warning"));
           assertTrue(store.saved.isEmpty());
+          assertTrue(navigation.isEmpty());
         });
   }
 

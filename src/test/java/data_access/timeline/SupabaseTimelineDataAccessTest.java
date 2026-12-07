@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -29,6 +30,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import use_case.timeline.SmartWarningConsolidator;
 import use_case.timeline.TriggerCategoryMapper;
 
@@ -48,8 +51,80 @@ class SupabaseTimelineDataAccessTest {
   private HttpServer server;
   private boolean timelineExists;
   private boolean outOfDate;
+  private int communityStatus = 200;
+  private String communityRows = COMMUNITY_WARNING;
+  private String communityQuery;
+  private int movieReads;
   private final List<JSONObject> storedWarnings = new ArrayList<>();
   private final List<JSONObject> storedReviews = new ArrayList<>();
+
+  /** Checks that opening a movie reads reports from every author and includes new reports. */
+  @Test
+  void readsCurrentMovieReportsFromAllAuthorsWithoutAnAccountFilter() {
+    final JSONArray rows = new JSONArray(COMMUNITY_WARNING);
+    rows.put(
+        new JSONObject(rows.getJSONObject(0).toString())
+            .put("id", "bob-report")
+            .put("author_id", "bob"));
+    communityRows = rows.toString();
+    final SupabaseTimelineDataAccess dao = newDataAccess();
+
+    final List<TriggerWarningEntry> reports = dao.getRawWarnings("m-1");
+
+    assertEquals(3, reports.size());
+    assertEquals("alice", reports.get(0).getAuthorId());
+    assertEquals("bob", reports.get(1).getAuthorId());
+    assertTrue(communityQuery.contains("media_id=eq.m-1"));
+    assertFalse(communityQuery.contains("author_id=eq."));
+
+    rows.put(
+        new JSONObject(rows.getJSONObject(0).toString())
+            .put("id", "carol-report")
+            .put("author_id", "carol"));
+    communityRows = rows.toString();
+    assertEquals(4, dao.getRawWarnings("m-1").size());
+  }
+
+  /** Checks that a guest can still see API reports when community reads require sign-in. */
+  @ParameterizedTest
+  @ValueSource(ints = {401, 403})
+  void guestRetainsProviderWarningsWhenCommunityAccessRequiresSignIn(int status) {
+    communityStatus = status;
+    final SupabaseTimelineDataAccess dao = newDataAccess(null);
+
+    final List<TriggerWarningEntry> reports = dao.getRawWarnings("m-1");
+
+    assertEquals(1, reports.size());
+    assertEquals("doesthedogdie", reports.get(0).getSource());
+    assertEquals(1, movieReads);
+  }
+
+  /** Checks that rejected signed-in sessions produce an error instead of an incomplete timeline. */
+  @ParameterizedTest
+  @ValueSource(ints = {401, 403})
+  void signedInCommunityAccessFailuresRemainVisible(int status) {
+    communityStatus = status;
+    final SupabaseTimelineDataAccess dao = newDataAccess();
+
+    final IllegalStateException error =
+        assertThrows(IllegalStateException.class, () -> dao.getRawWarnings("m-1"));
+
+    assertTrue(error.getMessage().contains("HTTP " + status));
+    assertEquals(0, movieReads);
+  }
+
+  /** Checks that a guest's unexpected backend failure is reported rather than hidden. */
+  @Test
+  void guestBackendFailureIsNotTreatedAsMissingCommunityPermission() {
+    communityStatus = 500;
+    final SupabaseTimelineDataAccess dao = newDataAccess(null);
+
+    final IllegalStateException error =
+        assertThrows(IllegalStateException.class, () -> dao.getRawWarnings("m-1"));
+
+    assertTrue(error.getMessage().contains("HTTP 500"));
+    assertEquals(0, movieReads);
+  }
 
   @Test
   void combinesCommunityEntriesAndMovieWarningsIntoOneConsolidatedTimeline() {
@@ -146,6 +221,10 @@ class SupabaseTimelineDataAccessTest {
   }
 
   private SupabaseTimelineDataAccess newDataAccess() {
+    return newDataAccess("test-token");
+  }
+
+  private SupabaseTimelineDataAccess newDataAccess(String token) {
     try {
       server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     } catch (IOException exception) {
@@ -185,13 +264,17 @@ class SupabaseTimelineDataAccessTest {
     return new SupabaseTimelineDataAccess(
         http,
         mapper,
-        id -> movie,
-        () -> "test-token",
-        () -> "d7c69d2f-9e1a-4792-9a42-529793557022");
+        id -> {
+          movieReads++;
+          return movie;
+        },
+        () -> token,
+        () -> token == null ? null : "d7c69d2f-9e1a-4792-9a42-529793557022");
   }
 
   private void communityWarnings(HttpExchange exchange) throws IOException {
-    respond(exchange, 200, COMMUNITY_WARNING);
+    communityQuery = exchange.getRequestURI().getRawQuery();
+    respond(exchange, communityStatus, communityRows);
   }
 
   private void warningReviews(HttpExchange exchange) throws IOException {
